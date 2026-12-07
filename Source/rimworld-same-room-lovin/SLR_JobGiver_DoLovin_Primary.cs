@@ -2,7 +2,6 @@
 using Verse;
 using Verse.AI;
 using System.Collections.Generic;
-using System.Linq;
 
 namespace SameRoomLovin
 {
@@ -15,15 +14,18 @@ namespace SameRoomLovin
 
             if (Find.TickManager.TicksGame < pawn.mindState.canLovinTick)
             {
-                
                 return null;
             }
             if (pawn.CurrentBed() == null || pawn.CurrentBed().Medical || !pawn.health.capacities.CanBeAwake)
             {
-                
                 return null;
             }
+            // Only partners who could have lovin' right now (see SRL_LovePartnerRelationUtility).
             Dictionary<Pawn, Building_Bed> partnersInMyRoom = SRL_LovePartnerRelationUtility.GetPartnersInMyRoom(pawn);
+            if (partnersInMyRoom == null)
+            {
+                return null;
+            }
 
             if (Rand.RangeInclusive(1, 100) > groupChance)
             {
@@ -38,21 +40,23 @@ namespace SameRoomLovin
                 }
                 return JobMaker.MakeJob(SRL_JobDefOf.SRL_Lovin_Standard, partnerInMyRoom, pawn.CurrentBed());
             }
-            for (int i = partnersInMyRoom.Count - 1; i >= 0; i--)
+
+            // Group lovin': the partners and their beds travel in the job's target queues, so they are saved with it.
+            Job job = null;
+            foreach (KeyValuePair<Pawn, Building_Bed> partner in partnersInMyRoom)
             {
-                Pawn partner = partnersInMyRoom.Keys.ElementAt(i);
-                if (partner == null || !partner.health.capacities.CanBeAwake || Find.TickManager.TicksGame < partner.mindState.canLovinTick || !pawn.CanReserve(partner))
+                if (partner.Key == null || !partner.Key.health.capacities.CanBeAwake || Find.TickManager.TicksGame < partner.Key.mindState.canLovinTick || !pawn.CanReserve(partner.Key) || !partner.Key.CanReserve(pawn))
                 {
-                    partnersInMyRoom.Remove(partner);
+                    continue;
                 }
+                if (job == null)
+                {
+                    job = JobMaker.MakeJob(SRL_JobDefOf.SRL_Lovin_Group_Primary, pawn.CurrentBed());
+                }
+                job.GetTargetQueue(TargetIndex.A).Add(partner.Key);
+                job.GetTargetQueue(TargetIndex.B).Add(partner.Value);
             }
-            if (partnersInMyRoom.Count > 0)
-            {
-                partnersInMyRoom.Add(pawn, pawn.CurrentBed());
-                Find.World.GetComponent<SRL_WorldComp>().Register(pawn, partnersInMyRoom);
-                return JobMaker.MakeJob(SRL_JobDefOf.SRL_Lovin_Group_Primary, pawn.CurrentBed());
-            }
-            return null;
+            return job;
         }
     }
 }

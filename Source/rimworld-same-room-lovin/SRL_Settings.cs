@@ -1,7 +1,5 @@
-﻿using System;
-using UnityEngine;
+﻿using UnityEngine;
 using Verse;
-using System.Collections.Generic;
 
 namespace SameRoomLovin
 {
@@ -9,7 +7,7 @@ namespace SameRoomLovin
     public class SRL_Settings : ModSettings
     {
         /// <summary>
-        /// The three settings our mod has.
+        /// The mod's only setting: the chance, in percent, that lovin' starts as a group.
         /// </summary>
         public static int groupChance = 5;
 
@@ -18,7 +16,7 @@ namespace SameRoomLovin
             Listing_Standard listingStandard = new Listing_Standard();
             listingStandard.Begin(canvas);
             listingStandard.Label("Group Lovin' Chance: " + groupChance + "%");
-            groupChance = (int)listingStandard.Slider((float)groupChance, 0f, 100f);
+            groupChance = (int)listingStandard.Slider(groupChance, 0f, 100f);
             listingStandard.End();
         }
 
@@ -39,8 +37,6 @@ namespace SameRoomLovin
         /// </summary>
         public SRL_Settings settings;
 
-        public static int groupChance = 5;
-
         /// <summary>
         /// A mandatory constructor which resolves the reference to our settings.
         /// </summary>
@@ -54,9 +50,9 @@ namespace SameRoomLovin
         /// The (optional) GUI part to set your settings.
         /// </summary>
         /// <param name="inRect">A Unity Rect with the size of the settings window.</param>
-        public override void DoSettingsWindowContents(Rect canvas)
+        public override void DoSettingsWindowContents(Rect inRect)
         {
-            settings.DoWindowContents(canvas);
+            settings.DoWindowContents(inRect);
         }
 
         /// <summary>

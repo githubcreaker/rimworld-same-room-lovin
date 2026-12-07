@@ -1,6 +1,5 @@
 ﻿using System.Collections.Generic;
 using RimWorld;
-using UnityEngine;
 using Verse;
 using Verse.AI;
 
@@ -14,19 +13,6 @@ namespace SameRoomLovin
 
         private TargetIndex BedInd = TargetIndex.B;
 
-        private const int TicksBetweenHeartMotes = 100;
-
-        private static float PregnancyChance = 0.05f;
-
-        private static readonly SimpleCurve LovinIntervalHoursFromAgeCurve = new SimpleCurve
-        {
-            new CurvePoint(16f, 1.5f),
-            new CurvePoint(22f, 1.5f),
-            new CurvePoint(30f, 4f),
-            new CurvePoint(50f, 12f),
-            new CurvePoint(75f, 36f)
-        };
-
         private Pawn Partner => (Pawn)(Thing)job.GetTarget(PartnerInd);
 
         private Building_Bed Bed => (Building_Bed)(Thing)job.GetTarget(BedInd);
@@ -39,7 +25,6 @@ namespace SameRoomLovin
 
         public override bool TryMakePreToilReservations(bool errorOnFailed)
         {
-            
             if (pawn.Reserve(Partner, job, 1, -1, null, errorOnFailed))
             {
                 return pawn.Reserve(Bed, job, Bed.SleepingSlotsCount, 0, null, errorOnFailed);
@@ -54,7 +39,6 @@ namespace SameRoomLovin
 
         protected override IEnumerable<Toil> MakeNewToils()
         {
-            
             this.FailOnDespawnedOrNull(BedInd);
             this.FailOnDespawnedOrNull(PartnerInd);
             this.FailOn(() => !Partner.health.capacities.CanBeAwake);
@@ -66,14 +50,18 @@ namespace SameRoomLovin
             {
                 if (Partner.CurJob == null || Partner.CurJob.def != SRL_JobDefOf.SRL_Lovin_Standard)
                 {
-                    Job newJob = JobMaker.MakeJob(SRL_JobDefOf.SRL_Lovin_Standard, pawn, Partner.CurrentBed());
-                    Partner.jobs.StartJob(newJob, JobCondition.InterruptForced);
-                    ticksLeft = (int)(2500f * Mathf.Clamp(Rand.Range(0.1f, 1.1f), 0.1f, 2f));
-                    Find.HistoryEventsManager.RecordEvent(new HistoryEvent(HistoryEventDefOf.InitiatedLovin, pawn.Named(HistoryEventArgsNames.Doer)));
-                    if (InteractionWorker_RomanceAttempt.CanCreatePsychicBondBetween(pawn, Partner) && InteractionWorker_RomanceAttempt.TryCreatePsychicBondBetween(pawn, Partner) && (PawnUtility.ShouldSendNotificationAbout(pawn) || PawnUtility.ShouldSendNotificationAbout(Partner)))
+                    // The partner joins from their own bed; if they have left it, there is no lovin' to have.
+                    Building_Bed partnerBed = Partner.CurrentBed();
+                    if (partnerBed == null)
                     {
-                        Find.LetterStack.ReceiveLetter("LetterPsychicBondCreatedLovinLabel".Translate(), "LetterPsychicBondCreatedLovinText".Translate(pawn.Named("BONDPAWN"), Partner.Named("OTHERPAWN")), LetterDefOf.PositiveEvent, new LookTargets(pawn, Partner));
+                        EndJobWith(JobCondition.Incompletable);
+                        return;
                     }
+                    Job newJob = JobMaker.MakeJob(SRL_JobDefOf.SRL_Lovin_Standard, pawn, partnerBed);
+                    Partner.jobs.StartJob(newJob, JobCondition.InterruptForced);
+                    ticksLeft = SRL_LovinUtility.RandomLovinDurationTicks();
+                    Find.HistoryEventsManager.RecordEvent(new HistoryEvent(HistoryEventDefOf.InitiatedLovin, pawn.Named(HistoryEventArgsNames.Doer)));
+                    SRL_LovinUtility.TryCreatePsychicBond(pawn, Partner);
                 }
                 else
                 {
@@ -91,87 +79,30 @@ namespace SameRoomLovin
                 {
                     ReadyForNextToil();
                 }
-                else if (pawn.IsHashIntervalTick(100))
+                else if (pawn.IsHashIntervalTick(SRL_LovinUtility.TicksBetweenHeartMotes))
                 {
                     FleckMaker.ThrowMetaIcon(pawn.Position, pawn.Map, FleckDefOf.Heart);
                 }
             });
             toil2.AddFinishAction(delegate
             {
-                Thought_Memory thought_Memory = (Thought_Memory)ThoughtMaker.MakeThought(ThoughtDefOf.GotSomeLovin);
-                if ((base.pawn.health != null && base.pawn.health.hediffSet != null && base.pawn.health.hediffSet.hediffs.Any((Hediff h) => h.def == HediffDefOf.LoveEnhancer)) || (Partner.health != null && Partner.health.hediffSet != null && Partner.health.hediffSet.hediffs.Any((Hediff h) => h.def == HediffDefOf.LoveEnhancer)))
-                {
-                    thought_Memory.moodPowerFactor = 1.5f;
-                }
-                if (base.pawn.needs.mood != null)
-                {
-                    base.pawn.needs.mood.thoughts.memories.TryGainMemory(thought_Memory, Partner);
-                }
-                Find.HistoryEventsManager.RecordEvent(new HistoryEvent(HistoryEventDefOf.GotLovin, base.pawn.Named(HistoryEventArgsNames.Doer)));
-                HistoryEventDef def = (base.pawn.relations.DirectRelationExists(PawnRelationDefOf.Spouse, Partner) ? HistoryEventDefOf.GotLovin_Spouse : HistoryEventDefOf.GotLovin_NonSpouse);
-                Find.HistoryEventsManager.RecordEvent(new HistoryEvent(def, base.pawn.Named(HistoryEventArgsNames.Doer)));
-                base.pawn.mindState.canLovinTick = Find.TickManager.TicksGame + GenerateRandomMinTicksToNextLovin(base.pawn);
-                if (ModsConfig.BiotechActive)
-                {
-                    Pawn pawn = ((base.pawn.gender == Gender.Male) ? base.pawn : ((Partner.gender == Gender.Male) ? Partner : null));
-                    Pawn pawn2 = ((base.pawn.gender == Gender.Female) ? base.pawn : ((Partner.gender == Gender.Female) ? Partner : null));
-                    if (pawn != null && pawn2 != null && Rand.Chance(PregnancyChance * PregnancyUtility.PregnancyChanceForPartners(pawn2, pawn)))
-                    {
-                        Hediff_Pregnant hediff_Pregnant = (Hediff_Pregnant)HediffMaker.MakeHediff(HediffDefOf.PregnantHuman, pawn2);
-                        hediff_Pregnant.SetParents(null, pawn, PregnancyUtility.GetInheritedGeneSet(pawn, pawn2));
-                        pawn2.health.AddHediff(hediff_Pregnant);
-                    }
-                }
+                SRL_LovinUtility.ApplyLovinOutcome(pawn, Partner);
             });
             toil2.socialMode = RandomSocialMode.Off;
             yield return toil2;
         }
-
-        private int GenerateRandomMinTicksToNextLovin(Pawn pawn)
-        {
-            if (DebugSettings.alwaysDoLovin)
-            {
-                return 100;
-            }
-            float num = LovinIntervalHoursFromAgeCurve.Evaluate(pawn.ageTracker.AgeBiologicalYearsFloat);
-            if (ModsConfig.BiotechActive && pawn.genes != null)
-            {
-                foreach (Gene item in pawn.genes.GenesListForReading)
-                {
-                    num *= item.def.lovinMTBFactor;
-                }
-            }
-            num = Rand.Gaussian(num, 0.3f);
-            if (num < 0.5f)
-            {
-                num = 0.5f;
-            }
-            return (int)(num * 2500f);
-        }
     }
 
 
+    /// <summary>
+    /// The pawn that starts group lovin'. The other members are listed in the job itself, so they are saved with it:
+    /// job.targetQueueA holds the partners and job.targetQueueB their beds, in the same order.
+    /// </summary>
     public class JobDriver_Lovin_Group_Primary : JobDriver
     {
         private int ticksLeft;
 
         private TargetIndex BedInd = TargetIndex.A;
-
-        private const int TicksBetweenHeartMotes = 100;
-
-        private static float PregnancyChance = 0.05f;
-
-        private static readonly SimpleCurve LovinIntervalHoursFromAgeCurve = new SimpleCurve
-        {
-            new CurvePoint(16f, 1.5f),
-            new CurvePoint(22f, 1.5f),
-            new CurvePoint(30f, 4f),
-            new CurvePoint(50f, 12f),
-            new CurvePoint(75f, 36f)
-        };
-        
-        private Dictionary<Pawn, Building_Bed> partners = new Dictionary<Pawn, Building_Bed>();
-        private Dictionary<Pawn, Building_Bed> confirmedParticipants = new Dictionary<Pawn, Building_Bed>();
 
         private Building_Bed Bed => (Building_Bed)(Thing)job.GetTarget(BedInd);
 
@@ -183,159 +114,110 @@ namespace SameRoomLovin
 
         public override bool TryMakePreToilReservations(bool errorOnFailed)
         {
-
-            
-            if (pawn.Reserve(Bed, job, Bed.SleepingSlotsCount, 0, null, errorOnFailed))
+            if (!pawn.Reserve(Bed, job, Bed.SleepingSlotsCount, 0, null, errorOnFailed))
             {
-                partners = new Dictionary<Pawn, Building_Bed>();
-                partners = Find.World.GetComponent<SRL_WorldComp>().SRL_group_list[pawn];
-
-                confirmedParticipants = new Dictionary<Pawn, Building_Bed>();
-                confirmedParticipants.Add(pawn, Bed);
-                foreach (KeyValuePair<Pawn, Building_Bed> partner in partners)
+                return false;
+            }
+            // Drop any partner that can no longer be reserved; the rest still get their lovin'.
+            List<LocalTargetInfo> partners = job.GetTargetQueue(TargetIndex.A);
+            List<LocalTargetInfo> beds = job.GetTargetQueue(TargetIndex.B);
+            for (int i = partners.Count - 1; i >= 0; i--)
+            {
+                Pawn partner = partners[i].Pawn;
+                if (partner == null || partner == pawn || i >= beds.Count || !pawn.Reserve(partner, job, 1, -1, null, errorOnFailed: false))
                 {
-                    if(partner.Key == pawn)
+                    partners.RemoveAt(i);
+                    if (i < beds.Count)
                     {
-                        continue;
-                    }
-                    if(pawn.Reserve(partner.Key, job, 1, -1, null, errorOnFailed))
-                    {
-                        
-                        confirmedParticipants.Add(partner.Key, partner.Value);
+                        beds.RemoveAt(i);
                     }
                 }
             }
-            if(confirmedParticipants.Count > 1)
+            return partners.Count > 0;
+        }
+
+        /// <summary>The partners still in this pawn's group lovin'.</summary>
+        private List<Pawn> ActivePartners()
+        {
+            List<Pawn> active = new List<Pawn>();
+            if (job.targetQueueA == null)
             {
-                Find.World.GetComponent<SRL_WorldComp>().Deregister(pawn);
-                Find.World.GetComponent<SRL_WorldComp>().Register(pawn, confirmedParticipants);
-                return true;
+                return active;
             }
-            return false;
+            foreach (LocalTargetInfo target in job.targetQueueA)
+            {
+                Pawn partner = target.Pawn;
+                if (partner != null && partner.CurJob != null && partner.CurJob.def == SRL_JobDefOf.SRL_Lovin_Group_Secondary && partner.CurJob.targetA.Thing == pawn)
+                {
+                    active.Add(partner);
+                }
+            }
+            return active;
         }
 
         protected override IEnumerable<Toil> MakeNewToils()
         {
-            List<Pawn> confirmedParticipantsList = new List<Pawn>();
-            foreach(KeyValuePair<Pawn, Building_Bed> p in confirmedParticipants)
-            {
-                confirmedParticipantsList.Add(p.Key);
-            }
             this.FailOnDespawnedOrNull(BedInd);
-            this.FailOn(() => confirmedParticipantsList.Any((Pawn p) => !p.health.capacities.CanBeAwake));
+            this.FailOn(() => !pawn.health.capacities.CanBeAwake);
             this.KeepLyingDown(BedInd);
             yield return Toils_Bed.ClaimBedIfNonMedical(BedInd);
             yield return Toils_Bed.GotoBed(BedInd);
             Toil toil = ToilMaker.MakeToil("MakeNewToils");
             toil.initAction = delegate
             {
-                foreach (KeyValuePair<Pawn, Building_Bed> partner in confirmedParticipants)
+                ticksLeft = SRL_LovinUtility.RandomLovinDurationTicks();
+                List<LocalTargetInfo> partners = job.GetTargetQueue(TargetIndex.A);
+                List<LocalTargetInfo> beds = job.GetTargetQueue(TargetIndex.B);
+                List<LocalTargetInfo> group = new List<LocalTargetInfo> { pawn };
+                group.AddRange(partners);
+                for (int i = 0; i < partners.Count && i < beds.Count; i++)
                 {
-                    if (partner.Key == pawn)
+                    Pawn partner = partners[i].Pawn;
+                    if (partner == null || beds[i].Thing == null)
                     {
                         continue;
                     }
-                    if (partner.Key.CurJob == null || partner.Key.CurJob.def != SRL_JobDefOf.SRL_Lovin_Group_Secondary)
-                    {
-                        Job newJob = JobMaker.MakeJob(SRL_JobDefOf.SRL_Lovin_Group_Secondary, pawn, partner.Value);
-                        partner.Key.jobs.StartJob(newJob, JobCondition.InterruptForced);
-                        ticksLeft = (int)(2500f * Mathf.Clamp(Rand.Range(0.1f, 1.1f), 0.1f, 2f));
-                        Find.HistoryEventsManager.RecordEvent(new HistoryEvent(HistoryEventDefOf.InitiatedLovin, pawn.Named(HistoryEventArgsNames.Doer)));
-                        if (InteractionWorker_RomanceAttempt.CanCreatePsychicBondBetween(pawn, partner.Key) && InteractionWorker_RomanceAttempt.TryCreatePsychicBondBetween(pawn, partner.Key) && (PawnUtility.ShouldSendNotificationAbout(pawn) || PawnUtility.ShouldSendNotificationAbout(partner.Key)))
-                        {
-                            Find.LetterStack.ReceiveLetter("LetterPsychicBondCreatedLovinLabel".Translate(), "LetterPsychicBondCreatedLovinText".Translate(pawn.Named("BONDPAWN"), partner.Key.Named("OTHERPAWN")), LetterDefOf.PositiveEvent, new LookTargets(pawn, partner.Key));
-                        }
-                    }
-                    else
-                    {
-                        ticksLeft = 9999999;
-                    }
+                    Job newJob = JobMaker.MakeJob(SRL_JobDefOf.SRL_Lovin_Group_Secondary, pawn, beds[i]);
+                    newJob.targetQueueA = new List<LocalTargetInfo>(group);
+                    partner.jobs.StartJob(newJob, JobCondition.InterruptForced);
+                    Find.HistoryEventsManager.RecordEvent(new HistoryEvent(HistoryEventDefOf.InitiatedLovin, pawn.Named(HistoryEventArgsNames.Doer)));
+                    SRL_LovinUtility.TryCreatePsychicBond(pawn, partner);
                 }
             };
             toil.defaultCompleteMode = ToilCompleteMode.Instant;
             yield return toil;
-            foreach (KeyValuePair<Pawn, Building_Bed> partner in confirmedParticipants)
+            // One lovin' toil for the whole group. It ends when the time is up or when every partner has left;
+            // partners who leave early are not counted when it ends.
+            Toil toil2 = Toils_LayDown.LayDown(BedInd, hasBed: true, lookForOtherJobs: false, canSleep: false, gainRestAndHealth: false);
+            toil2.FailOn(() => ActivePartners().Count == 0);
+            toil2.AddPreTickAction(delegate
             {
-                if(partner.Key == pawn)
+                ticksLeft--;
+                if (ticksLeft <= 0)
                 {
-                    continue;
+                    ReadyForNextToil();
                 }
-                
-                Toil toil2 = Toils_LayDown.LayDown(BedInd, hasBed: true, lookForOtherJobs: false, canSleep: false, gainRestAndHealth: false);
-                
-                toil2.FailOn(() => partner.Key.CurJob == null || partner.Key.CurJob.def != SRL_JobDefOf.SRL_Lovin_Group_Secondary);
-                
-                toil2.AddPreTickAction(delegate
+                else if (pawn.IsHashIntervalTick(SRL_LovinUtility.TicksBetweenHeartMotes))
                 {
-                    
-                    
-                    ticksLeft--;
-                    if (ticksLeft <= 0)
-                    {
-                        ReadyForNextToil();
-                    }
-                    else if (pawn.IsHashIntervalTick(100))
-                    {
-                        FleckMaker.ThrowMetaIcon(pawn.Position, pawn.Map, FleckDefOf.Heart);
-                    }
-                });
-                
-                toil2.AddFinishAction(delegate
-                {
-                    Thought_Memory thought_Memory = (Thought_Memory)ThoughtMaker.MakeThought(ThoughtDefOf.GotSomeLovin);
-                    if ((base.pawn.health != null && base.pawn.health.hediffSet != null && base.pawn.health.hediffSet.hediffs.Any((Hediff h) => h.def == HediffDefOf.LoveEnhancer)) || (partner.Key.health != null && partner.Key.health.hediffSet != null && partner.Key.health.hediffSet.hediffs.Any((Hediff h) => h.def == HediffDefOf.LoveEnhancer)))
-                    {
-                        thought_Memory.moodPowerFactor = 1.5f;
-                    }
-                    if (base.pawn.needs.mood != null)
-                    {
-                        base.pawn.needs.mood.thoughts.memories.TryGainMemory(thought_Memory, partner.Key);
-                    }
-                    Find.HistoryEventsManager.RecordEvent(new HistoryEvent(HistoryEventDefOf.GotLovin, base.pawn.Named(HistoryEventArgsNames.Doer)));
-                    HistoryEventDef def = (base.pawn.relations.DirectRelationExists(PawnRelationDefOf.Spouse, partner.Key) ? HistoryEventDefOf.GotLovin_Spouse : HistoryEventDefOf.GotLovin_NonSpouse);
-                    Find.HistoryEventsManager.RecordEvent(new HistoryEvent(def, base.pawn.Named(HistoryEventArgsNames.Doer)));
-                    base.pawn.mindState.canLovinTick = Find.TickManager.TicksGame + GenerateRandomMinTicksToNextLovin(base.pawn);
-                    if (ModsConfig.BiotechActive)
-                    {
-                        Pawn pawn = ((base.pawn.gender == Gender.Male) ? base.pawn : ((partner.Key.gender == Gender.Male) ? partner.Key : null));
-                        Pawn pawn2 = ((base.pawn.gender == Gender.Female) ? base.pawn : ((partner.Key.gender == Gender.Female) ? partner.Key : null));
-                        if (pawn != null && pawn2 != null && Rand.Chance(PregnancyChance * PregnancyUtility.PregnancyChanceForPartners(pawn2, pawn)))
-                        {
-                            Hediff_Pregnant hediff_Pregnant = (Hediff_Pregnant)HediffMaker.MakeHediff(HediffDefOf.PregnantHuman, pawn2);
-                            hediff_Pregnant.SetParents(null, pawn, PregnancyUtility.GetInheritedGeneSet(pawn, pawn2));
-                            pawn2.health.AddHediff(hediff_Pregnant);
-                        }
-                    }
-                });
-                toil2.socialMode = RandomSocialMode.Off;
-                
-                yield return toil2;
-            }
-        }
-
-        private int GenerateRandomMinTicksToNextLovin(Pawn pawn)
-        {
-            if (DebugSettings.alwaysDoLovin)
-            {
-                return 100;
-            }
-            float num = LovinIntervalHoursFromAgeCurve.Evaluate(pawn.ageTracker.AgeBiologicalYearsFloat);
-            if (ModsConfig.BiotechActive && pawn.genes != null)
-            {
-                foreach (Gene item in pawn.genes.GenesListForReading)
-                {
-                    num *= item.def.lovinMTBFactor;
+                    FleckMaker.ThrowMetaIcon(pawn.Position, pawn.Map, FleckDefOf.Heart);
                 }
-            }
-            num = Rand.Gaussian(num, 0.3f);
-            if (num < 0.5f)
+            });
+            toil2.AddFinishAction(delegate
             {
-                num = 0.5f;
-            }
-            return (int)(num * 2500f);
+                foreach (Pawn partner in ActivePartners())
+                {
+                    SRL_LovinUtility.ApplyLovinOutcome(pawn, partner);
+                }
+            });
+            toil2.socialMode = RandomSocialMode.Off;
+            yield return toil2;
         }
     }
 
+    /// <summary>
+    /// A partner joining group lovin'. Target A is the pawn that started it, target B this pawn's bed, and
+    /// job.targetQueueA the whole group (the starter first), saved with the job.
+    /// </summary>
     public class JobDriver_Lovin_Group_Secondary : JobDriver
     {
         private int ticksLeft;
@@ -344,23 +226,7 @@ namespace SameRoomLovin
 
         private TargetIndex BedInd = TargetIndex.B;
 
-        private const int TicksBetweenHeartMotes = 100;
-
-        private static float PregnancyChance = 0.05f;
-
-        private static readonly SimpleCurve LovinIntervalHoursFromAgeCurve = new SimpleCurve
-        {
-            new CurvePoint(16f, 1.5f),
-            new CurvePoint(22f, 1.5f),
-            new CurvePoint(30f, 4f),
-            new CurvePoint(50f, 12f),
-            new CurvePoint(75f, 36f)
-        };
         private Pawn initiator => (Pawn)(Thing)job.GetTarget(InitiatorInd);
-
-        private Dictionary<Pawn, Building_Bed> partners = new Dictionary<Pawn, Building_Bed>();
-
-        private Building_Bed Bed => (Building_Bed)(Thing)job.GetTarget(BedInd);
 
         public override void ExposeData()
         {
@@ -373,10 +239,36 @@ namespace SameRoomLovin
             return true;
         }
 
+        private bool InitiatorStillLeading()
+        {
+            return initiator != null && initiator.CurJob != null && initiator.CurJob.def == SRL_JobDefOf.SRL_Lovin_Group_Primary;
+        }
+
+        /// <summary>Everyone else in the group. Jobs from older saves have no list; for those it is just the starter.</summary>
+        private List<Pawn> OtherMembers()
+        {
+            List<Pawn> others = new List<Pawn>();
+            if (job.targetQueueA == null)
+            {
+                if (initiator != null)
+                {
+                    others.Add(initiator);
+                }
+                return others;
+            }
+            foreach (LocalTargetInfo target in job.targetQueueA)
+            {
+                Pawn member = target.Pawn;
+                if (member != null && member != pawn)
+                {
+                    others.Add(member);
+                }
+            }
+            return others;
+        }
+
         protected override IEnumerable<Toil> MakeNewToils()
         {
-            partners = new Dictionary<Pawn, Building_Bed>();
-            partners = Find.World.GetComponent<SRL_WorldComp>().SRL_group_list[initiator];
             this.FailOnDespawnedOrNull(BedInd);
             this.KeepLyingDown(BedInd);
             yield return Toils_Bed.ClaimBedIfNonMedical(BedInd);
@@ -384,36 +276,23 @@ namespace SameRoomLovin
             Toil toil = ToilMaker.MakeToil("MakeNewToils");
             toil.initAction = delegate
             {
-                if(initiator.CurJob.def != null && initiator.CurJob.def == SRL_JobDefOf.SRL_Lovin_Group_Primary)
+                // This job is only started by the group's starter, which keeps it going until the time is up.
+                if (!InitiatorStillLeading())
                 {
-                    ticksLeft = 9999999;
+                    EndJobWith(JobCondition.Incompletable);
+                    return;
                 }
-                else
+                ticksLeft = 9999999;
+                foreach (Pawn member in OtherMembers())
                 {
-                    Job newJob = JobMaker.MakeJob(SRL_JobDefOf.SRL_Lovin_Group_Primary, partners[initiator]);
-                    initiator.jobs.StartJob(newJob, JobCondition.InterruptForced);
-                    ticksLeft = (int)(2500f * Mathf.Clamp(Rand.Range(0.1f, 1.1f), 0.1f, 2f));
-                    Find.HistoryEventsManager.RecordEvent(new HistoryEvent(HistoryEventDefOf.InitiatedLovin, pawn.Named(HistoryEventArgsNames.Doer)));
-
-                }
-                foreach (KeyValuePair<Pawn, Building_Bed> partner in partners)
-                {
-                    if (partner.Key == base.pawn)
-                    {
-                        continue;
-                    }
-                    if (InteractionWorker_RomanceAttempt.CanCreatePsychicBondBetween(pawn, partner.Key) && InteractionWorker_RomanceAttempt.TryCreatePsychicBondBetween(pawn, partner.Key) && (PawnUtility.ShouldSendNotificationAbout(pawn) || PawnUtility.ShouldSendNotificationAbout(partner.Key)))
-                    {
-                        Find.LetterStack.ReceiveLetter("LetterPsychicBondCreatedLovinLabel".Translate(), "LetterPsychicBondCreatedLovinText".Translate(pawn.Named("BONDPAWN"), partner.Key.Named("OTHERPAWN")), LetterDefOf.PositiveEvent, new LookTargets(pawn, partner.Key));
-                    }
+                    SRL_LovinUtility.TryCreatePsychicBond(pawn, member);
                 }
             };
             toil.defaultCompleteMode = ToilCompleteMode.Instant;
             yield return toil;
-            
 
             Toil toil2 = Toils_LayDown.LayDown(BedInd, hasBed: true, lookForOtherJobs: false, canSleep: false, gainRestAndHealth: false);
-            toil2.FailOn(() => initiator.CurJob == null || (initiator.CurJob.def != SRL_JobDefOf.SRL_Lovin_Group_Secondary && initiator.CurJob.def != SRL_JobDefOf.SRL_Lovin_Group_Primary));
+            toil2.FailOn(() => !InitiatorStillLeading());
             toil2.AddPreTickAction(delegate
             {
                 ticksLeft--;
@@ -421,69 +300,20 @@ namespace SameRoomLovin
                 {
                     ReadyForNextToil();
                 }
-                else if (pawn.IsHashIntervalTick(100))
+                else if (pawn.IsHashIntervalTick(SRL_LovinUtility.TicksBetweenHeartMotes))
                 {
                     FleckMaker.ThrowMetaIcon(pawn.Position, pawn.Map, FleckDefOf.Heart);
                 }
             });
             toil2.AddFinishAction(delegate
             {
-                foreach (KeyValuePair<Pawn, Building_Bed> partner in partners)
+                foreach (Pawn member in OtherMembers())
                 {
-                    if(partner.Key == base.pawn)
-                    {
-                        continue;
-                    }
-                    Thought_Memory thought_Memory = (Thought_Memory)ThoughtMaker.MakeThought(ThoughtDefOf.GotSomeLovin);
-                    if ((base.pawn.health != null && base.pawn.health.hediffSet != null && base.pawn.health.hediffSet.hediffs.Any((Hediff h) => h.def == HediffDefOf.LoveEnhancer)) || (partner.Key.health != null && partner.Key.health.hediffSet != null && partner.Key.health.hediffSet.hediffs.Any((Hediff h) => h.def == HediffDefOf.LoveEnhancer)))
-                    {
-                        thought_Memory.moodPowerFactor = 1.5f;
-                    }
-                    if (base.pawn.needs.mood != null)
-                    {
-                        base.pawn.needs.mood.thoughts.memories.TryGainMemory(thought_Memory, partner.Key);
-                    }
-                    Find.HistoryEventsManager.RecordEvent(new HistoryEvent(HistoryEventDefOf.GotLovin, base.pawn.Named(HistoryEventArgsNames.Doer)));
-                    HistoryEventDef def = (base.pawn.relations.DirectRelationExists(PawnRelationDefOf.Spouse, partner.Key) ? HistoryEventDefOf.GotLovin_Spouse : HistoryEventDefOf.GotLovin_NonSpouse);
-                    Find.HistoryEventsManager.RecordEvent(new HistoryEvent(def, base.pawn.Named(HistoryEventArgsNames.Doer)));
-                    base.pawn.mindState.canLovinTick = Find.TickManager.TicksGame + GenerateRandomMinTicksToNextLovin(base.pawn);
-                    if (ModsConfig.BiotechActive)
-                    {
-                        Pawn pawn = ((base.pawn.gender == Gender.Male) ? base.pawn : ((partner.Key.gender == Gender.Male) ? partner.Key : null));
-                        Pawn pawn2 = ((base.pawn.gender == Gender.Female) ? base.pawn : ((partner.Key.gender == Gender.Female) ? partner.Key : null));
-                        if (pawn != null && pawn2 != null && Rand.Chance(PregnancyChance * PregnancyUtility.PregnancyChanceForPartners(pawn2, pawn)))
-                        {
-                            Hediff_Pregnant hediff_Pregnant = (Hediff_Pregnant)HediffMaker.MakeHediff(HediffDefOf.PregnantHuman, pawn2);
-                            hediff_Pregnant.SetParents(null, pawn, PregnancyUtility.GetInheritedGeneSet(pawn, pawn2));
-                            pawn2.health.AddHediff(hediff_Pregnant);
-                        }
-                    }
+                    SRL_LovinUtility.ApplyLovinOutcome(pawn, member);
                 }
             });
             toil2.socialMode = RandomSocialMode.Off;
             yield return toil2;
-        }
-
-        private int GenerateRandomMinTicksToNextLovin(Pawn pawn)
-        {
-            if (DebugSettings.alwaysDoLovin)
-            {
-                return 100;
-            }
-            float num = LovinIntervalHoursFromAgeCurve.Evaluate(pawn.ageTracker.AgeBiologicalYearsFloat);
-            if (ModsConfig.BiotechActive && pawn.genes != null)
-            {
-                foreach (Gene item in pawn.genes.GenesListForReading)
-                {
-                    num *= item.def.lovinMTBFactor;
-                }
-            }
-            num = Rand.Gaussian(num, 0.3f);
-            if (num < 0.5f)
-            {
-                num = 0.5f;
-            }
-            return (int)(num * 2500f);
         }
     }
 }

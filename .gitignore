@@ -4,3 +4,5 @@ Assemblies/*.xml
 obj/
 bin/
 .DS_Store
+# JetBrains Rider
+.idea/

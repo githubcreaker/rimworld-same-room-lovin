@@ -5,17 +5,20 @@
     <driverClass>SameRoomLovin.JobDriver_Lovin_Standard</driverClass>
     <reportString>lovin'.</reportString>
     <casualInterruptible>false</casualInterruptible>
+    <suspendable>false</suspendable>
   </JobDef>
   <JobDef>
     <defName>SRL_Lovin_Group_Primary</defName>
     <driverClass>SameRoomLovin.JobDriver_Lovin_Group_Primary</driverClass>
     <reportString>lovin'.</reportString>
     <casualInterruptible>false</casualInterruptible>
+    <suspendable>false</suspendable>
   </JobDef>
   <JobDef>
     <defName>SRL_Lovin_Group_Secondary</defName>
     <driverClass>SameRoomLovin.JobDriver_Lovin_Group_Secondary</driverClass>
     <reportString>lovin'.</reportString>
     <casualInterruptible>false</casualInterruptible>
+    <suspendable>false</suspendable>
   </JobDef>
 </Defs>
