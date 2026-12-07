@@ -19,6 +19,7 @@ This is an update of Same Room Lovin' for RimWorld 1.7. The previous version, "S
 - **Group lovin'** carries on when one partner leaves or loses consciousness, a partner who leaves early gets nothing from the group and counts for no one, and lovin' jobs are no longer paused and resumed later.
 - **Two new settings:** what group members get from each other, and how beds outdoors count (see [Settings](#settings)).
 - **No log spam:** the debug message written on every lovin' attempt is gone.
+- **Translatable:** the settings page's text can now be translated (see [Translations](#translations)).
 
 The full list is in [changelog.md](changelog.md).
 
@@ -52,6 +53,15 @@ What that means for some mods, going by their source code (not tested with the m
 - **ReSplice: Charmweavers**, and other mods using the Vanilla Expanded Framework's lovin' approaches: lovin' for hemogen, its feeding effect and the thrall's lovin' thought apply only to lovers sharing a bed.
 - **Animation mods** that pick the lovin' animation by vanilla's job, such as Yayo's Animation: only lovers sharing a bed get it.
 
+## Translations
+
+The settings page's text is in `Languages/English/Keyed/SameRoomLovin.xml`. To translate it:
+
+1. Copy that file to `Languages/<Language>/Keyed/SameRoomLovin.xml`. The folder can have the game's full language name, such as `German (Deutsch)`, or just the part before the bracket, such as `German`.
+2. Translate the text between the tags, and keep each `{0}`: the mod fills in a number there.
+
+Text missing from a translation shows in English. The status text of the mod's lovin' jobs ("lovin'.") can be translated in `Languages/<Language>/DefInjected/JobDef/`, for the jobs `SRL_Lovin_Standard`, `SRL_Lovin_Group_Primary` and `SRL_Lovin_Group_Secondary`. Translations are welcome as pull requests, or as separate translation mods.
+
 ## Credits
 
 - Original mod by Unreal: <https://steamcommunity.com/sharedfiles/filedetails/?id=2884500441>
@@ -77,6 +87,6 @@ Edit the XML in `Source/rimworld-same-room-lovin/Defs` and `Patches`; each build
 
 RimWorld uploads only mods in its local `Mods` folder, from the Mods screen with Development mode on and Steam running.
 
-1. Copy `About`, `1.7` and `LICENSE` into a new folder in RimWorld's `Mods` folder. Leave out `Source` and `.git`, so they aren't uploaded.
+1. Copy `About`, `1.7`, `Languages` and `LICENSE` into a new folder in RimWorld's `Mods` folder. Leave out `Source` and `.git`, so they aren't uploaded.
 2. In RimWorld, turn on Development mode (Options), open Mods, select the mod and press **Upload to Steam Workshop**.
 3. The first upload creates the Workshop item and writes its ID to `About/PublishedFileId.txt` in that folder. Copy that file back into this repository's `About` folder and commit it, so later uploads update the same item.

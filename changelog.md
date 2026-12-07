@@ -16,6 +16,7 @@
 - converted the project to SDK style; it now builds straight into 1.7/Assemblies
 - removed the "SRL single" debug messages that were written to the log on every lovin' attempt
 - the cooldown after lovin' now comes from vanilla's own calculation, so game updates to it apply without a mod update; if an update removes or breaks it, the mod uses its own copy and logs a warning
+- the settings page's text moved into Languages/English/Keyed/SameRoomLovin.xml, so it can be translated; the English wording is unchanged, and each outdoor option's tooltip now has its explanation and its own text as two paragraphs
 - lovers sharing a bed now get vanilla's own lovin' job, from vanilla's own job giver, so other mods' changes to vanilla lovin' (such as ReSplice: Charmweavers' lovin' for hemogen, or lovin' animations) work for them; lovin' between separate beds and group lovin' still use this mod's own jobs
 
 ### Fixes

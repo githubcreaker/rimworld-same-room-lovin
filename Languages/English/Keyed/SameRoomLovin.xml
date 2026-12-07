@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+
+  <!-- Mod settings page: Options > Mod settings > SameRoomLovin. Each option's _Desc text is its tooltip. -->
+
+  <!-- {0}: the chance, in percent. -->
+  <SRL_GroupChance>Group Lovin' Chance: {0}%</SRL_GroupChance>
+
+  <SRL_GroupOutcomes>In group lovin', what members get from each other:</SRL_GroupOutcomes>
+  <SRL_GroupOutcomes_Everyone>All participants receive everything</SRL_GroupOutcomes_Everyone>
+  <SRL_GroupOutcomes_Everyone_Desc>Every member gets the lovin' mood thought, the lovin' history events, a pregnancy chance and a psychic bond chance with every other member, lover or not.</SRL_GroupOutcomes_Everyone_Desc>
+  <SRL_GroupOutcomes_MoodThoughtsForAll>Mood thoughts for all, the rest for lovers only</SRL_GroupOutcomes_MoodThoughtsForAll>
+  <SRL_GroupOutcomes_MoodThoughtsForAll_Desc>Every member gets the lovin' mood thought with every other member. History events, pregnancy and psychic bonds happen only between lovers (lover, fiancé or spouse).</SRL_GroupOutcomes_MoodThoughtsForAll_Desc>
+  <SRL_GroupOutcomes_LoversOnly>Only lovers receive anything</SRL_GroupOutcomes_LoversOnly>
+  <SRL_GroupOutcomes_LoversOnly_Desc>Members get nothing from members who aren't their lover, fiancé or spouse. The pawn who started the group is always a lover of everyone in it.</SRL_GroupOutcomes_LoversOnly_Desc>
+
+  <SRL_OutdoorBeds>Beds outdoors (single and group lovin'):</SRL_OutdoorBeds>
+  <!-- Shown first in every outdoor option's tooltip, followed by that option's own _Desc text. -->
+  <SRL_OutdoorBeds_Explained>Outdoors means any bed where the game would give the "slept outside" mood thought, or any area open to the map edge. The game counts all of that ground as one room.</SRL_OutdoorBeds_Explained>
+  <SRL_OutdoorBeds_AnyDistance>Outdoors counts as its own room, regardless of distance</SRL_OutdoorBeds_AnyDistance>
+  <SRL_OutdoorBeds_AnyDistance_Desc>With this option, partners in beds anywhere outdoors on the map count as being in the same room.</SRL_OutdoorBeds_AnyDistance_Desc>
+  <!-- {0}: the distance, in cells (24, 12 or 6). -->
+  <SRL_OutdoorBeds_WithinLongDistance>Outdoors within a long distance ({0} cells)</SRL_OutdoorBeds_WithinLongDistance>
+  <SRL_OutdoorBeds_WithinMediumDistance>Outdoors within a medium distance ({0} cells)</SRL_OutdoorBeds_WithinMediumDistance>
+  <SRL_OutdoorBeds_WithinShortDistance>Outdoors within a short distance ({0} cells)</SRL_OutdoorBeds_WithinShortDistance>
+  <SRL_OutdoorBeds_WithinDistance_Desc>With this option, partners outdoors count when their beds are at most {0} cells apart.</SRL_OutdoorBeds_WithinDistance_Desc>
+  <SRL_OutdoorBeds_EnclosedRoomsOnly>Enclosed rooms only, outdoors does not count</SRL_OutdoorBeds_EnclosedRoomsOnly>
+  <SRL_OutdoorBeds_EnclosedRoomsOnly_Desc>With this option, partners in separate beds outdoors never count as being in the same room. Lovers sharing a bed outdoors can still have lovin'.</SRL_OutdoorBeds_EnclosedRoomsOnly_Desc>
+
+</LanguageData>

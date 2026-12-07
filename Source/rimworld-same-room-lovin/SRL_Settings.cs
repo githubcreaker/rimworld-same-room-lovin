@@ -63,49 +63,49 @@ namespace SameRoomLovin
             }
         }
 
+        /// <summary>
+        /// The settings page. Its text comes from the translation keys in Languages/English/Keyed/SameRoomLovin.xml.
+        /// </summary>
         public void DoWindowContents(Rect canvas)
         {
             Listing_Standard listingStandard = new Listing_Standard();
             listingStandard.Begin(canvas);
-            listingStandard.Label("Group Lovin' Chance: " + groupChance + "%");
+            listingStandard.Label("SRL_GroupChance".Translate(groupChance));
             groupChance = (int)listingStandard.Slider(groupChance, 0f, 100f);
 
             listingStandard.GapLine();
-            listingStandard.Label("In group lovin', what members get from each other:");
-            GroupOutcomeOption(listingStandard, GroupOutcomeMode.Everyone, "All participants receive everything",
-                "Every member gets the lovin' mood thought, the lovin' history events, a pregnancy chance and a psychic bond chance with every other member, lover or not.");
-            GroupOutcomeOption(listingStandard, GroupOutcomeMode.MoodThoughtsForAll, "Mood thoughts for all, the rest for lovers only",
-                "Every member gets the lovin' mood thought with every other member. History events, pregnancy and psychic bonds happen only between lovers (lover, fiancé or spouse).");
-            GroupOutcomeOption(listingStandard, GroupOutcomeMode.LoversOnly, "Only lovers receive anything",
-                "Members get nothing from members who aren't their lover, fiancé or spouse. The pawn who started the group is always a lover of everyone in it.");
+            listingStandard.Label("SRL_GroupOutcomes".Translate());
+            GroupOutcomeOption(listingStandard, GroupOutcomeMode.Everyone, "SRL_GroupOutcomes_Everyone", "SRL_GroupOutcomes_Everyone_Desc");
+            GroupOutcomeOption(listingStandard, GroupOutcomeMode.MoodThoughtsForAll, "SRL_GroupOutcomes_MoodThoughtsForAll", "SRL_GroupOutcomes_MoodThoughtsForAll_Desc");
+            GroupOutcomeOption(listingStandard, GroupOutcomeMode.LoversOnly, "SRL_GroupOutcomes_LoversOnly", "SRL_GroupOutcomes_LoversOnly_Desc");
 
             listingStandard.GapLine();
-            listingStandard.Label("Beds outdoors (single and group lovin'):");
-            const string outdoorsExplained = "Outdoors means any bed where the game would give the \"slept outside\" mood thought, or any area open to the map edge. The game counts all of that ground as one room.";
-            OutdoorBedsOption(listingStandard, OutdoorBedsMode.AnyDistance, "Outdoors counts as its own room, regardless of distance",
-                outdoorsExplained + " With this option, partners in beds anywhere outdoors on the map count as being in the same room.");
-            OutdoorBedsOption(listingStandard, OutdoorBedsMode.WithinLongDistance, "Outdoors within a long distance (24 cells)",
-                outdoorsExplained + " With this option, partners outdoors count when their beds are at most 24 cells apart.");
-            OutdoorBedsOption(listingStandard, OutdoorBedsMode.WithinMediumDistance, "Outdoors within a medium distance (12 cells)",
-                outdoorsExplained + " With this option, partners outdoors count when their beds are at most 12 cells apart.");
-            OutdoorBedsOption(listingStandard, OutdoorBedsMode.WithinShortDistance, "Outdoors within a short distance (6 cells)",
-                outdoorsExplained + " With this option, partners outdoors count when their beds are at most 6 cells apart.");
-            OutdoorBedsOption(listingStandard, OutdoorBedsMode.EnclosedRoomsOnly, "Enclosed rooms only, outdoors does not count",
-                outdoorsExplained + " With this option, partners in separate beds outdoors never count as being in the same room. Lovers sharing a bed outdoors can still have lovin'.");
+            listingStandard.Label("SRL_OutdoorBeds".Translate());
+            OutdoorBedsOption(listingStandard, OutdoorBedsMode.AnyDistance, "SRL_OutdoorBeds_AnyDistance", "SRL_OutdoorBeds_AnyDistance_Desc");
+            OutdoorBedsOption(listingStandard, OutdoorBedsMode.WithinLongDistance, "SRL_OutdoorBeds_WithinLongDistance", "SRL_OutdoorBeds_WithinDistance_Desc");
+            OutdoorBedsOption(listingStandard, OutdoorBedsMode.WithinMediumDistance, "SRL_OutdoorBeds_WithinMediumDistance", "SRL_OutdoorBeds_WithinDistance_Desc");
+            OutdoorBedsOption(listingStandard, OutdoorBedsMode.WithinShortDistance, "SRL_OutdoorBeds_WithinShortDistance", "SRL_OutdoorBeds_WithinDistance_Desc");
+            OutdoorBedsOption(listingStandard, OutdoorBedsMode.EnclosedRoomsOnly, "SRL_OutdoorBeds_EnclosedRoomsOnly", "SRL_OutdoorBeds_EnclosedRoomsOnly_Desc");
             listingStandard.End();
         }
 
-        private static void GroupOutcomeOption(Listing_Standard listing, GroupOutcomeMode mode, string label, string tooltip)
+        private static void GroupOutcomeOption(Listing_Standard listing, GroupOutcomeMode mode, string labelKey, string tooltipKey)
         {
-            if (listing.RadioButton(label, groupOutcomes == mode, 12f, tooltip))
+            if (listing.RadioButton(labelKey.Translate(), groupOutcomes == mode, 12f, tooltipKey.Translate()))
             {
                 groupOutcomes = mode;
             }
         }
 
-        private static void OutdoorBedsOption(Listing_Standard listing, OutdoorBedsMode mode, string label, string tooltip)
+        /// <summary>
+        /// One outdoor-beds option. Its tooltip starts with what outdoors means. In the distance options' text, {0} is the
+        /// distance in cells, taken from <see cref="OutdoorRange"/>.
+        /// </summary>
+        private static void OutdoorBedsOption(Listing_Standard listing, OutdoorBedsMode mode, string labelKey, string tooltipKey)
         {
-            if (listing.RadioButton(label, outdoorBeds == mode, 12f, tooltip))
+            string cells = OutdoorRange(mode).ToString("0");
+            string tooltip = "SRL_OutdoorBeds_Explained".Translate() + "\n\n" + tooltipKey.Translate(cells);
+            if (listing.RadioButton(labelKey.Translate(cells), outdoorBeds == mode, 12f, tooltip))
             {
                 outdoorBeds = mode;
             }
