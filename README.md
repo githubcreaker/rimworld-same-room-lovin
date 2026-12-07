@@ -83,10 +83,28 @@ dotnet build Source/rimworld-same-room-lovin -c Release -p:RimWorldManagedDir="/
 
 Edit the XML in `Source/rimworld-same-room-lovin/Defs` and `Patches`; each build copies it into `1.7/Defs` and `1.7/Patches`. A file deleted from the source must also be deleted from `1.7` by hand.
 
+### Deploying to RimWorld's Mods folder
+
+To build and also copy the mod into RimWorld's `Mods` folder, ready to test or upload:
+
+```bash
+dotnet build Source/rimworld-same-room-lovin -c Release -p:DeployToRimWorld=true
+```
+
+This mirrors `About`, `1.7`, `Languages` and `LICENSE` into `Mods/SameRoomLovin-Continued`, and deletes anything else in that folder, so it holds exactly the mod's files. On macOS it finds the `Mods` folder in the default Steam install. Anywhere else, pass it:
+
+```bash
+dotnet build Source/rimworld-same-room-lovin -c Release -p:DeployToRimWorld=true -p:RimWorldModsDir="/path/to/RimWorld/Mods"
+```
+
+A plain build doesn't deploy. Settings are stored per mod folder, so this copy has its own, separate from a Workshop copy's.
+
 ## Publishing to the Steam Workshop
 
 RimWorld uploads only mods in its local `Mods` folder, from the Mods screen with Development mode on and Steam running.
 
-1. Copy `About`, `1.7`, `Languages` and `LICENSE` into a new folder in RimWorld's `Mods` folder. Leave out `Source` and `.git`, so they aren't uploaded.
+1. Deploy the mod (see [Deploying to RimWorld's Mods folder](#deploying-to-rimworlds-mods-folder)). To do it by hand instead, copy `About`, `1.7`, `Languages` and `LICENSE` into a new folder in RimWorld's `Mods` folder, leaving out `Source` and `.git`.
 2. In RimWorld, turn on Development mode (Options), open Mods, select the mod and press **Upload to Steam Workshop**.
-3. The first upload creates the Workshop item and writes its ID to `About/PublishedFileId.txt` in that folder. Copy that file back into this repository's `About` folder and commit it, so later uploads update the same item.
+3. The first upload creates the Workshop item and writes its ID to `About/PublishedFileId.txt` in that folder. The next deploy copies it back into this repository's `About` folder, with a warning; commit it, so that later uploads update the same item. (After a copy by hand, copy the file back yourself.)
+
+Once you subscribe to the Workshop item, the game sees two copies with the same package ID. It uses the one in `Mods` and lists the Workshop copy with a `_steam` suffix.

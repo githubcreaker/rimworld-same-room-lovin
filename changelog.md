@@ -14,6 +14,7 @@
 - added support for 1.7 (Waylith engine)
 - new 1.7 folder with a DLL rebuilt for .NET 10 against the 1.7 game assemblies
 - converted the project to SDK style; it now builds straight into 1.7/Assemblies
+- `-p:DeployToRimWorld=true` makes the build also copy the mod into RimWorld's Mods folder, ready to test or upload, and copies back the Workshop ID that the first upload writes
 - removed the "SRL single" debug messages that were written to the log on every lovin' attempt
 - the cooldown after lovin' now comes from vanilla's own calculation, so game updates to it apply without a mod update; if an update removes or breaks it, the mod uses its own copy and logs a warning
 - the settings page's text moved into Languages/English/Keyed/SameRoomLovin.xml, so it can be translated; the English wording is unchanged, and each outdoor option's tooltip now has its explanation and its own text as two paragraphs

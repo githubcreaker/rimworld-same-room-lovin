@@ -67,4 +67,60 @@
     <Copy SourceFiles="@(_SrlPatches)" DestinationFiles="@(_SrlPatches->'../../1.7/Patches/%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
   </Target>
 
+  <!--
+    Optional: copy the mod into RimWorld's Mods folder, ready to test or to upload to the Steam Workshop:
+      dotnet build Source/rimworld-same-room-lovin -c Release -p:DeployToRimWorld=true
+    It mirrors About, 1.7, Languages and LICENSE into Mods/SameRoomLovin-Continued and deletes files there that are no
+    longer in the repository, so an upload holds exactly the mod's files (no Source, .git or .DS_Store).
+    On macOS the Mods folder of the default Steam install is used; elsewhere pass -p:RimWorldModsDir="/path/to/Mods".
+    After the first upload, RimWorld writes About/PublishedFileId.txt into that copy; the next deploy copies it back here,
+    to be committed, so that later uploads update the same Workshop item.
+  -->
+  <PropertyGroup>
+    <RimWorldModFolderName Condition="'$(RimWorldModFolderName)' == ''">SameRoomLovin-Continued</RimWorldModFolderName>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(RimWorldModsDir)' == '' And $([MSBuild]::IsOSPlatform('OSX'))">
+    <RimWorldModsDir>$(HOME)/Library/Application Support/Steam/steamapps/common/RimWorld/Mods/</RimWorldModsDir>
+  </PropertyGroup>
+
+  <Target Name="DeployToRimWorld" AfterTargets="CopyXmlTo17" Condition="'$(DeployToRimWorld)' == 'true'">
+    <PropertyGroup>
+      <_SrlRoot>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/../../'))</_SrlRoot>
+      <_SrlModsDir Condition="'$(RimWorldModsDir)' != ''">$([MSBuild]::EnsureTrailingSlash('$(RimWorldModsDir)'))</_SrlModsDir>
+      <_SrlModDir>$(_SrlModsDir)$(RimWorldModFolderName)/</_SrlModDir>
+      <_SrlIdHere>$(_SrlRoot)About/PublishedFileId.txt</_SrlIdHere>
+      <_SrlIdThere>$(_SrlModDir)About/PublishedFileId.txt</_SrlIdThere>
+      <_SrlCopyIdBack Condition="Exists('$(_SrlIdThere)') And !Exists('$(_SrlIdHere)')">true</_SrlCopyIdBack>
+    </PropertyGroup>
+    <Error Condition="'$(_SrlModsDir)' == '' Or !Exists('$(_SrlModsDir)')" Text="RimWorld's Mods folder was not found at '$(_SrlModsDir)'. Pass the folder: dotnet build -p:DeployToRimWorld=true -p:RimWorldModsDir=&quot;/path/to/RimWorld/Mods&quot;" />
+
+    <!-- The Workshop ID that RimWorld wrote after the first upload. -->
+    <Copy Condition="'$(_SrlCopyIdBack)' == 'true'" SourceFiles="$(_SrlIdThere)" DestinationFolder="$(_SrlRoot)About" />
+    <Warning Condition="'$(_SrlCopyIdBack)' == 'true'" Text="Copied About/PublishedFileId.txt back from $(_SrlModDir): commit it, so that later uploads update the same Workshop item." />
+    <ReadLinesFromFile Condition="Exists('$(_SrlIdThere)') And Exists('$(_SrlIdHere)')" File="$(_SrlIdHere)">
+      <Output TaskParameter="Lines" PropertyName="_SrlIdHereText" />
+    </ReadLinesFromFile>
+    <ReadLinesFromFile Condition="Exists('$(_SrlIdThere)') And Exists('$(_SrlIdHere)')" File="$(_SrlIdThere)">
+      <Output TaskParameter="Lines" PropertyName="_SrlIdThereText" />
+    </ReadLinesFromFile>
+    <Warning Condition="'$(_SrlIdHereText)' != '$(_SrlIdThereText)'" Text="About/PublishedFileId.txt here ($(_SrlIdHereText)) differs from the one in $(_SrlModDir) ($(_SrlIdThereText)); deploying the one from here." />
+
+    <ItemGroup>
+      <_SrlDeploy Include="$(_SrlRoot)About/**" Exclude="$(_SrlRoot)About/**/.DS_Store" DeployDir="About/" />
+      <_SrlDeploy Include="$(_SrlRoot)1.7/**" Exclude="$(_SrlRoot)1.7/**/.DS_Store" DeployDir="1.7/" />
+      <_SrlDeploy Include="$(_SrlRoot)Languages/**" Exclude="$(_SrlRoot)Languages/**/.DS_Store" DeployDir="Languages/" />
+      <_SrlDeploy Include="$(_SrlRoot)LICENSE" DeployDir="" />
+      <_SrlDeployed Include="@(_SrlDeploy->'$(_SrlModDir)%(DeployDir)%(RecursiveDir)%(Filename)%(Extension)')" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_SrlDeploy)" DestinationFiles="@(_SrlDeployed)" SkipUnchangedFiles="true" />
+
+    <!-- Mirror: anything else in the copy (an old file, a .DS_Store) would be uploaded too. Empty folders are left. -->
+    <ItemGroup>
+      <_SrlInMods Include="$(_SrlModDir)**" />
+      <_SrlStale Include="@(_SrlInMods->'%(FullPath)')" Exclude="@(_SrlDeployed->'%(FullPath)')" />
+    </ItemGroup>
+    <Delete Files="@(_SrlStale)" />
+    <Message Importance="high" Text="Deployed Same Room Lovin' to $(_SrlModDir): @(_SrlDeploy->Count()) files, @(_SrlStale->Count()) stale file(s) removed." />
+  </Target>
+
 </Project>
