@@ -1,34 +1,37 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <ModMetaData>
-    <name>Same Room Lovin' (1.5, 1.6, 1.7)</name>
-    <author>MarximusMaximus, Unreal</author>
+    <name>Same Room Lovin' (Continued)</name>
+    <authors>
+        <li>githubcreaker</li>
+        <li>MarximusMaximus</li>
+        <li>Unreal</li>
+    </authors>
     <modVersion>v1.0.4</modVersion>
-    <url>https://github.com/MarximusMaximus/rimworld-same-room-lovin</url>
+    <url>https://github.com/githubcreaker/rimworld-same-room-lovin</url>
     <supportedVersions>
-        <li>1.5</li>
-        <li>1.6</li>
         <li>1.7</li>
     </supportedVersions>
-    <packageId>marximus.SameRoomLovin</packageId>
+    <packageId>githubcreaker.SameRoomLovin</packageId>
+    <incompatibleWith>
+        <!-- MarximusMaximus's version: the same jobs and AI patch, so only one can run. -->
+        <li>marximus.SameRoomLovin</li>
+    </incompatibleWith>
     <description>
 Allows pawns to initiate lovin' with any (or every) lover they share a bedroom with.
 Also lovin' with single beds.
 
-- Mod Source: https://github.com/MarximusMaximus/rimworld-same-room-lovin
-- Original Author: Unreal
-- Original Mod: https://steamcommunity.com/sharedfiles/filedetails/?id=2884500441
+This continues Same Room Lovin' for RimWorld 1.7, with bug fixes and new settings. It replaces MarximusMaximus's version (marximus.SameRoomLovin): don't run both. Existing colonies can switch over.
 
-Changes to OG:
-- Recompiled/repackaged for 1.5, 1.6, 1.7. (If the OG updates, let me know so I can remove this one.)
-- Made multi-version compatible
-- Modified solution file for easier maintenance of other files.
-- Changed references from CanCreatePsychicBondBetween_NewTemp to CanCreatePsychicBondBetween and recompiled.
-- git-ified the project
-- Added a version number
+New in this version:
+- RimWorld 1.7 support
+- Group lovin' survives saving and loading
+- Partners are checked like vanilla's lovin' (no starving, bleeding, in-labor or hospital-bed partners), and pregnancy follows vanilla's gene rules
+- Settings (Options > Mod settings): the group lovin' chance, what group members get from each other, and whether beds outdoors count as being in the same room
 
-Links
-- Main Website: https://teammerryshark.com
-- Patreon (On Going Support): https://www.patreon.com/teammerryshark
-- Ko-fi (On Going/One Time Support): https://ko-fi.com/teammerryshark
+Source: https://github.com/githubcreaker/rimworld-same-room-lovin
+
+Credits
+- Original mod by Unreal: https://steamcommunity.com/sharedfiles/filedetails/?id=2884500441
+- Previous versions (1.5, 1.6) by MarximusMaximus: https://github.com/MarximusMaximus/rimworld-same-room-lovin
 	</description>
 </ModMetaData>

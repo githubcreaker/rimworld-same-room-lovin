@@ -1,4 +1,10 @@
 # v1.0.4 - RimWorld 1.7 Update
+**Now a separate mod: Same Room Lovin' (Continued)**
+ - new package ID githubcreaker.SameRoomLovin, marked incompatible with MarximusMaximus's marximus.SameRoomLovin, which it replaces; job and class names are unchanged, so existing colonies can switch over
+ - supports RimWorld 1.7 only: the 1.5 and 1.6 folders are removed, and players on those versions can keep using MarximusMaximus's version
+ - upstream's Workshop ID (About/PublishedFileId.txt) is removed; the first upload creates this mod's own Workshop item
+ - authors, URL, description, README and LICENSE updated, with credit to Unreal and MarximusMaximus
+
 **Changes**
  - added support for 1.7 (Waylith engine)
  - new 1.7 folder with a DLL rebuilt for .NET 10 against the 1.7 game assemblies; the 1.5 and 1.6 DLLs are unchanged

@@ -1,8 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    Builds the RimWorld 1.7 DLL only. RimWorld 1.7 runs on the Waylith engine and .NET 10.
-    The prebuilt DLLs in 1.5/Assemblies and 1.6/Assemblies are not rebuilt from here.
+    Builds the mod's DLL for RimWorld 1.7, which runs on the Waylith engine and .NET 10.
   -->
 
   <PropertyGroup>
@@ -57,7 +56,7 @@
 
   <!--
     1.7/Defs and 1.7/Patches are copies of the Defs and Patches folders here: edit these, and each build copies them over.
-    The 1.5 and 1.6 folders keep their own frozen copies. A file deleted here must also be deleted from 1.7 by hand.
+    A file deleted here must also be deleted from 1.7 by hand.
   -->
   <Target Name="CopyXmlTo17" AfterTargets="Build">
     <ItemGroup>
