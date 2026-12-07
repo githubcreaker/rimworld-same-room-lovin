@@ -15,6 +15,14 @@ Changes to OG:
 - git-ified the project
 - Added a version number
 
+## Settings (RimWorld 1.7)
+
+In Options > Mod settings > SameRoomLovin:
+
+- **Group Lovin' Chance** (default 5%): how often lovin' starts with every lover in the room at once instead of one.
+- **In group lovin', what members get from each other** (default: all participants receive everything): the lovin' mood thought, the lovin' history events, a pregnancy chance and a psychic bond chance. Choose between everyone getting everything with everyone, mood thoughts for all but the rest only between lovers, or only lovers getting anything from each other.
+- **Beds outdoors** (default: outdoors counts as its own room, regardless of distance): the game counts all outdoor ground as one room. Choose whether partners in beds outdoors count at any distance, only within 24, 12 or 6 cells of each other, or never.
+
 Links
 - Main Website: https://teammerryshark.com
 - Patreon (On Going Support): https://www.patreon.com/teammerryshark
@@ -36,4 +44,4 @@ This writes `1.7/Assemblies/SameRoomLovin.dll`. The project compiles against the
 dotnet build Source/rimworld-same-room-lovin -c Release -p:RimWorldManagedDir="/path/to/folder"
 ```
 
-The XML in `Source/rimworld-same-room-lovin/Defs` and `Patches` is copied by hand into each version folder (`1.5`, `1.6`, `1.7`). Keep the copies in sync.
+Edit the XML in `Source/rimworld-same-room-lovin/Defs` and `Patches`; each build copies it into `1.7/Defs` and `1.7/Patches`. A file deleted from the source must also be deleted from `1.7` by hand. The `1.5` and `1.6` folders keep their own copies, which are no longer updated.

@@ -37,20 +37,52 @@ namespace SameRoomLovin
         }
 
         /// <summary>
-        /// What happens to <paramref name="pawn"/> when its lovin' with <paramref name="partner"/> ends:
-        /// the mood memory, history events, the cooldown and (with Biotech) a pregnancy roll.
+        /// Whether <paramref name="pawn"/> gets the full lovin' outcome and a psychic bond chance with
+        /// <paramref name="member"/>, another pawn in its group, under the group-outcome setting. Lovers always do.
         /// </summary>
-        public static void ApplyLovinOutcome(Pawn pawn, Pawn partner)
+        public static bool GetsFullGroupOutcome(Pawn pawn, Pawn member)
         {
+            return SRL_Settings.groupOutcomes == GroupOutcomeMode.Everyone || LovePartnerRelationUtility.LovePartnerRelationExists(pawn, member);
+        }
+
+        /// <summary>
+        /// What <paramref name="pawn"/> gets from <paramref name="member"/>, another pawn in its group, when group lovin' ends:
+        /// the full outcome, only the mood thought, or nothing, depending on the group-outcome setting.
+        /// </summary>
+        public static void ApplyGroupLovinOutcome(Pawn pawn, Pawn member)
+        {
+            if (GetsFullGroupOutcome(pawn, member))
+            {
+                ApplyLovinOutcome(pawn, member);
+            }
+            else if (SRL_Settings.groupOutcomes == GroupOutcomeMode.MoodThoughtsForAll)
+            {
+                GainLovinThought(pawn, member);
+            }
+        }
+
+        /// <summary>The "got some lovin'" mood memory, stronger when either pawn has the love enhancer.</summary>
+        private static void GainLovinThought(Pawn pawn, Pawn partner)
+        {
+            if (pawn.needs.mood == null)
+            {
+                return;
+            }
             Thought_Memory thought_Memory = (Thought_Memory)ThoughtMaker.MakeThought(ThoughtDefOf.GotSomeLovin);
             if ((pawn.health != null && pawn.health.hediffSet != null && pawn.health.hediffSet.hediffs.Any((Hediff h) => h.def == HediffDefOf.LoveEnhancer)) || (partner.health != null && partner.health.hediffSet != null && partner.health.hediffSet.hediffs.Any((Hediff h) => h.def == HediffDefOf.LoveEnhancer)))
             {
                 thought_Memory.moodPowerFactor = 1.5f;
             }
-            if (pawn.needs.mood != null)
-            {
-                pawn.needs.mood.thoughts.memories.TryGainMemory(thought_Memory, partner);
-            }
+            pawn.needs.mood.thoughts.memories.TryGainMemory(thought_Memory, partner);
+        }
+
+        /// <summary>
+        /// What happens to <paramref name="pawn"/> when its lovin' with <paramref name="partner"/> ends:
+        /// the mood memory, history events, the cooldown and (with Biotech) a pregnancy roll.
+        /// </summary>
+        public static void ApplyLovinOutcome(Pawn pawn, Pawn partner)
+        {
+            GainLovinThought(pawn, partner);
             Find.HistoryEventsManager.RecordEvent(new HistoryEvent(HistoryEventDefOf.GotLovin, pawn.Named(HistoryEventArgsNames.Doer)));
             HistoryEventDef def = (pawn.relations.DirectRelationExists(PawnRelationDefOf.Spouse, partner) ? HistoryEventDefOf.GotLovin_Spouse : HistoryEventDefOf.GotLovin_NonSpouse);
             Find.HistoryEventsManager.RecordEvent(new HistoryEvent(def, pawn.Named(HistoryEventArgsNames.Doer)));

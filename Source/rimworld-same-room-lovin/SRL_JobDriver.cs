@@ -285,7 +285,10 @@ namespace SameRoomLovin
                 ticksLeft = 9999999;
                 foreach (Pawn member in OtherMembers())
                 {
-                    SRL_LovinUtility.TryCreatePsychicBond(pawn, member);
+                    if (SRL_LovinUtility.GetsFullGroupOutcome(pawn, member))
+                    {
+                        SRL_LovinUtility.TryCreatePsychicBond(pawn, member);
+                    }
                 }
             };
             toil.defaultCompleteMode = ToilCompleteMode.Instant;
@@ -309,7 +312,7 @@ namespace SameRoomLovin
             {
                 foreach (Pawn member in OtherMembers())
                 {
-                    SRL_LovinUtility.ApplyLovinOutcome(pawn, member);
+                    SRL_LovinUtility.ApplyGroupLovinOutcome(pawn, member);
                 }
             });
             toil2.socialMode = RandomSocialMode.Off;

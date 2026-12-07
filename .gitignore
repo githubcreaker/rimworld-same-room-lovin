@@ -6,3 +6,5 @@ bin/
 .DS_Store
 # JetBrains Rider
 .idea/
+# Visual Studio user files
+*.user

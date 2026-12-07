@@ -8,7 +8,7 @@ namespace SameRoomLovin
     {
         /// <summary>
         /// Love partners lying in a bed in the same room as <paramref name="pawn"/> who could have lovin' with it now,
-        /// with their beds; null if there are none.
+        /// with their beds; null if there are none. Beds outdoors count only as far as the outdoor-bed setting allows.
         /// </summary>
         public static Dictionary<Pawn, Building_Bed> GetPartnersInMyRoom(Pawn pawn)
         {
@@ -21,17 +21,35 @@ namespace SameRoomLovin
             {
                 return null;
             }
-            Room room = pawn.CurrentBed().GetRoom();
+            Room room = building_Bed.GetRoom();
             if (room == null)
             {
                 return null;
             }
-            IEnumerable<Building_Bed> RoomBeds = room.ContainedBeds;
+            IEnumerable<Building_Bed> RoomBeds;
+            float outdoorRange = float.PositiveInfinity;
+            if (IsOutdoors(room))
+            {
+                outdoorRange = SRL_Settings.OutdoorRange(SRL_Settings.outdoorBeds);
+                if (outdoorRange <= 0f)
+                {
+                    return null;
+                }
+                RoomBeds = BedsInRoom(pawn.Map, room);
+            }
+            else
+            {
+                RoomBeds = room.ContainedBeds;
+            }
             Dictionary<Pawn, Building_Bed> curOccupants = new Dictionary<Pawn, Building_Bed>();
             foreach (Building_Bed bed in RoomBeds)
             {
                 // Patients in hospital beds are left alone, as vanilla does for the pawn starting lovin'.
                 if (bed.Medical)
+                {
+                    continue;
+                }
+                if (!float.IsPositiveInfinity(outdoorRange) && !bed.Position.InHorDistOf(building_Bed.Position, outdoorRange))
                 {
                     continue;
                 }
@@ -51,6 +69,31 @@ namespace SameRoomLovin
             }
 
             return curOccupants;
+        }
+
+        /// <summary>
+        /// Whether <paramref name="room"/> is outdoors: somewhere the game would give the "slept outside" mood thought,
+        /// or an area open to the map edge. The game treats all of that ground as one room.
+        /// </summary>
+        public static bool IsOutdoors(Room room)
+        {
+            return room.PsychologicallyOutdoors || !room.ProperRoom;
+        }
+
+        /// <summary>
+        /// The beds in <paramref name="room"/>, from the map's list of beds. For the outdoors this is far cheaper than
+        /// <see cref="Room.ContainedBeds"/>, which goes through every thing on the outdoor ground.
+        /// </summary>
+        private static IEnumerable<Building_Bed> BedsInRoom(Map map, Room room)
+        {
+            List<Thing> beds = map.listerThings.ThingsInGroup(ThingRequestGroup.Bed);
+            for (int i = 0; i < beds.Count; i++)
+            {
+                if (beds[i] is Building_Bed bed && bed.GetRoom() == room)
+                {
+                    yield return bed;
+                }
+            }
         }
     }
 }

@@ -14,6 +14,11 @@
  - hediffs that shorten the lovin' cooldown (Anomaly's pleasure pulse) now do so, as in vanilla 1.7
  - group lovin' no longer ends for everyone when one partner leaves, and a partner who leaves early no longer counts for the pawn who started it
 
+**New settings** (1.7 only)
+ - "In group lovin', what members get from each other": all participants receive everything (default, as before); mood thoughts for all but history events, pregnancy and psychic bonds only between lovers; or only lovers receive anything
+ - "Beds outdoors": the game counts all outdoor ground as one room. Outdoors counts as its own room regardless of distance (default, as before); only within 24, 12 or 6 cells; or enclosed rooms only
+ - partners in beds outdoors are now found from the map's list of beds instead of by going through every thing on the outdoor ground
+
 # v1.0.2 - RimWorld 1.6 Update
 **Changes**
  - renamed github repo
