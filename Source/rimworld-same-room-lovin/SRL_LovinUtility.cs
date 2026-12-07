@@ -1,4 +1,6 @@
-﻿using RimWorld;
+﻿using System;
+using System.Reflection;
+using RimWorld;
 using UnityEngine;
 using Verse;
 
@@ -109,7 +111,54 @@ namespace SameRoomLovin
             }
         }
 
+        /// <summary>
+        /// Vanilla's own cooldown calculation, the private JobDriver_Lovin.GenerateRandomMinTicksToNextLovin, so that
+        /// game updates to it apply here too. Null when it can't be used; then the mod's own copy is used instead.
+        /// </summary>
+        private static Func<Pawn, int> vanillaMinTicksToNextLovin = FindVanillaMinTicksToNextLovin();
+
+        private static Func<Pawn, int> FindVanillaMinTicksToNextLovin()
+        {
+            MethodInfo method = typeof(JobDriver_Lovin).GetMethod("GenerateRandomMinTicksToNextLovin", BindingFlags.Instance | BindingFlags.NonPublic, null, new[] { typeof(Pawn) }, null);
+            if (method == null || method.ReturnType != typeof(int))
+            {
+                Log.Warning("[Same Room Lovin'] This version of RimWorld has no JobDriver_Lovin.GenerateRandomMinTicksToNextLovin(Pawn) returning int; using the mod's own copy of the lovin' cooldown.");
+                return null;
+            }
+            try
+            {
+                // The method only reads the pawn it is given, so any instance will do.
+                return (Func<Pawn, int>)Delegate.CreateDelegate(typeof(Func<Pawn, int>), new JobDriver_Lovin(), method);
+            }
+            catch (Exception e)
+            {
+                Log.Warning("[Same Room Lovin'] Couldn't use vanilla's lovin' cooldown; using the mod's own copy. " + e);
+                return null;
+            }
+        }
+
+        /// <summary>The lovin' cooldown for <paramref name="pawn"/>, in ticks, as vanilla's lovin' sets it.</summary>
         public static int GenerateRandomMinTicksToNextLovin(Pawn pawn)
+        {
+            Func<Pawn, int> vanilla = vanillaMinTicksToNextLovin;
+            if (vanilla != null)
+            {
+                try
+                {
+                    return vanilla(pawn);
+                }
+                catch (Exception e)
+                {
+                    // A game update changed the method so it no longer works this way; don't try it again.
+                    vanillaMinTicksToNextLovin = null;
+                    Log.Warning("[Same Room Lovin'] Vanilla's lovin' cooldown failed; using the mod's own copy from now on. " + e);
+                }
+            }
+            return OwnMinTicksToNextLovin(pawn);
+        }
+
+        /// <summary>The mod's copy of vanilla 1.7's cooldown calculation, used when vanilla's own can't be called.</summary>
+        private static int OwnMinTicksToNextLovin(Pawn pawn)
         {
             if (DebugSettings.alwaysDoLovin)
             {
