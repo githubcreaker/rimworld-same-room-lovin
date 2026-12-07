@@ -1,5 +1,6 @@
 ﻿using System.Collections.Generic;
 using RimWorld;
+using UnityEngine;
 using Verse;
 
 namespace SameRoomLovin
@@ -12,6 +13,15 @@ namespace SameRoomLovin
         /// but a partner in <paramref name="pawn"/>'s own bed always counts, as in vanilla.
         /// </summary>
         public static Dictionary<Pawn, Building_Bed> GetPartnersInMyRoom(Pawn pawn)
+        {
+            return FindPartnersInMyRoom(pawn, null);
+        }
+
+        /// <summary>
+        /// <see cref="GetPartnersInMyRoom"/>, which for diagnostic logging also fills <paramref name="ruledOut"/>, when it isn't
+        /// null, with the lovers passed over in the room's beds and why.
+        /// </summary>
+        public static Dictionary<Pawn, Building_Bed> FindPartnersInMyRoom(Pawn pawn, Dictionary<Pawn, string> ruledOut)
         {
             Building_Bed building_Bed = pawn.CurrentBed();
             if (building_Bed == null)
@@ -46,19 +56,36 @@ namespace SameRoomLovin
                 // Patients in hospital beds are left alone, as vanilla does for the pawn starting lovin'.
                 if (bed.Medical)
                 {
+                    if (ruledOut != null)
+                    {
+                        SRL_Diagnostics.RuleOutBed(pawn, bed, ruledOut, "in a hospital bed");
+                    }
                     continue;
                 }
                 if (bed != building_Bed && !float.IsPositiveInfinity(outdoorRange) && !bed.Position.InHorDistOf(building_Bed.Position, outdoorRange))
                 {
+                    if (ruledOut != null)
+                    {
+                        SRL_Diagnostics.RuleOutBed(pawn, bed, ruledOut, "in a bed outdoors " + Mathf.RoundToInt(bed.Position.DistanceTo(building_Bed.Position))
+                            + " cells away; the outdoor-beds setting allows " + Mathf.RoundToInt(outdoorRange));
+                    }
                     continue;
                 }
                 foreach (Pawn curOccupant in bed.CurOccupants)
                 {
+                    if (curOccupant == pawn || !LovePartnerRelationUtility.LovePartnerRelationExists(pawn, curOccupant))
+                    {
+                        continue;
+                    }
                     // GetLovinMtbHours is negative when vanilla would rule lovin' out for this pair:
-                    // either pawn starving, bleeding, in labor or in too much pain.
-                    if (curOccupant != pawn && LovePartnerRelationUtility.LovePartnerRelationExists(pawn, curOccupant) && LovePartnerRelationUtility.GetLovinMtbHours(pawn, curOccupant) > 0f)
+                    // either pawn starving, bleeding or in labor.
+                    if (LovePartnerRelationUtility.GetLovinMtbHours(pawn, curOccupant) > 0f)
                     {
                         curOccupants.Add(curOccupant, bed);
+                    }
+                    else if (ruledOut != null)
+                    {
+                        ruledOut[curOccupant] = SRL_Diagnostics.WhyNoLovinChance(pawn, curOccupant);
                     }
                 }
             }

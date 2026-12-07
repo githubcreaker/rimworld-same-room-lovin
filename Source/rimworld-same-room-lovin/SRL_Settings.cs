@@ -43,6 +43,11 @@ namespace SameRoomLovin
         public static OutdoorBedsMode outdoorBeds = OutdoorBedsMode.AnyDistance;
 
         /// <summary>
+        /// Whether this mod writes what it decides to the game's log, for troubleshooting (see <see cref="SRL_Diagnostics"/>).
+        /// </summary>
+        public static bool diagnosticLogging;
+
+        /// <summary>
         /// The furthest apart, in cells, two beds outdoors may be and still count as the same room under <paramref name="mode"/>:
         /// 0 when beds outdoors never count, <see cref="float.PositiveInfinity"/> when distance doesn't matter.
         /// </summary>
@@ -86,6 +91,14 @@ namespace SameRoomLovin
             OutdoorBedsOption(listingStandard, OutdoorBedsMode.WithinMediumDistance, "SRL_OutdoorBeds_WithinMediumDistance", "SRL_OutdoorBeds_WithinDistance_Desc");
             OutdoorBedsOption(listingStandard, OutdoorBedsMode.WithinShortDistance, "SRL_OutdoorBeds_WithinShortDistance", "SRL_OutdoorBeds_WithinDistance_Desc");
             OutdoorBedsOption(listingStandard, OutdoorBedsMode.EnclosedRoomsOnly, "SRL_OutdoorBeds_EnclosedRoomsOnly", "SRL_OutdoorBeds_EnclosedRoomsOnly_Desc");
+
+            listingStandard.GapLine();
+            bool wasLogging = diagnosticLogging;
+            listingStandard.CheckboxLabeled("SRL_DiagnosticLogging".Translate(), ref diagnosticLogging, "SRL_DiagnosticLogging_Desc".Translate());
+            if (diagnosticLogging && !wasLogging)
+            {
+                SRL_Diagnostics.Report();
+            }
             listingStandard.End();
         }
 
@@ -119,6 +132,7 @@ namespace SameRoomLovin
             Scribe_Values.Look(ref groupChance, "SRL_group_chance");
             Scribe_Values.Look(ref groupOutcomes, "SRL_group_outcomes", GroupOutcomeMode.Everyone);
             Scribe_Values.Look(ref outdoorBeds, "SRL_outdoor_beds", OutdoorBedsMode.AnyDistance);
+            Scribe_Values.Look(ref diagnosticLogging, "SRL_diagnostic_logging", false);
             base.ExposeData();
         }
     }
@@ -130,12 +144,16 @@ namespace SameRoomLovin
         /// </summary>
         public SRL_Settings settings;
 
+        /// <summary>The mod, once the game has created it; the diagnostic report reads its version from here.</summary>
+        public static SRL_Mod Instance { get; private set; }
+
         /// <summary>
         /// A mandatory constructor which resolves the reference to our settings.
         /// </summary>
         /// <param name="content"></param>
         public SRL_Mod(ModContentPack content) : base(content)
         {
+            Instance = this;
             this.settings = GetSettings<SRL_Settings>();
         }
 

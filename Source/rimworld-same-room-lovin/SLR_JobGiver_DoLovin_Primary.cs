@@ -2,6 +2,7 @@
 using Verse;
 using Verse.AI;
 using System.Collections.Generic;
+using System.Text;
 
 namespace SameRoomLovin
 {
@@ -19,16 +20,28 @@ namespace SameRoomLovin
 
             if (Find.TickManager.TicksGame < pawn.mindState.canLovinTick)
             {
+                if (SRL_Diagnostics.Enabled)
+                {
+                    SRL_Diagnostics.Write(Name(pawn) + " starts no lovin': on lovin' cooldown for another " + SRL_Diagnostics.CooldownLeft(pawn) + ".");
+                }
                 return null;
             }
             if (pawn.CurrentBed() == null || pawn.CurrentBed().Medical || !pawn.health.capacities.CanBeAwake)
             {
+                if (SRL_Diagnostics.Enabled)
+                {
+                    SRL_Diagnostics.Write(Name(pawn) + " starts no lovin': " + (pawn.CurrentBed() == null ? "not in a bed" : pawn.CurrentBed().Medical ? "in a hospital bed" : "can't be awake") + ".");
+                }
                 return null;
             }
             // Only partners who could have lovin' right now (see SRL_LovePartnerRelationUtility).
             Dictionary<Pawn, Building_Bed> partnersInMyRoom = SRL_LovePartnerRelationUtility.GetPartnersInMyRoom(pawn);
             if (partnersInMyRoom == null)
             {
+                if (SRL_Diagnostics.Enabled)
+                {
+                    SRL_Diagnostics.Write(Name(pawn) + " starts no lovin': no lover here can have lovin' now (the last room check says why).");
+                }
                 return null;
             }
 
@@ -36,27 +49,35 @@ namespace SameRoomLovin
             {
                 KeyValuePair<Pawn, Building_Bed> chosen = partnersInMyRoom.RandomElement();
                 Pawn partnerInMyRoom = chosen.Key;
-                if (partnerInMyRoom == null || !partnerInMyRoom.health.capacities.CanBeAwake || Find.TickManager.TicksGame < partnerInMyRoom.mindState.canLovinTick)
+                string problem = WhyNotWith(pawn, partnerInMyRoom);
+                if (problem != null)
                 {
-                    return null;
-                }
-                if (!pawn.CanReserve(partnerInMyRoom) || !partnerInMyRoom.CanReserve(pawn))
-                {
+                    if (SRL_Diagnostics.Enabled)
+                    {
+                        SRL_Diagnostics.Write(Name(pawn) + " starts no lovin' with " + Name(partnerInMyRoom) + ": " + problem + ".");
+                    }
                     return null;
                 }
                 if (chosen.Value == pawn.CurrentBed())
                 {
                     return VanillaLovinJob(pawn, partnerInMyRoom);
                 }
+                if (SRL_Diagnostics.Enabled)
+                {
+                    SRL_Diagnostics.Write(Name(pawn) + " gets this mod's lovin' job with " + Name(partnerInMyRoom) + ", in separate beds.");
+                }
                 return JobMaker.MakeJob(SRL_JobDefOf.SRL_Lovin_Standard, partnerInMyRoom, pawn.CurrentBed());
             }
 
             // Group lovin': the partners and their beds travel in the job's target queues, so they are saved with it.
+            StringBuilder log = SRL_Diagnostics.Enabled ? new StringBuilder(Name(pawn) + " rolled group lovin' (" + groupChance + "% chance).") : null;
             Job job = null;
             foreach (KeyValuePair<Pawn, Building_Bed> partner in partnersInMyRoom)
             {
-                if (partner.Key == null || !partner.Key.health.capacities.CanBeAwake || Find.TickManager.TicksGame < partner.Key.mindState.canLovinTick || !pawn.CanReserve(partner.Key) || !partner.Key.CanReserve(pawn))
+                string problem = WhyNotWith(pawn, partner.Key);
+                if (problem != null)
                 {
+                    log?.Append(' ').Append(Name(partner.Key)).Append(" can't join: ").Append(problem).Append('.');
                     continue;
                 }
                 if (job == null)
@@ -65,8 +86,47 @@ namespace SameRoomLovin
                 }
                 job.GetTargetQueue(TargetIndex.A).Add(partner.Key);
                 job.GetTargetQueue(TargetIndex.B).Add(partner.Value);
+                log?.Append(' ').Append(Name(partner.Key)).Append(" joins.");
+            }
+            if (log != null)
+            {
+                SRL_Diagnostics.Write(log.Append(job == null ? " No one can join, so no lovin'." : " They get this mod's group lovin' job.").ToString());
             }
             return job;
+        }
+
+        private static string Name(Pawn pawn)
+        {
+            return SRL_Diagnostics.Name(pawn);
+        }
+
+        /// <summary>
+        /// Why <paramref name="pawn"/> can't start lovin' with <paramref name="partner"/> now, or null if it can.
+        /// The details are worked out only for diagnostic logging.
+        /// </summary>
+        private static string WhyNotWith(Pawn pawn, Pawn partner)
+        {
+            if (partner == null)
+            {
+                return "gone";
+            }
+            if (!partner.health.capacities.CanBeAwake)
+            {
+                return "they can't be awake";
+            }
+            if (Find.TickManager.TicksGame < partner.mindState.canLovinTick)
+            {
+                return SRL_Diagnostics.Enabled ? "they are on lovin' cooldown for another " + SRL_Diagnostics.CooldownLeft(partner) : "cooldown";
+            }
+            if (!pawn.CanReserve(partner))
+            {
+                return SRL_Diagnostics.Enabled ? "they are reserved by " + SRL_Diagnostics.ReservedBy(pawn, partner) : "reserved";
+            }
+            if (!partner.CanReserve(pawn))
+            {
+                return SRL_Diagnostics.Enabled ? "they can't reserve " + Name(pawn) + ", who is reserved by " + SRL_Diagnostics.ReservedBy(partner, pawn) : "reserved";
+            }
+            return null;
         }
 
         /// <summary>
@@ -79,9 +139,21 @@ namespace SameRoomLovin
             Job job = vanillaDoLovin.TryIssueJobPackage(pawn, default(JobIssueParams)).Job;
             if (job == null || job.def != JobDefOf.Lovin || job.targetA.Thing == partner)
             {
+                if (SRL_Diagnostics.Enabled)
+                {
+                    SRL_Diagnostics.Write(Name(pawn) + " shares a bed with " + Name(partner) + ", so vanilla's lovin' job giver decides: "
+                        + (job == null ? "it gives no job, so no lovin'. A mod patching JobGiver_DoLovin may have stopped it (see the report's Harmony patches)."
+                            : job.def == JobDefOf.Lovin ? "it gives vanilla's lovin' job."
+                            : "it gives " + SRL_Diagnostics.DefName(job.def) + " instead of vanilla's lovin' job."));
+                }
                 return job;
             }
             // In a bed for three or more, vanilla takes the first lover in it; keep the partner chosen here.
+            if (SRL_Diagnostics.Enabled)
+            {
+                SRL_Diagnostics.Write(Name(pawn) + " shares a bed with " + Name(partner) + ", and vanilla's lovin' job giver chose " + Name(job.targetA.Pawn)
+                    + ", another lover in that bed; " + Name(pawn) + " gets vanilla's lovin' job with " + Name(partner) + " instead.");
+            }
             return JobMaker.MakeJob(JobDefOf.Lovin, partner, pawn.CurrentBed());
         }
     }

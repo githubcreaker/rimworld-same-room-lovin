@@ -27,4 +27,8 @@
   <SRL_OutdoorBeds_EnclosedRoomsOnly>Enclosed rooms only, outdoors does not count</SRL_OutdoorBeds_EnclosedRoomsOnly>
   <SRL_OutdoorBeds_EnclosedRoomsOnly_Desc>With this option, partners in separate beds outdoors never count as being in the same room. Lovers sharing a bed outdoors can still have lovin'.</SRL_OutdoorBeds_EnclosedRoomsOnly_Desc>
 
+  <!-- The log lines themselves stay in English, so that the mod's author can read logs shared from any language. -->
+  <SRL_DiagnosticLogging>Diagnostic logging (for reporting problems)</SRL_DiagnosticLogging>
+  <SRL_DiagnosticLogging_Desc>Writes what this mod decides to the game's log (Player.log), each line starting with [Same Room Lovin']: which lovers it finds near each pawn in bed and why it rules others out, why lovin' does or doesn't start, and how it ends. Switching it on also writes a report of the mod's setup and of other mods that change lovin'.\n\nTurn it on when reporting a problem, play until the problem happens, then share the log. Leave it off otherwise: the game stops writing to its log after 10,000 messages.</SRL_DiagnosticLogging_Desc>
+
 </LanguageData>

@@ -1,4 +1,5 @@
 ﻿using System.Collections.Generic;
+using System.Linq;
 using RimWorld;
 using Verse;
 using Verse.AI;
@@ -43,6 +44,13 @@ namespace SameRoomLovin
             this.FailOnDespawnedOrNull(PartnerInd);
             this.FailOn(() => !Partner.health.capacities.CanBeAwake);
             this.KeepLyingDown(BedInd);
+            AddFinishAction(delegate (JobCondition condition)
+            {
+                if (SRL_Diagnostics.Enabled)
+                {
+                    SRL_Diagnostics.LovinJobEnded(pawn, "lovin' with " + SRL_Diagnostics.Name(Partner), Partner, condition);
+                }
+            });
             yield return Toils_Bed.ClaimBedIfNonMedical(BedInd);
             yield return Toils_Bed.GotoBed(BedInd);
             Toil toil = ToilMaker.MakeToil("MakeNewToils");
@@ -54,12 +62,20 @@ namespace SameRoomLovin
                     Building_Bed partnerBed = Partner.CurrentBed();
                     if (partnerBed == null)
                     {
+                        if (SRL_Diagnostics.Enabled)
+                        {
+                            SRL_Diagnostics.Write(SRL_Diagnostics.Name(pawn) + "'s lovin' with " + SRL_Diagnostics.Name(Partner) + " can't start: they have left their bed.");
+                        }
                         EndJobWith(JobCondition.Incompletable);
                         return;
                     }
                     Job newJob = JobMaker.MakeJob(SRL_JobDefOf.SRL_Lovin_Standard, pawn, partnerBed);
                     Partner.jobs.StartJob(newJob, JobCondition.InterruptForced);
                     ticksLeft = SRL_LovinUtility.RandomLovinDurationTicks();
+                    if (SRL_Diagnostics.Enabled)
+                    {
+                        SRL_Diagnostics.Write(SRL_Diagnostics.Name(pawn) + " starts lovin' with " + SRL_Diagnostics.Name(Partner) + ", in separate beds, for " + SRL_Diagnostics.Hours(ticksLeft) + ".");
+                    }
                     Find.HistoryEventsManager.RecordEvent(new HistoryEvent(HistoryEventDefOf.InitiatedLovin, pawn.Named(HistoryEventArgsNames.Doer)));
                     SRL_LovinUtility.TryCreatePsychicBond(pawn, Partner);
                 }
@@ -183,6 +199,13 @@ namespace SameRoomLovin
             this.FailOnDespawnedOrNull(BedInd);
             this.FailOn(() => !pawn.health.capacities.CanBeAwake);
             this.KeepLyingDown(BedInd);
+            AddFinishAction(delegate (JobCondition condition)
+            {
+                if (SRL_Diagnostics.Enabled)
+                {
+                    SRL_Diagnostics.LovinJobEnded(pawn, "group lovin'", null, condition);
+                }
+            });
             yield return Toils_Bed.ClaimBedIfNonMedical(BedInd);
             yield return Toils_Bed.GotoBed(BedInd);
             Toil toil = ToilMaker.MakeToil("MakeNewToils");
@@ -213,6 +236,10 @@ namespace SameRoomLovin
                     Find.HistoryEventsManager.RecordEvent(new HistoryEvent(HistoryEventDefOf.InitiatedLovin, pawn.Named(HistoryEventArgsNames.Doer)));
                     SRL_LovinUtility.TryCreatePsychicBond(pawn, partner);
                 }
+                if (SRL_Diagnostics.Enabled)
+                {
+                    SRL_Diagnostics.Write(SRL_Diagnostics.Name(pawn) + " starts group lovin' with " + SRL_Diagnostics.Names(joining.Select(t => t.Pawn)) + ", for " + SRL_Diagnostics.Hours(ticksLeft) + ".");
+                }
             };
             toil.defaultCompleteMode = ToilCompleteMode.Instant;
             yield return toil;
@@ -237,6 +264,11 @@ namespace SameRoomLovin
                 // The group as it ends: this pawn and the partners still taking part. Each of those partners gets
                 // this final list in its own job, so a partner who left early counts for nobody.
                 List<Pawn> active = ActivePartners();
+                if (SRL_Diagnostics.Enabled)
+                {
+                    List<Pawn> left = job.targetQueueA == null ? new List<Pawn>() : job.targetQueueA.Select(t => t.Pawn).Where(p => p != null && !active.Contains(p)).ToList();
+                    SRL_Diagnostics.Write(SRL_Diagnostics.Name(pawn) + "'s group lovin' ends with " + SRL_Diagnostics.Names(active) + (left.Count > 0 ? "; left early: " + SRL_Diagnostics.Names(left) : "") + ".");
+                }
                 List<LocalTargetInfo> finalGroup = new List<LocalTargetInfo> { pawn };
                 foreach (Pawn partner in active)
                 {
@@ -313,6 +345,13 @@ namespace SameRoomLovin
             // A partner who can't stay awake leaves the group; the others carry on.
             this.FailOn(() => !pawn.health.capacities.CanBeAwake);
             this.KeepLyingDown(BedInd);
+            AddFinishAction(delegate (JobCondition condition)
+            {
+                if (SRL_Diagnostics.Enabled)
+                {
+                    SRL_Diagnostics.LovinJobEnded(pawn, "part in " + SRL_Diagnostics.Name(initiator) + "'s group lovin'", initiator, condition);
+                }
+            });
             yield return Toils_Bed.ClaimBedIfNonMedical(BedInd);
             yield return Toils_Bed.GotoBed(BedInd);
             Toil toil = ToilMaker.MakeToil("MakeNewToils");

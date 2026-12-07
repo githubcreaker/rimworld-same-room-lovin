@@ -17,8 +17,8 @@ This is an update of Same Room Lovin' for RimWorld 1.7. The previous version, "S
 - **Vanilla 1.7 rules:** pregnancy respects the gene metabolism limits, and Anomaly's pleasure pulse shortens the lovin' cooldown.
 - **Works better with other lovin' mods:** lovers sharing a bed get vanilla's own lovin', and every lovin' ends with vanilla's own cooldown calculation (see [Compatibility with other mods](#compatibility-with-other-mods)).
 - **Group lovin'** carries on when one partner leaves or loses consciousness, a partner who leaves early gets nothing from the group and counts for no one, and lovin' jobs are no longer paused and resumed later.
-- **Two new settings:** what group members get from each other, and how beds outdoors count (see [Settings](#settings)).
-- **No log spam:** the debug message written on every lovin' attempt is gone.
+- **New settings:** what group members get from each other, and how beds outdoors count (see [Settings](#settings)).
+- **No log spam:** the debug message written on every lovin' attempt is gone. In its place, diagnostic logging, off by default, explains what the mod decides when you report a problem (see [Reporting a problem](#reporting-a-problem)).
 - **Translatable:** the settings page's text can now be translated (see [Translations](#translations)).
 
 The full list is in [changelog.md](changelog.md).
@@ -42,6 +42,7 @@ In Options > Mod settings > SameRoomLovin:
 - **Group Lovin' Chance** (default 5%): how often lovin' starts with every lover in the room at once instead of one.
 - **In group lovin', what members get from each other** (default: all participants receive everything, as before): the lovin' mood thought, the lovin' history events, a pregnancy chance and a psychic bond chance. Choose between everyone getting everything with everyone, mood thoughts for all but the rest only between lovers, or only lovers getting anything from each other.
 - **Beds outdoors** (default: outdoors counts as its own room, regardless of distance, as before): the game counts all outdoor ground as one room. Choose whether partners in separate beds outdoors count at any distance, only within 24, 12 or 6 cells of each other, or never. Lovers sharing a bed always can.
+- **Diagnostic logging** (default off): writes what the mod decides to the game's log, for reporting problems (see [Reporting a problem](#reporting-a-problem)).
 
 ## Compatibility with other mods
 
@@ -52,6 +53,24 @@ What that means for some mods, going by their source code (not tested with the m
 - **Vanilla Races Expanded - Highmate:** every lovin' refills the Lovin' need, because Highmate refills it from vanilla's cooldown calculation.
 - **ReSplice: Charmweavers**, and other mods using the Vanilla Expanded Framework's lovin' approaches: lovin' for hemogen, its feeding effect and the thrall's lovin' thought apply only to lovers sharing a bed.
 - **Animation mods** that pick the lovin' animation by vanilla's job, such as Yayo's Animation: only lovers sharing a bed get it.
+
+## Reporting a problem
+
+If lovin' doesn't happen when it should, or another mod's lovin' doesn't work with this one, a log written with diagnostic logging on shows why:
+
+1. In Options > Mod settings > SameRoomLovin, turn on **Diagnostic logging**. It stays on, across restarts, until you turn it off.
+2. Play until the problem happens. For lovin' that never starts, let the lovers spend a few in-game hours in bed.
+3. Share the game's log file, `Player.log`, for example through a paste site, and say what you expected to happen. In the game's Options, **Log file folder** (Windows) or **Log file location** (Mac and Linux) shows where it is. The game starts a new log each time it launches and keeps the last one as `Player-prev.log`, so share the log before restarting the game, or share `Player-prev.log`.
+4. Turn diagnostic logging off again.
+
+What it logs, on lines starting with `[Same Room Lovin']`:
+
+- **A report** when the game starts and when the setting is turned on: the mod's version and settings; whether its lovin' is in the game's think tree (another mod replacing it shows as a `PROBLEM`, and the report is then logged as a warning); the lovin' jobs and the mods they come from; every mod's Harmony patches on lovin' code; and the active mods in load order.
+- **For each pawn in bed with a lover:** which lovers it could have lovin' with, and why the others are ruled out, such as not in bed, in another room, too far away outdoors, in a hospital bed, starving, bleeding or in labor. This is logged only when it changes.
+- **Each time lovin' could start:** why it does or doesn't, such as a cooldown, a partner reserved by another pawn's job, or, for lovers sharing a bed, vanilla's job giver or a mod patching it giving no job.
+- **How each of this mod's lovin' jobs ends,** and what each pawn gets from it: the cooldown, the pregnancy chance and its result, and in group lovin', what members who aren't lovers get from each other.
+
+The game stops writing to its log after 10,000 messages, so leave the setting off when you aren't troubleshooting.
 
 ## Translations
 

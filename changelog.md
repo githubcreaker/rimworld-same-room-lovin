@@ -15,7 +15,7 @@
 - new 1.7 folder with a DLL rebuilt for .NET 10 against the 1.7 game assemblies
 - converted the project to SDK style; it now builds straight into 1.7/Assemblies
 - `-p:DeployToRimWorld=true` makes the build also copy the mod into RimWorld's Mods folder, ready to test or upload, and copies back the Workshop ID that the first upload writes
-- removed the "SRL single" debug messages that were written to the log on every lovin' attempt
+- removed the "SRL single" debug messages that were written to the log on every lovin' attempt; diagnostic logging, off by default, takes their place (see New settings)
 - the cooldown after lovin' now comes from vanilla's own calculation, so game updates to it apply without a mod update; if an update removes or breaks it, the mod uses its own copy and logs a warning
 - the settings page's text moved into Languages/English/Keyed/SameRoomLovin.xml, so it can be translated; the English wording is unchanged, and each outdoor option's tooltip now has its explanation and its own text as two paragraphs
 - lovers sharing a bed now get vanilla's own lovin' job, from vanilla's own job giver, so other mods' changes to vanilla lovin' (such as ReSplice: Charmweavers' lovin' for hemogen, or lovin' animations) work for them; lovin' between separate beds and group lovin' still use this mod's own jobs
@@ -36,6 +36,7 @@
 
 - "In group lovin', what members get from each other": all participants receive everything (default, as before); mood thoughts for all but history events, pregnancy and psychic bonds only between lovers; or only lovers receive anything
 - "Beds outdoors": the game counts all outdoor ground as one room. Outdoors counts as its own room regardless of distance (default, as before); only within 24, 12 or 6 cells; or enclosed rooms only. Lovers sharing a bed outdoors can always have lovin'
+- "Diagnostic logging" (off by default), for reporting problems: writes what the mod decides to the game's log, on lines starting with [Same Room Lovin']. A report at startup, and when the setting is turned on, gives the mod's version and settings, whether its lovin' is in the game's think tree (flagging a mod that replaced it), the lovin' jobs, every mod's Harmony patches on lovin' code, and the mod list. While it is on, the log also says which lovers each pawn in bed could have lovin' with and why others are ruled out (only when that changes), why lovin' does or doesn't start, and how it ends, with the cooldown and pregnancy result
 - partners in beds outdoors are now found from the map's list of beds instead of by going through every thing on the outdoor ground
 
 ## Earlier versions

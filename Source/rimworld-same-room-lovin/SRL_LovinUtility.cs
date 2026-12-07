@@ -56,10 +56,16 @@ namespace SameRoomLovin
             if (GetsFullGroupOutcome(pawn, member))
             {
                 ApplyLovinOutcome(pawn, member);
+                return;
             }
-            else if (SRL_Settings.groupOutcomes == GroupOutcomeMode.MoodThoughtsForAll)
+            if (SRL_Settings.groupOutcomes == GroupOutcomeMode.MoodThoughtsForAll)
             {
                 GainLovinThought(pawn, member);
+            }
+            if (SRL_Diagnostics.Enabled)
+            {
+                SRL_Diagnostics.Write(SRL_Diagnostics.Name(pawn) + " gets " + (SRL_Settings.groupOutcomes == GroupOutcomeMode.MoodThoughtsForAll ? "only the mood thought" : "nothing")
+                    + " from group lovin' with " + SRL_Diagnostics.Name(member) + ": they aren't lovers, and group outcomes are set to " + SRL_Settings.groupOutcomes + ".");
             }
         }
 
@@ -88,12 +94,22 @@ namespace SameRoomLovin
             Find.HistoryEventsManager.RecordEvent(new HistoryEvent(HistoryEventDefOf.GotLovin, pawn.Named(HistoryEventArgsNames.Doer)));
             HistoryEventDef def = (pawn.relations.DirectRelationExists(PawnRelationDefOf.Spouse, partner) ? HistoryEventDefOf.GotLovin_Spouse : HistoryEventDefOf.GotLovin_NonSpouse);
             Find.HistoryEventsManager.RecordEvent(new HistoryEvent(def, pawn.Named(HistoryEventArgsNames.Doer)));
-            pawn.mindState.canLovinTick = Find.TickManager.TicksGame + GenerateRandomMinTicksToNextLovin(pawn);
+            int cooldownTicks = GenerateRandomMinTicksToNextLovin(pawn);
+            pawn.mindState.canLovinTick = Find.TickManager.TicksGame + cooldownTicks;
+            // For diagnostic logging: the pregnancy chance (negative when there is no roll) and what came of it.
+            float pregnancyChance = -1f;
+            string pregnancy = "no roll: Biotech isn't active";
             if (ModsConfig.BiotechActive)
             {
                 Pawn father = ((pawn.gender == Gender.Male) ? pawn : ((partner.gender == Gender.Male) ? partner : null));
                 Pawn mother = ((pawn.gender == Gender.Female) ? pawn : ((partner.gender == Gender.Female) ? partner : null));
-                if (father != null && mother != null && Rand.Chance(PregnancyChance * PregnancyUtility.PregnancyChanceForPartners(mother, father)))
+                pregnancy = "no roll: needs a male and a female partner";
+                if (father != null && mother != null)
+                {
+                    pregnancyChance = PregnancyChance * PregnancyUtility.PregnancyChanceForPartners(mother, father);
+                    pregnancy = "none";
+                }
+                if (father != null && mother != null && Rand.Chance(pregnancyChance))
                 {
                     // As in vanilla 1.7: no pregnancy when the child's combined genes would exceed the metabolism limits.
                     GeneSet inheritedGeneSet = PregnancyUtility.GetInheritedGeneSet(father, mother, out bool success);
@@ -102,12 +118,22 @@ namespace SameRoomLovin
                         Hediff_Pregnant hediff_Pregnant = (Hediff_Pregnant)HediffMaker.MakeHediff(HediffDefOf.PregnantHuman, mother);
                         hediff_Pregnant.SetParents(null, father, inheritedGeneSet);
                         mother.health.AddHediff(hediff_Pregnant);
+                        pregnancy = "pregnant";
                     }
-                    else if (PawnUtility.ShouldSendNotificationAbout(father) || PawnUtility.ShouldSendNotificationAbout(mother))
+                    else
                     {
-                        Messages.Message("MessagePregnancyFailed".Translate(father.Named("FATHER"), mother.Named("MOTHER")) + ": " + "CombinedGenesExceedMetabolismLimits".Translate(), new LookTargets(father, mother), MessageTypeDefOf.NegativeEvent);
+                        pregnancy = "failed: the child's combined genes would exceed the metabolism limits";
+                        if (PawnUtility.ShouldSendNotificationAbout(father) || PawnUtility.ShouldSendNotificationAbout(mother))
+                        {
+                            Messages.Message("MessagePregnancyFailed".Translate(father.Named("FATHER"), mother.Named("MOTHER")) + ": " + "CombinedGenesExceedMetabolismLimits".Translate(), new LookTargets(father, mother), MessageTypeDefOf.NegativeEvent);
+                        }
                     }
                 }
+            }
+            if (SRL_Diagnostics.Enabled)
+            {
+                SRL_Diagnostics.Write(SRL_Diagnostics.Name(pawn) + " gets lovin' with " + SRL_Diagnostics.Name(partner) + ": next lovin' in " + SRL_Diagnostics.Hours(cooldownTicks)
+                    + " at the earliest; pregnancy " + (pregnancyChance >= 0f ? "chance " + pregnancyChance.ToStringPercent("0.#") + ", " : "") + pregnancy + ".");
             }
         }
 
@@ -136,6 +162,11 @@ namespace SameRoomLovin
                 return null;
             }
         }
+
+        /// <summary>Which cooldown calculation is in use, for the diagnostic report.</summary>
+        public static string CooldownSource => vanillaMinTicksToNextLovin != null
+            ? "vanilla's own (JobDriver_Lovin.GenerateRandomMinTicksToNextLovin)"
+            : "the mod's own copy, because vanilla's couldn't be used (see the warning earlier in the log)";
 
         /// <summary>The lovin' cooldown for <paramref name="pawn"/>, in ticks, as vanilla's lovin' sets it.</summary>
         public static int GenerateRandomMinTicksToNextLovin(Pawn pawn)
