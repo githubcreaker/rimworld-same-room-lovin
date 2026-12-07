@@ -66,8 +66,8 @@ If lovin' doesn't happen when it should, or another mod's lovin' doesn't work wi
 
 What it logs, on lines starting with `[Same Room Lovin']`:
 
-- **A report** when the game starts and when the setting is turned on: the mod's version and settings; whether its lovin' is in the game's think tree (another mod replacing it shows as a `PROBLEM`, and the report is then logged as a warning); the lovin' jobs and the mods they come from; every mod's Harmony patches on lovin' code; and the active mods in load order.
-- **For each pawn in bed with a lover:** which lovers it could have lovin' with, and why the others are ruled out, such as not in bed, in another room, too far away outdoors, in a hospital bed, starving, bleeding or in labor. This is logged only when it changes.
+- **A report** when the game starts and when the setting is turned on: the mod's version and settings; whether its lovin' is in the Humanlike think tree, which colonists think with (another mod replacing it shows as a `PROBLEM`, and the report is then logged as a warning); the lovin' jobs and the mods they come from; every mod's Harmony patches on lovin' code; and the active mods in load order.
+- **For each pawn in bed with a lover:** which lovers it could have lovin' with, and why the others are ruled out, such as not in bed, in another room, too far away outdoors, in a hospital bed, starving, bleeding or in labor; and the chance to start. This is logged only when it changes.
 - **Each time lovin' could start:** why it does or doesn't, such as a cooldown, a partner reserved by another pawn's job, or, for lovers sharing a bed, vanilla's job giver or a mod patching it giving no job.
 - **How each of this mod's lovin' jobs ends,** and what each pawn gets from it: the cooldown, the pregnancy chance and its result, and in group lovin', what members who aren't lovers get from each other.
 

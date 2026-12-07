@@ -23,8 +23,11 @@ namespace SameRoomLovin
 
         public static bool Enabled => SRL_Settings.diagnosticLogging;
 
-        /// <summary>The last room check logged for each pawn, by thingIDNumber, so an unchanged result isn't logged again.</summary>
-        private static readonly Dictionary<int, string> lastRoomCheck = new Dictionary<int, string>();
+        /// <summary>
+        /// The last room check logged for each pawn, by thingIDNumber: its text without the chance, and the lovin'
+        /// interval it showed. An unchanged result isn't logged again.
+        /// </summary>
+        private static readonly Dictionary<int, (string text, float mtbHours)> lastRoomCheck = new Dictionary<int, (string text, float mtbHours)>();
 
         public static void Write(string text)
         {
@@ -120,8 +123,9 @@ namespace SameRoomLovin
         }
 
         /// <summary>
-        /// Logs the hourly room check for <paramref name="pawn"/>, lying in a bed: which lovers could have lovin' with it
-        /// and why the others can't. Logged only when that changes for this pawn, and not for pawns without lovers.
+        /// Logs the hourly room check for <paramref name="pawn"/>, lying in a bed: which lovers could have lovin' with it,
+        /// why the others can't, and the chance to start. Logged only when that changes for this pawn (see
+        /// <see cref="SimilarChance"/> for the chance), and not for pawns without lovers.
         /// </summary>
         public static void RoomCheck(Pawn pawn, Dictionary<Pawn, Building_Bed> found, Dictionary<Pawn, string> ruledOut, float mtbHours)
         {
@@ -165,17 +169,36 @@ namespace SameRoomLovin
                 text.Append(string.Join(", ", ruledOut.Select(kv => Name(kv.Key) + " (" + kv.Value + ")")));
             }
             string state = text.ToString();
-            if (lastRoomCheck.TryGetValue(pawn.thingIDNumber, out string last) && last == state)
+            if (lastRoomCheck.TryGetValue(pawn.thingIDNumber, out (string text, float mtbHours) last) && last.text == state && SimilarChance(last.mtbHours, mtbHours))
             {
                 return;
             }
-            lastRoomCheck[pawn.thingIDNumber] = state;
+            lastRoomCheck[pawn.thingIDNumber] = (state, mtbHours);
             if (mtbHours > 0f)
             {
                 text.Append(". Chance to start: ");
                 text.Append(float.IsPositiveInfinity(mtbHours) ? "none (vanilla's lovin' chance is zero for this pair)" : "on average once every " + mtbHours.ToString("0.0", CultureInfo.InvariantCulture) + " h");
             }
             Write(text.Append('.').ToString());
+        }
+
+        /// <summary>
+        /// Whether two lovin' intervals (mean hours between lovin', not positive when there is no partner to roll for)
+        /// show the same chance, so the room check needn't be logged again: both without a roll, both with no chance
+        /// (infinite), or within a quarter of each other. Opinions and pain shift the interval a little every hour, and
+        /// logging each shift would flood the log; a shift that adds up to more than a quarter is logged.
+        /// </summary>
+        private static bool SimilarChance(float lastHours, float hours)
+        {
+            if (lastHours <= 0f || hours <= 0f)
+            {
+                return lastHours <= 0f && hours <= 0f;
+            }
+            if (float.IsPositiveInfinity(lastHours) || float.IsPositiveInfinity(hours))
+            {
+                return float.IsPositiveInfinity(lastHours) && float.IsPositiveInfinity(hours);
+            }
+            return Math.Max(lastHours, hours) <= 1.25f * Math.Min(lastHours, hours);
         }
 
         /// <summary>Why <paramref name="lover"/> wasn't found in <paramref name="pawn"/>'s room.</summary>
@@ -261,11 +284,13 @@ namespace SameRoomLovin
 
         /// <summary>
         /// Lists the lovin' nodes in every think tree, and what sits in the Humanlike tree's lying-down nodes, where
-        /// this mod's patch puts its own. Returns whether something is wrong.
+        /// this mod's patch puts its own. Returns whether something is wrong: the Humanlike tree, which humanlike pawns
+        /// think with, never reaches this mod's job giver. Finding the giver in some other tree doesn't make up for that.
         /// </summary>
         private static bool AppendThinkTrees(StringBuilder text)
         {
             List<KeyValuePair<string, ThinkNode>> found = new List<KeyValuePair<string, ThinkNode>>();
+            List<string> treesWithOurGiver = new List<string>();
             text.Append("  Lovin' nodes in the think trees:\n");
             foreach (ThinkTreeDef tree in DefDatabase<ThinkTreeDef>.AllDefsListForReading)
             {
@@ -274,6 +299,10 @@ namespace SameRoomLovin
                 for (int i = before; i < found.Count; i++)
                 {
                     text.Append("    ").Append(tree.defName).Append(": ").Append(found[i].Key).Append('\n');
+                    if (found[i].Value is SRL_JobGiver_DoLovin_Primary && !treesWithOurGiver.Contains(tree.defName))
+                    {
+                        treesWithOurGiver.Add(tree.defName);
+                    }
                 }
             }
             ThinkTreeDef humanlike = DefDatabase<ThinkTreeDef>.GetNamedSilentFail("Humanlike");
@@ -285,10 +314,14 @@ namespace SameRoomLovin
                 }
             }
             bool problem = false;
-            int ourGivers = found.Count(kv => kv.Value is SRL_JobGiver_DoLovin_Primary);
-            if (ourGivers == 0)
+            if (humanlike?.thinkRoot == null || !RunsOurGiver(humanlike.thinkRoot, new HashSet<ThinkTreeDef> { humanlike }, 0))
             {
-                text.Append("  PROBLEM: this mod's lovin' job giver is in no think tree, so this mod can't start any lovin'. Another mod has probably replaced the lying-down part of the Humanlike think tree, which this mod patches; loading this mod after that one may help.\n");
+                text.Append("  PROBLEM: this mod's lovin' job giver isn't in the Humanlike think tree, so this mod can't start lovin' for pawns using it");
+                if (treesWithOurGiver.Count > 0)
+                {
+                    text.Append(" (the giver is only in ").Append(string.Join(", ", treesWithOurGiver)).Append(')');
+                }
+                text.Append(". Another mod has probably replaced the lying-down part of the Humanlike think tree, which this mod patches; loading this mod after that one may help.\n");
                 problem = true;
             }
             if (found.Any(kv => kv.Value is ThinkNode_ChancePerHour_Lovin || kv.Value is JobGiver_DoLovin))
@@ -322,6 +355,34 @@ namespace SameRoomLovin
             {
                 FindLovinNodes(subNode, here, found, depth + 1);
             }
+        }
+
+        /// <summary>
+        /// Whether <paramref name="node"/>, or anything it runs, is this mod's job giver. That includes the trees it runs:
+        /// a subtree node's copy of its tree (one of its subnodes), and every tree with the insert tag of a
+        /// subtrees-by-tag node, as the game matches them. <paramref name="tagTrees"/> holds the trees already followed.
+        /// </summary>
+        private static bool RunsOurGiver(ThinkNode node, HashSet<ThinkTreeDef> tagTrees, int depth)
+        {
+            if (node == null || depth > 64)
+            {
+                return false;
+            }
+            if (node is SRL_JobGiver_DoLovin_Primary)
+            {
+                return true;
+            }
+            if (node is ThinkNode_SubtreesByTag byTag)
+            {
+                foreach (ThinkTreeDef tree in DefDatabase<ThinkTreeDef>.AllDefsListForReading)
+                {
+                    if (tree.insertTag == byTag.insertTag && tagTrees.Add(tree) && RunsOurGiver(tree.thinkRoot, tagTrees, depth + 1))
+                    {
+                        return true;
+                    }
+                }
+            }
+            return node.subNodes != null && node.subNodes.Any(subNode => RunsOurGiver(subNode, tagTrees, depth + 1));
         }
 
         private static string NodeName(ThinkNode node)
