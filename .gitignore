@@ -3,3 +3,4 @@ Assemblies/*.xml
 .vs/
 obj/
 bin/
+.DS_Store

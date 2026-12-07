@@ -1,12 +1,13 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <ModMetaData>
-    <name>Same Room Lovin' (1.5, 1.6)</name>
+    <name>Same Room Lovin' (1.5, 1.6, 1.7)</name>
     <author>MarximusMaximus, Unreal</author>
-    <modVersion>v1.0.3</modVersion>
+    <modVersion>v1.0.4</modVersion>
     <url>https://github.com/MarximusMaximus/rimworld-same-room-lovin</url>
     <supportedVersions>
         <li>1.5</li>
-		<li>1.6</li>
+        <li>1.6</li>
+        <li>1.7</li>
     </supportedVersions>
     <packageId>marximus.SameRoomLovin</packageId>
     <description>
@@ -18,7 +19,7 @@ Also lovin' with single beds.
 - Original Mod: https://steamcommunity.com/sharedfiles/filedetails/?id=2884500441
 
 Changes to OG:
-- Recompiled/repackaged for 1.5, 1.6. (If the OG updates, let me know so I can remove this one.)
+- Recompiled/repackaged for 1.5, 1.6, 1.7. (If the OG updates, let me know so I can remove this one.)
 - Made multi-version compatible
 - Modified solution file for easier maintenance of other files.
 - Changed references from CanCreatePsychicBondBetween_NewTemp to CanCreatePsychicBondBetween and recompiled.

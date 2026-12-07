@@ -1,3 +1,10 @@
+# v1.0.4 - RimWorld 1.7 Update
+**Changes**
+ - added support for 1.7 (Waylith engine)
+ - new 1.7 folder with a DLL rebuilt for .NET 10 against the 1.7 game assemblies; the 1.5 and 1.6 DLLs are unchanged
+ - converted the project to SDK style; it now builds straight into 1.7/Assemblies
+ - removed the "SRL single" debug messages that were written to the log on every lovin' attempt (1.7 DLL only)
+
 # v1.0.2 - RimWorld 1.6 Update
 **Changes**
  - renamed github repo

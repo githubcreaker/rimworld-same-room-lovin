@@ -28,20 +28,14 @@ namespace SameRoomLovin
             if (Rand.RangeInclusive(1, 100) > groupChance)
             {
                 Pawn partnerInMyRoom = partnersInMyRoom.RandomElement().Key;
-                Log.Message("SRL single: " + pawn.Name + " + " + partnerInMyRoom.Name);
-                Log.Message("SRL single 2: " + pawn.Name + " + " + partnerInMyRoom.Name);
                 if (partnerInMyRoom == null || !partnerInMyRoom.health.capacities.CanBeAwake || Find.TickManager.TicksGame < partnerInMyRoom.mindState.canLovinTick)
                 {
-                    Log.Message("SRL single 3: " + pawn.Name + " + " + partnerInMyRoom.Name);
                     return null;
                 }
-                Log.Message("SRL single 4: " + pawn.Name + " + " + partnerInMyRoom.Name);
                 if (!pawn.CanReserve(partnerInMyRoom) || !partnerInMyRoom.CanReserve(pawn))
                 {
-                    Log.Message("SRL single 5: " + pawn.Name + " + " + partnerInMyRoom.Name);
                     return null;
                 }
-                Log.Message("SRL single 6: " + pawn.Name + " + " + partnerInMyRoom.Name);
                 return JobMaker.MakeJob(SRL_JobDefOf.SRL_Lovin_Standard, partnerInMyRoom, pawn.CurrentBed());
             }
             for (int i = partnersInMyRoom.Count - 1; i >= 0; i--)
