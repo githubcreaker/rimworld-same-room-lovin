@@ -1,5 +1,7 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Reflection;
+using System.Text;
 using RimWorld;
 using UnityEngine;
 using Verse;
@@ -48,24 +50,37 @@ namespace SameRoomLovin
         }
 
         /// <summary>
-        /// What <paramref name="pawn"/> gets from <paramref name="member"/>, another pawn in its group, when group lovin' ends:
-        /// the full outcome, only the mood thought, or nothing, depending on the group-outcome setting.
+        /// What <paramref name="pawn"/> gets from <paramref name="members"/>, the others in its group, when group lovin'
+        /// ends. The group's starter (<paramref name="starter"/>) gets the full outcome with each of them, as they are all
+        /// its lovers; anyone else gets the full outcome, only the mood thought, or nothing from each member, depending on
+        /// the group-outcome setting. Diagnostic logging writes one message for all of them rather than one per member:
+        /// a group's outcomes grow with the square of its size.
         /// </summary>
-        public static void ApplyGroupLovinOutcome(Pawn pawn, Pawn member)
+        public static void ApplyGroupLovinOutcomes(Pawn pawn, List<Pawn> members, bool starter)
         {
-            if (GetsFullGroupOutcome(pawn, member))
+            StringBuilder log = SRL_Diagnostics.Enabled && members.Count > 0 ? new StringBuilder(SRL_Diagnostics.Name(pawn) + "'s group lovin' outcomes.") : null;
+            bool fullOutcome = false;
+            foreach (Pawn member in members)
             {
-                ApplyLovinOutcome(pawn, member);
-                return;
+                log?.Append(" With ").Append(SRL_Diagnostics.Name(member)).Append(": ");
+                if (starter || GetsFullGroupOutcome(pawn, member))
+                {
+                    string pregnancy = GiveLovinOutcome(pawn, member);
+                    fullOutcome = true;
+                    log?.Append("the full outcome; ").Append(pregnancy).Append('.');
+                    continue;
+                }
+                bool thought = SRL_Settings.groupOutcomes == GroupOutcomeMode.MoodThoughtsForAll;
+                if (thought)
+                {
+                    GainLovinThought(pawn, member);
+                }
+                log?.Append(thought ? "only the mood thought" : "nothing").Append(" (they aren't lovers, and group outcomes are set to ").Append(SRL_Settings.groupOutcomes).Append(").");
             }
-            if (SRL_Settings.groupOutcomes == GroupOutcomeMode.MoodThoughtsForAll)
+            if (log != null)
             {
-                GainLovinThought(pawn, member);
-            }
-            if (SRL_Diagnostics.Enabled)
-            {
-                SRL_Diagnostics.Write(SRL_Diagnostics.Name(pawn) + " gets " + (SRL_Settings.groupOutcomes == GroupOutcomeMode.MoodThoughtsForAll ? "only the mood thought" : "nothing")
-                    + " from group lovin' with " + SRL_Diagnostics.Name(member) + ": they aren't lovers, and group outcomes are set to " + SRL_Settings.groupOutcomes + ".");
+                // Each full outcome sets the cooldown afresh, so the last one counts.
+                SRL_Diagnostics.Write(log.Append(fullOutcome ? " Next lovin' in " + SRL_Diagnostics.CooldownLeft(pawn) + " at the earliest." : " The lovin' cooldown is unchanged.").ToString());
             }
         }
 
@@ -89,6 +104,21 @@ namespace SameRoomLovin
         /// the mood memory, history events, the cooldown and (with Biotech) a pregnancy roll.
         /// </summary>
         public static void ApplyLovinOutcome(Pawn pawn, Pawn partner)
+        {
+            string pregnancy = GiveLovinOutcome(pawn, partner);
+            if (SRL_Diagnostics.Enabled)
+            {
+                SRL_Diagnostics.Write(SRL_Diagnostics.Name(pawn) + " gets lovin' with " + SRL_Diagnostics.Name(partner) + ": next lovin' in " + SRL_Diagnostics.CooldownLeft(pawn)
+                    + " at the earliest; " + pregnancy + ".");
+            }
+        }
+
+        /// <summary>
+        /// Gives <paramref name="pawn"/> the outcome of lovin' with <paramref name="partner"/> (see
+        /// <see cref="ApplyLovinOutcome"/>). Returns the pregnancy roll and its result for diagnostic logging, or null
+        /// while that is off.
+        /// </summary>
+        private static string GiveLovinOutcome(Pawn pawn, Pawn partner)
         {
             GainLovinThought(pawn, partner);
             Find.HistoryEventsManager.RecordEvent(new HistoryEvent(HistoryEventDefOf.GotLovin, pawn.Named(HistoryEventArgsNames.Doer)));
@@ -130,11 +160,7 @@ namespace SameRoomLovin
                     }
                 }
             }
-            if (SRL_Diagnostics.Enabled)
-            {
-                SRL_Diagnostics.Write(SRL_Diagnostics.Name(pawn) + " gets lovin' with " + SRL_Diagnostics.Name(partner) + ": next lovin' in " + SRL_Diagnostics.Hours(cooldownTicks)
-                    + " at the earliest; pregnancy " + (pregnancyChance >= 0f ? "chance " + pregnancyChance.ToStringPercent("0.#") + ", " : "") + pregnancy + ".");
-            }
+            return SRL_Diagnostics.Enabled ? "pregnancy " + (pregnancyChance >= 0f ? "chance " + pregnancyChance.ToStringPercent("0.#") + ", " : "") + pregnancy : null;
         }
 
         /// <summary>

@@ -14,7 +14,8 @@ namespace SameRoomLovin
     /// Diagnostic logging, for troubleshooting players' reports. While the setting is on, this mod writes what it
     /// decides to the game's log, each line starting with <see cref="Prefix"/>. Call sites check <see cref="Enabled"/>
     /// before building any text, so the setting costs nothing while it is off. RimWorld stops logging altogether after
-    /// 10,000 messages, so nothing here logs every tick, and the hourly room check logs only when its result changes.
+    /// 10,000 messages, so nothing here logs every tick, the hourly room check logs only when its result changes, and a
+    /// group's outcomes come as one message per member rather than one per pair.
     /// </summary>
     public static class SRL_Diagnostics
     {

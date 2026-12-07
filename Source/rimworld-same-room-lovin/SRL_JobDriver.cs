@@ -277,8 +277,8 @@ namespace SameRoomLovin
                 foreach (Pawn partner in active)
                 {
                     partner.CurJob.targetQueueA = new List<LocalTargetInfo>(finalGroup);
-                    SRL_LovinUtility.ApplyLovinOutcome(pawn, partner);
                 }
+                SRL_LovinUtility.ApplyGroupLovinOutcomes(pawn, active, starter: true);
             });
             toil2.socialMode = RandomSocialMode.Off;
             yield return toil2;
@@ -398,10 +398,7 @@ namespace SameRoomLovin
                     return;
                 }
                 // The group has ended. The starter has replaced this job's list with the members still taking part.
-                foreach (Pawn member in OtherMembers())
-                {
-                    SRL_LovinUtility.ApplyGroupLovinOutcome(pawn, member);
-                }
+                SRL_LovinUtility.ApplyGroupLovinOutcomes(pawn, OtherMembers(), starter: false);
             });
             toil2.socialMode = RandomSocialMode.Off;
             yield return toil2;
