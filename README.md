@@ -15,6 +15,7 @@ This is an update of Same Room Lovin' for RimWorld 1.7. The previous version, "S
 - **Saving during group lovin'** no longer causes errors when the save is loaded.
 - **Partners are checked like vanilla's lovin':** no lovin' with a partner who is starving, bleeding, in labor, in too much pain, or a patient in a hospital bed.
 - **Vanilla 1.7 rules:** pregnancy respects the gene metabolism limits, and Anomaly's pleasure pulse shortens the lovin' cooldown.
+- **Works better with other lovin' mods:** lovers sharing a bed get vanilla's own lovin', and every lovin' ends with vanilla's own cooldown calculation (see [Compatibility with other mods](#compatibility-with-other-mods)).
 - **Group lovin'** carries on when one partner leaves or loses consciousness, a partner who leaves early gets nothing from the group and counts for no one, and lovin' jobs are no longer paused and resumed later.
 - **Two new settings:** what group members get from each other, and how beds outdoors count (see [Settings](#settings)).
 - **No log spam:** the debug message written on every lovin' attempt is gone.
@@ -40,6 +41,16 @@ In Options > Mod settings > SameRoomLovin:
 - **Group Lovin' Chance** (default 5%): how often lovin' starts with every lover in the room at once instead of one.
 - **In group lovin', what members get from each other** (default: all participants receive everything, as before): the lovin' mood thought, the lovin' history events, a pregnancy chance and a psychic bond chance. Choose between everyone getting everything with everyone, mood thoughts for all but the rest only between lovers, or only lovers getting anything from each other.
 - **Beds outdoors** (default: outdoors counts as its own room, regardless of distance, as before): the game counts all outdoor ground as one room. Choose whether partners in separate beds outdoors count at any distance, only within 24, 12 or 6 cells of each other, or never. Lovers sharing a bed always can.
+
+## Compatibility with other mods
+
+Lovers sharing a bed get vanilla's own lovin' job, from vanilla's own job giver, so mods that change either work for them as they do without this mod. Lovin' between separate beds and group lovin' use this mod's own jobs. Mods that change vanilla's lovin' job don't see those, so their changes don't apply there. Every lovin' ends with vanilla's own cooldown calculation, so mods that hook that apply to all of it.
+
+What that means for some mods, going by their source code (not tested with the mods themselves):
+
+- **Vanilla Races Expanded - Highmate:** every lovin' refills the Lovin' need, because Highmate refills it from vanilla's cooldown calculation.
+- **ReSplice: Charmweavers**, and other mods using the Vanilla Expanded Framework's lovin' approaches: lovin' for hemogen, its feeding effect and the thrall's lovin' thought apply only to lovers sharing a bed.
+- **Animation mods** that pick the lovin' animation by vanilla's job, such as Yayo's Animation: only lovers sharing a bed get it.
 
 ## Credits
 

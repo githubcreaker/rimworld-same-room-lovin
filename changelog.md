@@ -16,6 +16,7 @@
 - converted the project to SDK style; it now builds straight into 1.7/Assemblies
 - removed the "SRL single" debug messages that were written to the log on every lovin' attempt
 - the cooldown after lovin' now comes from vanilla's own calculation, so game updates to it apply without a mod update; if an update removes or breaks it, the mod uses its own copy and logs a warning
+- lovers sharing a bed now get vanilla's own lovin' job, from vanilla's own job giver, so other mods' changes to vanilla lovin' (such as ReSplice: Charmweavers' lovin' for hemogen, or lovin' animations) work for them; lovin' between separate beds and group lovin' still use this mod's own jobs
 
 ### Fixes
 
@@ -25,6 +26,7 @@
 - patients in hospital beds are no longer pulled into lovin'
 - no pregnancy when the child's combined genes would exceed the metabolism limits, with vanilla's message (as in vanilla 1.7)
 - hediffs that shorten the lovin' cooldown (Anomaly's pleasure pulse) now do so, as in vanilla 1.7
+- Vanilla Races Expanded - Highmate's Lovin' need is now refilled by this mod's lovin', since Highmate refills it in vanilla's cooldown calculation, which the mod now uses
 - group lovin' no longer ends for everyone when one partner leaves; a partner who leaves early gets nothing from the group, and no one else gets anything with them
 - a partner who loses consciousness during group lovin' now leaves it, instead of staying in and counting
 
