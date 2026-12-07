@@ -8,6 +8,7 @@ This is an update of Same Room Lovin' for RimWorld 1.7. The previous version, "S
 - Version: 1.1.0, for RimWorld 1.7
 - Package ID: `githubcreaker.SameRoomLovin`
 - Source: <https://github.com/githubcreaker/rimworld-same-room-lovin>
+- Steam Workshop: <https://steamcommunity.com/sharedfiles/filedetails/?id=3852634194>
 
 ## What's new since the previous version
 
