@@ -3,23 +3,48 @@
 Allows pawns to initiate lovin' with any (or every) lover they share a bedroom with.
 Also lovin' with single beds.
 
-This continues Same Room Lovin' for RimWorld 1.7, with bug fixes and new settings (see [changelog.md](changelog.md)). It replaces MarximusMaximus's version (`marximus.SameRoomLovin`); don't run both.
+This is an update of Same Room Lovin' for RimWorld 1.7. The previous version, "Same Room Lovin' (1.5, 1.6)" by MarximusMaximus (`marximus.SameRoomLovin`, last released as v1.0.3), hasn't been updated for 1.7. Version 1.1.0 carries it on with bug fixes and new settings. The new settings default to the old behavior.
 
+- Version: 1.1.0, for RimWorld 1.7
 - Package ID: `githubcreaker.SameRoomLovin`
 - Source: https://github.com/githubcreaker/rimworld-same-room-lovin
 
-## Credits
+## What's new since the previous version
 
-- Original mod by Unreal: https://steamcommunity.com/sharedfiles/filedetails/?id=2884500441
-- Versions for RimWorld 1.5 and 1.6 by MarximusMaximus: https://github.com/MarximusMaximus/rimworld-same-room-lovin. Players on 1.5 or 1.6 can keep using that version.
+- **RimWorld 1.7:** rebuilt for the 1.7 game (.NET 10).
+- **Saving during group lovin'** no longer causes errors when the save is loaded.
+- **Partners are checked like vanilla's lovin':** no lovin' with a partner who is starving, bleeding, in labor, in too much pain, or a patient in a hospital bed.
+- **Vanilla 1.7 rules:** pregnancy respects the gene metabolism limits, and Anomaly's pleasure pulse shortens the lovin' cooldown.
+- **Group lovin'** carries on when one partner leaves, and lovin' jobs are no longer paused and resumed later.
+- **Two new settings:** what group members get from each other, and how beds outdoors count (see [Settings](#settings)).
+- **No log spam:** the debug message written on every lovin' attempt is gone.
+
+The full list is in [changelog.md](changelog.md).
+
+## Switching from the previous version
+
+The two versions can't run together, and the Mods screen flags them as incompatible. Job and class names are unchanged, so existing colonies can switch over:
+
+1. In Mods, deactivate (or unsubscribe from) Same Room Lovin' (1.5, 1.6), and activate Same Room Lovin' (Continued) in its place.
+2. Load your colony. RimWorld warns "Mods mismatch", because the save lists the previous version. Choose **Load anyway**; "Load mod list from save" would bring the previous version back.
+3. Check the settings. They are stored per mod, so they start at their defaults, including Group Lovin' Chance at 5%.
+
+Switching with a save made while nobody is in the middle of lovin' is the safest.
+
+Players on RimWorld 1.5 or 1.6 can keep using the previous version.
 
 ## Settings
 
 In Options > Mod settings > SameRoomLovin:
 
 - **Group Lovin' Chance** (default 5%): how often lovin' starts with every lover in the room at once instead of one.
-- **In group lovin', what members get from each other** (default: all participants receive everything): the lovin' mood thought, the lovin' history events, a pregnancy chance and a psychic bond chance. Choose between everyone getting everything with everyone, mood thoughts for all but the rest only between lovers, or only lovers getting anything from each other.
-- **Beds outdoors** (default: outdoors counts as its own room, regardless of distance): the game counts all outdoor ground as one room. Choose whether partners in beds outdoors count at any distance, only within 24, 12 or 6 cells of each other, or never.
+- **In group lovin', what members get from each other** (default: all participants receive everything, as before): the lovin' mood thought, the lovin' history events, a pregnancy chance and a psychic bond chance. Choose between everyone getting everything with everyone, mood thoughts for all but the rest only between lovers, or only lovers getting anything from each other.
+- **Beds outdoors** (default: outdoors counts as its own room, regardless of distance, as before): the game counts all outdoor ground as one room. Choose whether partners in beds outdoors count at any distance, only within 24, 12 or 6 cells of each other, or never.
+
+## Credits
+
+- Original mod by Unreal: https://steamcommunity.com/sharedfiles/filedetails/?id=2884500441
+- Versions for RimWorld 1.5 and 1.6 by MarximusMaximus: https://github.com/MarximusMaximus/rimworld-same-room-lovin
 
 ## Building
 

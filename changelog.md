@@ -1,4 +1,4 @@
-# v1.0.4 - RimWorld 1.7 Update
+# v1.1.0 - RimWorld 1.7 Update
 **Now a separate mod: Same Room Lovin' (Continued)**
  - new package ID githubcreaker.SameRoomLovin, marked incompatible with MarximusMaximus's marximus.SameRoomLovin, which it replaces; job and class names are unchanged, so existing colonies can switch over
  - supports RimWorld 1.7 only: the 1.5 and 1.6 folders are removed, and players on those versions can keep using MarximusMaximus's version
@@ -7,11 +7,11 @@
 
 **Changes**
  - added support for 1.7 (Waylith engine)
- - new 1.7 folder with a DLL rebuilt for .NET 10 against the 1.7 game assemblies; the 1.5 and 1.6 DLLs are unchanged
+ - new 1.7 folder with a DLL rebuilt for .NET 10 against the 1.7 game assemblies
  - converted the project to SDK style; it now builds straight into 1.7/Assemblies
- - removed the "SRL single" debug messages that were written to the log on every lovin' attempt (1.7 DLL only)
+ - removed the "SRL single" debug messages that were written to the log on every lovin' attempt
 
-**Fixes** (1.7 only; the 1.5 and 1.6 folders are unchanged)
+**Fixes**
  - saving during group lovin' no longer causes errors when the save is loaded: the group is now stored in the saved jobs instead of an unsaved world component
  - lovin' jobs can no longer be paused and resumed later (as in vanilla), which could force a partner back into lovin' from anywhere, and could throw an error
  - with several partners in the room, the partner chosen is now checked like vanilla's: no lovin' with a partner who is starving, bleeding, in labor or in too much pain
@@ -20,10 +20,13 @@
  - hediffs that shorten the lovin' cooldown (Anomaly's pleasure pulse) now do so, as in vanilla 1.7
  - group lovin' no longer ends for everyone when one partner leaves, and a partner who leaves early no longer counts for the pawn who started it
 
-**New settings** (1.7 only)
+**New settings**
  - "In group lovin', what members get from each other": all participants receive everything (default, as before); mood thoughts for all but history events, pregnancy and psychic bonds only between lovers; or only lovers receive anything
  - "Beds outdoors": the game counts all outdoor ground as one room. Outdoors counts as its own room regardless of distance (default, as before); only within 24, 12 or 6 cells; or enclosed rooms only
  - partners in beds outdoors are now found from the map's list of beds instead of by going through every thing on the outdoor ground
+
+# Earlier versions
+Released by MarximusMaximus as Same Room Lovin' (marximus.SameRoomLovin). The last of them, v1.0.3, has no entry of its own.
 
 # v1.0.2 - RimWorld 1.6 Update
 **Changes**
