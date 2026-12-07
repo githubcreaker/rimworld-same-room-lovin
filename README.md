@@ -7,7 +7,7 @@ This is an update of Same Room Lovin' for RimWorld 1.7. The previous version, "S
 
 - Version: 1.1.0, for RimWorld 1.7
 - Package ID: `githubcreaker.SameRoomLovin`
-- Source: https://github.com/githubcreaker/rimworld-same-room-lovin
+- Source: <https://github.com/githubcreaker/rimworld-same-room-lovin>
 
 ## What's new since the previous version
 
@@ -43,8 +43,8 @@ In Options > Mod settings > SameRoomLovin:
 
 ## Credits
 
-- Original mod by Unreal: https://steamcommunity.com/sharedfiles/filedetails/?id=2884500441
-- Versions for RimWorld 1.5 and 1.6 by MarximusMaximus: https://github.com/MarximusMaximus/rimworld-same-room-lovin
+- Original mod by Unreal: <https://steamcommunity.com/sharedfiles/filedetails/?id=2884500441>
+- Versions for RimWorld 1.5 and 1.6 by MarximusMaximus: <https://github.com/MarximusMaximus/rimworld-same-room-lovin>
 
 ## Building
 
