@@ -91,7 +91,7 @@ namespace SameRoomLovin
             OutdoorBedsOption(listingStandard, OutdoorBedsMode.WithinShortDistance, "Outdoors within a short distance (6 cells)",
                 outdoorsExplained + " With this option, partners outdoors count when their beds are at most 6 cells apart.");
             OutdoorBedsOption(listingStandard, OutdoorBedsMode.EnclosedRoomsOnly, "Enclosed rooms only, outdoors does not count",
-                outdoorsExplained + " With this option, partners in beds outdoors never count as being in the same room. They can still use vanilla lovin' in a shared bed.");
+                outdoorsExplained + " With this option, partners in separate beds outdoors never count as being in the same room. Lovers sharing a bed outdoors can still have lovin'.");
             listingStandard.End();
         }
 

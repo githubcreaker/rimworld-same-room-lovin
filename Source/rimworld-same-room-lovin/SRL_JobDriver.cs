@@ -191,16 +191,23 @@ namespace SameRoomLovin
                 ticksLeft = SRL_LovinUtility.RandomLovinDurationTicks();
                 List<LocalTargetInfo> partners = job.GetTargetQueue(TargetIndex.A);
                 List<LocalTargetInfo> beds = job.GetTargetQueue(TargetIndex.B);
-                List<LocalTargetInfo> group = new List<LocalTargetInfo> { pawn };
-                group.AddRange(partners);
+                // Only partners who actually join are in the group each of them is given.
+                List<LocalTargetInfo> joining = new List<LocalTargetInfo>();
+                List<LocalTargetInfo> joiningBeds = new List<LocalTargetInfo>();
                 for (int i = 0; i < partners.Count && i < beds.Count; i++)
                 {
-                    Pawn partner = partners[i].Pawn;
-                    if (partner == null || beds[i].Thing == null)
+                    if (partners[i].Pawn != null && beds[i].Thing != null)
                     {
-                        continue;
+                        joining.Add(partners[i]);
+                        joiningBeds.Add(beds[i]);
                     }
-                    Job newJob = JobMaker.MakeJob(SRL_JobDefOf.SRL_Lovin_Group_Secondary, pawn, beds[i]);
+                }
+                List<LocalTargetInfo> group = new List<LocalTargetInfo> { pawn };
+                group.AddRange(joining);
+                for (int i = 0; i < joining.Count; i++)
+                {
+                    Pawn partner = joining[i].Pawn;
+                    Job newJob = JobMaker.MakeJob(SRL_JobDefOf.SRL_Lovin_Group_Secondary, pawn, joiningBeds[i]);
                     newJob.targetQueueA = new List<LocalTargetInfo>(group);
                     partner.jobs.StartJob(newJob, JobCondition.InterruptForced);
                     Find.HistoryEventsManager.RecordEvent(new HistoryEvent(HistoryEventDefOf.InitiatedLovin, pawn.Named(HistoryEventArgsNames.Doer)));
@@ -210,7 +217,7 @@ namespace SameRoomLovin
             toil.defaultCompleteMode = ToilCompleteMode.Instant;
             yield return toil;
             // One lovin' toil for the whole group. It ends when the time is up or when every partner has left;
-            // partners who leave early are not counted when it ends.
+            // partners who leave early are not counted when it ends, by anyone.
             Toil toil2 = Toils_LayDown.LayDown(BedInd, hasBed: true, lookForOtherJobs: false, canSleep: false, gainRestAndHealth: false);
             toil2.FailOn(() => !AnyActivePartner());
             toil2.AddPreTickAction(delegate
@@ -227,8 +234,17 @@ namespace SameRoomLovin
             });
             toil2.AddFinishAction(delegate
             {
-                foreach (Pawn partner in ActivePartners())
+                // The group as it ends: this pawn and the partners still taking part. Each of those partners gets
+                // this final list in its own job, so a partner who left early counts for nobody.
+                List<Pawn> active = ActivePartners();
+                List<LocalTargetInfo> finalGroup = new List<LocalTargetInfo> { pawn };
+                foreach (Pawn partner in active)
                 {
+                    finalGroup.Add(partner);
+                }
+                foreach (Pawn partner in active)
+                {
+                    partner.CurJob.targetQueueA = new List<LocalTargetInfo>(finalGroup);
                     SRL_LovinUtility.ApplyLovinOutcome(pawn, partner);
                 }
             });
@@ -239,7 +255,8 @@ namespace SameRoomLovin
 
     /// <summary>
     /// A partner joining group lovin'. Target A is the pawn that started it, target B this pawn's bed, and
-    /// job.targetQueueA the whole group (the starter first), saved with the job.
+    /// job.targetQueueA the whole group (the starter first), saved with the job. When the group ends, the starter
+    /// replaces that list with the members still taking part.
     /// </summary>
     public class JobDriver_Lovin_Group_Secondary : JobDriver
     {
@@ -293,6 +310,8 @@ namespace SameRoomLovin
         protected override IEnumerable<Toil> MakeNewToils()
         {
             this.FailOnDespawnedOrNull(BedInd);
+            // A partner who can't stay awake leaves the group; the others carry on.
+            this.FailOn(() => !pawn.health.capacities.CanBeAwake);
             this.KeepLyingDown(BedInd);
             yield return Toils_Bed.ClaimBedIfNonMedical(BedInd);
             yield return Toils_Bed.GotoBed(BedInd);
@@ -333,6 +352,13 @@ namespace SameRoomLovin
             });
             toil2.AddFinishAction(delegate
             {
+                // Leaving while the starter still leads is leaving early: no outcomes for this pawn, and the starter
+                // leaves it out of the final group, so no one else gets any with it either.
+                if (InitiatorStillLeading())
+                {
+                    return;
+                }
+                // The group has ended. The starter has replaced this job's list with the members still taking part.
                 foreach (Pawn member in OtherMembers())
                 {
                     SRL_LovinUtility.ApplyGroupLovinOutcome(pawn, member);

@@ -8,7 +8,8 @@ namespace SameRoomLovin
     {
         /// <summary>
         /// Love partners lying in a bed in the same room as <paramref name="pawn"/> who could have lovin' with it now,
-        /// with their beds; null if there are none. Beds outdoors count only as far as the outdoor-bed setting allows.
+        /// with their beds; null if there are none. Beds outdoors count only as far as the outdoor-bed setting allows,
+        /// but a partner in <paramref name="pawn"/>'s own bed always counts, as in vanilla.
         /// </summary>
         public static Dictionary<Pawn, Building_Bed> GetPartnersInMyRoom(Pawn pawn)
         {
@@ -31,11 +32,9 @@ namespace SameRoomLovin
             if (IsOutdoors(room))
             {
                 outdoorRange = SRL_Settings.OutdoorRange(SRL_Settings.outdoorBeds);
-                if (outdoorRange <= 0f)
-                {
-                    return null;
-                }
-                RoomBeds = BedsInRoom(pawn.Map, room);
+                // When beds outdoors don't count, lovers sharing this pawn's bed still do: this mod's think-tree patch
+                // replaces vanilla's lovin', so nothing else would give it to them.
+                RoomBeds = outdoorRange <= 0f ? new[] { building_Bed } : BedsInRoom(pawn.Map, room);
             }
             else
             {
@@ -49,7 +48,7 @@ namespace SameRoomLovin
                 {
                     continue;
                 }
-                if (!float.IsPositiveInfinity(outdoorRange) && !bed.Position.InHorDistOf(building_Bed.Position, outdoorRange))
+                if (bed != building_Bed && !float.IsPositiveInfinity(outdoorRange) && !bed.Position.InHorDistOf(building_Bed.Position, outdoorRange))
                 {
                     continue;
                 }

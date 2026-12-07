@@ -25,12 +25,13 @@
 - patients in hospital beds are no longer pulled into lovin'
 - no pregnancy when the child's combined genes would exceed the metabolism limits, with vanilla's message (as in vanilla 1.7)
 - hediffs that shorten the lovin' cooldown (Anomaly's pleasure pulse) now do so, as in vanilla 1.7
-- group lovin' no longer ends for everyone when one partner leaves, and a partner who leaves early no longer counts for the pawn who started it
+- group lovin' no longer ends for everyone when one partner leaves; a partner who leaves early gets nothing from the group, and no one else gets anything with them
+- a partner who loses consciousness during group lovin' now leaves it, instead of staying in and counting
 
 ### New settings
 
 - "In group lovin', what members get from each other": all participants receive everything (default, as before); mood thoughts for all but history events, pregnancy and psychic bonds only between lovers; or only lovers receive anything
-- "Beds outdoors": the game counts all outdoor ground as one room. Outdoors counts as its own room regardless of distance (default, as before); only within 24, 12 or 6 cells; or enclosed rooms only
+- "Beds outdoors": the game counts all outdoor ground as one room. Outdoors counts as its own room regardless of distance (default, as before); only within 24, 12 or 6 cells; or enclosed rooms only. Lovers sharing a bed outdoors can always have lovin'
 - partners in beds outdoors are now found from the map's list of beds instead of by going through every thing on the outdoor ground
 
 ## Earlier versions
