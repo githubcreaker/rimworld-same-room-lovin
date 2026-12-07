@@ -136,6 +136,30 @@ namespace SameRoomLovin
             return partners.Count > 0;
         }
 
+        /// <summary>Whether <paramref name="partner"/> is still in this pawn's group lovin'.</summary>
+        private bool IsActivePartner(Pawn partner)
+        {
+            return partner != null && partner.CurJob != null && partner.CurJob.def == SRL_JobDefOf.SRL_Lovin_Group_Secondary && partner.CurJob.targetA.Thing == pawn;
+        }
+
+        /// <summary>Whether any partner is still in this pawn's group lovin'. Checked every tick, so it builds no list.</summary>
+        private bool AnyActivePartner()
+        {
+            List<LocalTargetInfo> partners = job.targetQueueA;
+            if (partners == null)
+            {
+                return false;
+            }
+            for (int i = 0; i < partners.Count; i++)
+            {
+                if (IsActivePartner(partners[i].Pawn))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         /// <summary>The partners still in this pawn's group lovin'.</summary>
         private List<Pawn> ActivePartners()
         {
@@ -146,10 +170,9 @@ namespace SameRoomLovin
             }
             foreach (LocalTargetInfo target in job.targetQueueA)
             {
-                Pawn partner = target.Pawn;
-                if (partner != null && partner.CurJob != null && partner.CurJob.def == SRL_JobDefOf.SRL_Lovin_Group_Secondary && partner.CurJob.targetA.Thing == pawn)
+                if (IsActivePartner(target.Pawn))
                 {
-                    active.Add(partner);
+                    active.Add(target.Pawn);
                 }
             }
             return active;
@@ -189,7 +212,7 @@ namespace SameRoomLovin
             // One lovin' toil for the whole group. It ends when the time is up or when every partner has left;
             // partners who leave early are not counted when it ends.
             Toil toil2 = Toils_LayDown.LayDown(BedInd, hasBed: true, lookForOtherJobs: false, canSleep: false, gainRestAndHealth: false);
-            toil2.FailOn(() => ActivePartners().Count == 0);
+            toil2.FailOn(() => !AnyActivePartner());
             toil2.AddPreTickAction(delegate
             {
                 ticksLeft--;
