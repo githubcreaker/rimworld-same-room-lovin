@@ -24,7 +24,7 @@
 Allows pawns to initiate lovin' with any (or every) lover they share a bedroom with.
 Also lovin' with single beds.
 
-This continues Same Room Lovin' for RimWorld 1.7, with bug fixes and new settings. It replaces MarximusMaximus's version (marximus.SameRoomLovin): don't run both. Existing colonies can switch over.
+This continues Same Room Lovin' for RimWorld 1.7, with bug fixes and new settings. It replaces MarximusMaximus's version (marximus.SameRoomLovin, ID: 3235762925): don't run both. Existing colonies can switch over.
 
 New in this version:
 - RimWorld 1.7 support
@@ -36,12 +36,13 @@ New in this version:
 How it works:
 - A pawn in bed can start lovin' with a lover in bed in the same room, even in a separate bed, and sometimes with all of those lovers at once (group lovin')
 - Lovers sharing a bed get vanilla's own lovin', so mods that change vanilla's lovin' work for them as they do without this mod
-- Lovers in separate beds, and groups, get this mod's own lovin' instead. They get only what this mod gives them (the usual mood thought, cooldown and pregnancy chance), not other mods' changes to vanilla's lovin', such as lovin' animations
-- Every lovin' ends with vanilla's own cooldown calculation, so mods that hook it apply to all lovin': the Lovin' need from Vanilla Races Expanded - Highmate is refilled by lovin' of every kind
-- Romance On The Rim's Romance need is raised by lovin' of every kind: this mod gives it to lovers in separate beds and groups
-- Intimacy - Friends n' Lovers replaces vanilla's lovin' with its own. With it, every lovin' from this mod, shared beds included, follows Intimacy's rules for who can never have lovin' (such as asexual pawns), raises its Intimacy need, and leaves pregnancy to Intimacy (its contraceptives and chance setting). Load this mod after Intimacy
-- Way Better Romance's rules for vanilla's lovin' apply to this mod's lovin' too: asexual pawns don't start lovin', sex-repulsed partners are left out, and its hookups and dates don't interrupt lovin'
-- Lovin' approaches from the Vanilla Expanded Framework, such as ReSplice: Charmweavers' lovin' for hemogen, apply to lovin' of every kind: this mod gives their longer lovin' and their effect at the end, such as the charmweaver feeding on its partner, to lovers in separate beds and groups
+- Lovers in separate beds, and groups, get this mod's own lovin' instead. They get only what this mod gives them (the usual mood thought, cooldown and pregnancy chance), not other mods' changes to vanilla's lovin', such as lovin' animations: Yayo's Animation (Continued) (ID: 2877292196) animates lovers sharing a bed, while lovers in separate beds and groups lie still, as without it
+- Every lovin' ends with vanilla's own cooldown calculation, so mods that hook it apply to all lovin': the Lovin' need from Vanilla Races Expanded - Highmate (ID: 2995385834) is refilled by lovin' of every kind. Highmate's special lovin' memories and psychic bonds work for lovin' of every kind too
+- The Romance need from Romance On The Rim (ID: 2654432921) is raised by lovin' of every kind: this mod gives it to lovers in separate beds and groups
+- Intimacy - Friends n' Lovers (ID: 3498422643) replaces vanilla's lovin' with its own. With it, every lovin' from this mod, shared beds included, follows Intimacy's rules for who can never have lovin' (such as asexual pawns), raises its Intimacy need, and leaves pregnancy to Intimacy (its contraceptives and chance setting). Load this mod after Intimacy
+- The rules of Way Better Romance (ID: 2877731755) for vanilla's lovin' apply to this mod's lovin' too: asexual pawns don't start lovin', sex-repulsed partners are left out, and its hookups and dates don't interrupt lovin'
+- Lovin' approaches from the Vanilla Expanded Framework (ID: 2023507013) apply to lovin' of every kind: their pregnancy chance, their longer lovin' and their effect at the end. This mod gives the last two to lovers in separate beds and groups, such as the charmweaver feeding on its partner after lovin' for hemogen from ReSplice: Charmweavers (ID: 3131996691). Highmate's lovin' for pleasure lasts longer and never makes a pregnancy, and its psychic conception makes the pregnancy roll certain (with Intimacy, Intimacy's own roll decides)
+- Charmweavers' no-libido gene stops lovin' of every kind
 - Mod authors can use this mod's API, by reflection with no dependency, to keep pawns from its lovin', add to what it gives, or take over its pregnancy roll: see "For mod authors" in the README on GitHub
 
 Source: https://github.com/githubcreaker/rimworld-same-room-lovin
