@@ -9,7 +9,7 @@ Requirements:
 - macOS, with RimWorld 1.7 from Steam in its default place (or set `RIMWORLD_DIR`).
 - The .NET 10 SDK, as for building the mod.
 - A Steam subscription to [Harmony](https://steamcommunity.com/sharedfiles/filedetails/?id=2009463077): the harness is built against its `0Harmony.dll`.
-- For the `rotr` and `intimacy` scenarios, subscriptions to [Romance On The Rim](https://steamcommunity.com/sharedfiles/filedetails/?id=2654432921) and [Intimacy - Friends n' Lovers](https://steamcommunity.com/sharedfiles/filedetails/?id=3498422643). Without them, those scenarios are skipped.
+- For the `rotr`, `intimacy` and `wbr` scenarios, subscriptions to [Romance On The Rim](https://steamcommunity.com/sharedfiles/filedetails/?id=2654432921), [Intimacy - Friends n' Lovers](https://steamcommunity.com/sharedfiles/filedetails/?id=3498422643) and [Way Better Romance](https://steamcommunity.com/sharedfiles/filedetails/?id=2877731755). Without them, those scenarios are skipped.
 
 From the repository root, run all scenarios:
 
@@ -58,6 +58,7 @@ Environment variables: `RIMWORLD_DIR`, `WORKSHOP_DIR` and `LOG_DIR` for other in
 | `brokentree`, `tagtree`, `subtree` | The diagnostic report's check that colonists can reach this mod's lovin' in the think tree | A test mod from `TestMods/` that rearranges the tree | on |
 | `rotr` | 10 checks for the Romance On The Rim hook | Harmony, Romance On The Rim | on |
 | `intimacy` | 15 checks for the Intimacy hooks | Harmony, Intimacy | on |
+| `wbr` | 15 checks for the Way Better Romance hooks, and its patches on vanilla's lovin' reaching this mod's | Harmony, Way Better Romance | on |
 
 Each scenario's checks are described at the top of its file in `Harness/`.
 

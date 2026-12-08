@@ -23,8 +23,8 @@ SETTINGS_FILE="$WORK/savedata/Config/Mod_${SRL_FOLDER}_SRL_Mod.xml"
 BACKUP="$WORK/backup"
 RESULTS="$WORK/results"
 # Every folder this script adds to Mods/, and removes again afterwards.
-TEST_FOLDERS="SRLTest_Harness SRLTest_Harmony SRLTest_RotR SRLTest_Intimacy SRLTest_BreakTree SRLTest_TagTree SRLTest_Subtree"
-ALL_SCENARIOS="single group fixes settings compat brokentree tagtree subtree rotr intimacy"
+TEST_FOLDERS="SRLTest_Harness SRLTest_Harmony SRLTest_RotR SRLTest_Intimacy SRLTest_WBR SRLTest_BreakTree SRLTest_TagTree SRLTest_Subtree"
+ALL_SCENARIOS="single group fixes settings compat brokentree tagtree subtree rotr intimacy wbr"
 
 usage() {
   cat <<EOF
@@ -39,6 +39,7 @@ Scenarios (all of them when none is given):
                    the diagnostic report's think-tree check, with a test mod that rearranges the tree
   rotr             Romance On The Rim's Romance need (needs Harmony and Romance On The Rim)
   intimacy         Intimacy - Friends n' Lovers (needs Harmony and Intimacy)
+  wbr              Way Better Romance (needs Harmony and Way Better Romance)
 
 Options:
   --dll FILE       test this SameRoomLovin.dll instead of the fresh build, e.g. an earlier one from
@@ -58,6 +59,7 @@ plan() {
     tagtree | subtree) echo "on $SRL,srltest.$1,srltest.harness" ;;
     rotr) echo "on brrainz.harmony,telardo.RomanceOnTheRim,$SRL,srltest.harness" ;;
     intimacy) echo "on brrainz.harmony,LovelyDovey.Sex.WithEuterpe,$SRL,srltest.harness" ;;
+    wbr) echo "on brrainz.harmony,divineDerivative.Romance,$SRL,srltest.harness" ;;
     *) return 1 ;;
   esac
 }
@@ -68,6 +70,7 @@ workshop_item() {
     brrainz.harmony) echo "2009463077 SRLTest_Harmony" ;;
     telardo.RomanceOnTheRim) echo "2654432921 SRLTest_RotR" ;;
     LovelyDovey.Sex.WithEuterpe) echo "3498422643 SRLTest_Intimacy" ;;
+    divineDerivative.Romance) echo "2877731755 SRLTest_WBR" ;;
   esac
 }
 

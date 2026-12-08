@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased - Works with Way Better Romance
+
+- works with Way Better Romance (`divineDerivative.Romance`). Its patches on vanilla's lovin' job giver keep asexual pawns from starting lovin' and leave sex-repulsed partners out; while it is active, this mod's own lovin' (separate beds and groups) follows the same rules:
+  - asexual pawns don't start lovin'; an asexual lover who isn't sex-repulsed can still be asked
+  - sex-repulsed partners (asexual, with its asexual rating below 20%) are left out, alone and in groups
+  - this mod's lovin' jobs are added to Way Better Romance's list of jobs its hookups and dates never interrupt, where vanilla's lovin' already is
+  - this mod calls Way Better Romance's own checks by reflection, so it needs no dependency and does nothing while Way Better Romance isn't active; a check that is missing or fails is turned off with a warning
+- its lovin' interval and age settings, love relations and asexual lovin' memories already reached all lovin', through the vanilla code it patches
+- diagnostic logging: the report lists the Way Better Romance hooks, and messages say when its rules rule out a pawn or a partner
+
 ## v1.2.0 - Works with Intimacy - Friends n' Lovers
 
 - works with Intimacy - Friends n' Lovers (`LovelyDovey.Sex.WithEuterpe`), which replaces vanilla's lovin' with its own. While it is active:

@@ -40,6 +40,7 @@ How it works:
 - Every lovin' ends with vanilla's own cooldown calculation, so mods that hook it apply to all lovin': the Lovin' need from Vanilla Races Expanded - Highmate is refilled by lovin' of every kind
 - Romance On The Rim's Romance need is raised by lovin' of every kind: this mod gives it to lovers in separate beds and groups
 - Intimacy - Friends n' Lovers replaces vanilla's lovin' with its own. With it, every lovin' from this mod, shared beds included, follows Intimacy's rules for who can never have lovin' (such as asexual pawns), raises its Intimacy need, and leaves pregnancy to Intimacy (its contraceptives and chance setting). Load this mod after Intimacy
+- Way Better Romance's rules for vanilla's lovin' apply to this mod's lovin' too: asexual pawns don't start lovin', sex-repulsed partners are left out, and its hookups and dates don't interrupt lovin'
 
 Source: https://github.com/githubcreaker/rimworld-same-room-lovin
 

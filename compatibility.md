@@ -8,6 +8,7 @@ How this mod meets other lovin' mods, in short:
 - Lovin' between separate beds and group lovin' use this mod's own jobs (`SRL_Lovin_Standard`, `SRL_Lovin_Group_Primary`, `SRL_Lovin_Group_Secondary`). Mods that change vanilla's lovin' job don't see those.
 - Every lovin' ends with vanilla's own cooldown calculation (`JobDriver_Lovin.GenerateRandomMinTicksToNextLovin`), so mods that hook that apply to all of it.
 - Where another mod adds something at the end of vanilla's lovin' through a method this mod can call, this mod calls it at the end of its own lovin' too (`SRL_ModHooks`, by reflection, with no dependency), so lovers in separate beds and groups get it as well. So far that is Romance On The Rim's Romance need, and, for every lovin' from this mod, Intimacy's rules for who can never have lovin', its Intimacy need and its pregnancy roll.
+- Where another mod's patch on vanilla's lovin' job giver decides who may start lovin' or be chosen for it, this mod's own job giver asks that mod's own checks too. So far that is Way Better Romance's rules for asexual and sex-repulsed pawns.
 
 ## Summary
 
@@ -20,6 +21,7 @@ How this mod meets other lovin' mods, in short:
 | Yayo's Animation (Continued) | `com.yayo.yayoAni.continued` | No (1.6 at most) | Checked from source, not tested; shared beds only | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=2877292196) | [GitHub](https://github.com/DRA-Mods/Yayos-Animation) |
 | Romance On The Rim | `telardo.RomanceOnTheRim` | No (1.6 at most) | Tested in-game; Romance need from lovin' of every kind, separate beds and groups through this mod's hook | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=2654432921) | None public |
 | Intimacy - Friends n' Lovers | `LovelyDovey.Sex.WithEuterpe` | Yes (1.7 only) | Tested in-game; all of this mod's lovin', shared beds included, follows its rules, need and pregnancy roll through this mod's hooks; load this mod after it | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3498422643) | None public |
+| Way Better Romance | `divineDerivative.Romance` | Yes (tagged; RimWorld 1.7 loads its 1.6 build) | Tested in-game; its cooldown, age and relation rules and asexual memories apply to all lovin'; this mod follows its asexual and sex-repulsion rules, and its hookups and dates leave this mod's lovin' alone, through this mod's hooks | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=2877731755) | [GitHub](https://github.com/divineDerivative/WayBetterRomance) |
 | Same Room Lovin' (1.5, 1.6) | `marximus.SameRoomLovin` | No | Incompatible: this mod replaces it | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3235762925) | [GitHub](https://github.com/MarximusMaximus/rimworld-same-room-lovin) |
 
 ## Tested in-game
@@ -97,6 +99,44 @@ Tested on 2026-12-08, with diagnostic logging on, using Same Room Lovin' v1.2.0 
 - The same test on the v1.1.1 build fails 4 of the first 8 checks (no hook in the report; shared beds get vanilla's job; the asexual pawn gets lovin') and stops there, as lovin' doesn't run as expected.
 - With this mod loaded before Intimacy (its `loadAfter` removed for the test), Intimacy's patch error appears at startup; the other 14 checks still pass, as Intimacy's own giver is still added.
 - The regression scenarios without Intimacy still pass: Romance On The Rim 10 checks, settings 28 and compat 13.
+
+### Way Better Romance
+
+- Steam Workshop: <https://steamcommunity.com/sharedfiles/filedetails/?id=2877731755>
+- Source: <https://github.com/divineDerivative/WayBetterRomance> (read at commit 47b5c6b, "Update for 1.7", 2026-11-02; the Workshop copy tested has the same DLLs)
+- Requires Harmony.
+
+Its "Update for 1.7" adds 1.7 to its About.xml and nothing else: the repository has builds for 1.4 to 1.6 only, so RimWorld 1.7 loads the 1.6 build. Every vanilla method it patches for lovin' still exists in 1.7 with the same shape (checked against 1.7's `Assembly-CSharp.dll`); it loaded and patched on 1.7 without errors in the test below, but the rest of it, such as its hookups and dates themselves, wasn't tried.
+
+These reach this mod's lovin' as well, because this mod calls the vanilla code they patch:
+
+- its lovin' interval settings (a transpiler on `JobDriver_Lovin.GenerateRandomMinTicksToNextLovin`), for every lovin';
+- its age rules for how often pawns have lovin' (on `LovePartnerRelationUtility.LovinMtbSinglePawnFactor`, which `GetLovinMtbHours` uses), in this mod's partner checks and lovin' chance;
+- love relations that race mods add through it (postfixes on `IsLovePartnerRelation` and `LovePartnerRelationExists`), so those partners count;
+- the asexual versions of the "got some lovin'" memory (a prefix on `MemoryThoughtHandler.TryGainMemory`);
+- for lovers sharing a bed, its rules in vanilla's `JobGiver_DoLovin`, which this mod uses for them.
+
+While it is active, this mod follows the rest itself (`SRL_ModHooks`, by reflection, with no dependency):
+
+- Its prefix on `JobGiver_DoLovin.TryGiveJob` stops asexual pawns (its `SexualityUtility.IsAsexual`: vanilla's Asexual trait or one of its own ace traits) from starting lovin'. This mod's job giver asks the same, so an asexual pawn starts no lovin' in separate beds or groups either. An asexual lover who isn't sex-repulsed can still be asked, as with vanilla's lovin'.
+- Its transpiler on the same method swaps vanilla's partner search for `RomanceUtilities.GetPartnerInMyBedForLovin`, which skips sex-repulsed partners (`SexualityUtility.SexRepulsed`: asexual, with its asexual rating below 20%). This mod's partner checks ask the same, for one partner and for each group member. Its patch on vanilla's `ThinkNode_ChancePerHour_Lovin` doesn't apply, as this mod replaces that node with its own; this mod's job giver leaves those partners out instead.
+- Its hookups and dates never interrupt a pawn whose job is on its list `PawnAvailabilityExtensions.CantInterruptJobs`, where vanilla's `Lovin` is. This mod adds its own three lovin' jobs to that list at startup, so a hookup the player orders, a casual hookup or a date leaves this mod's lovin' alone too. Without that, they could end it at an hour the pawn's schedule allows recreation; during sleep hours a pawn counts as busy either way.
+- Each check that can't be found, or fails, is turned off with a warning, and the diagnostic report says which.
+
+Its own casual hookups (`DoLovinCasual`) are separate jobs that this mod doesn't touch. Both mods use vanilla's lovin' cooldown, so lovin' from one makes the other wait.
+
+Tested on 2026-12-08, with diagnostic logging on, using this mod's build with the hooks (after v1.2.0), Way Better Romance from the Workshop (its 1.6 build, which RimWorld 1.7 loads) and Harmony mod 3.0.4.0 (library 3.0.0.0). One scenario (`wbr`), 15 checks, all passed with no errors logged:
+
+- Way Better Romance loaded with no errors, and its patches on `JobGiver_DoLovin.TryGiveJob` (prefix and transpiler), `JobDriver_Lovin.GenerateRandomMinTicksToNextLovin`, `MemoryThoughtHandler.TryGainMemory` and `LovePartnerRelationExists` were in place.
+- In one room: a married pair in a double bed; an asexual pawn (asexual rating 0.9) and its lover; a pawn and its sex-repulsed lover (rating 0.1); and a pawn with three lovers, one of them sex-repulsed. Ace traits that the random pawns came with were removed first.
+- The asexual pawns got no lovin' job in 40 tries each, and neither did the pawn whose only lover is sex-repulsed. The asexual pawn's lover got this mod's job with it.
+- Group lovin' took the two lovers who aren't sex-repulsed and left the third out.
+- The married pair got vanilla's `Lovin` job, from vanilla's job giver as Way Better Romance patches it.
+- While lovin' ran, with every pawn's schedule set to Anything so that only the job counts, Way Better Romance's `Availability` gave `CantInterruptJob` for every pawn in lovin', in this mod's three jobs as in vanilla's.
+- After lovin', the asexual pawn had Way Better Romance's `LovinAsexualPositive` memory instead of "got some lovin'", its lover had the usual one, and every lover was on cooldown.
+- The diagnostic report says the hooks are in use, and each message about a pawn or partner ruled out names Way Better Romance's rule.
+- The same test on the v1.2.0 build fails 6 of the first 11 checks (no hooks in the report; this mod's jobs not on its list; the asexual pawns and the pawn with a sex-repulsed lover get lovin'; the sex-repulsed lover joins the group) and stops there, as lovin' doesn't run as expected.
+- The regression scenarios without Way Better Romance still pass, and their report says the hooks are not active: single, group, fixes 18 checks, settings 28, compat 13, the three think-tree scenarios, Romance On The Rim 10 and Intimacy 15.
 
 ## Loaded in tests
 

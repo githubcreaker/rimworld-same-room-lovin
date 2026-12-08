@@ -18,8 +18,14 @@ namespace SameRoomLovin
     /// active, lovers sharing a bed get this mod's own lovin' job too, since vanilla's would give them nothing of
     /// Intimacy's, and every lovin' of this mod's follows Intimacy: its rules for who can never have lovin', its
     /// Intimacy need, and its pregnancy roll (with its contraceptives and chance setting).</item>
+    /// <item>Way Better Romance keeps asexual pawns from starting vanilla's lovin' and leaves sex-repulsed partners out
+    /// of it, through its patches on vanilla's lovin' job giver. Lovers sharing a bed get vanilla's job, so it applies
+    /// to them itself; this mod's own job giver follows the same rules. Its hookups and dates leave vanilla's lovin' job
+    /// alone, and this mod adds its own lovin' jobs to that list.</item>
     /// </list>
+    /// Set up at startup, once the game's defs are loaded.
     /// </summary>
+    [StaticConstructorOnStartup]
     public static class SRL_ModHooks
     {
         public const string RomanceOnTheRimPackageId = "telardo.RomanceOnTheRim";
@@ -72,6 +78,28 @@ namespace SameRoomLovin
         private static Action<Pawn, Pawn> intimacyPregnancy;
 
         private static string intimacyStatus = FindIntimacyHooks();
+
+        public const string WayBetterRomancePackageId = "divineDerivative.Romance";
+
+        /// <summary>Whether Way Better Romance is active.</summary>
+        public static readonly bool WayBetterRomanceActive = ModsConfig.IsActive(WayBetterRomancePackageId);
+
+        /// <summary>
+        /// Way Better Romance's SexualityUtility.IsAsexual(Pawn). Its prefix on vanilla's JobGiver_DoLovin.TryGiveJob
+        /// keeps asexual pawns from starting lovin'.
+        /// </summary>
+        private static Func<Pawn, bool> wayBetterRomanceIsAsexual;
+
+        /// <summary>
+        /// Way Better Romance's SexualityUtility.SexRepulsed(Pawn, Pawn): asexual, with an asexual rating below 20%. Its
+        /// patches on vanilla's lovin' leave such partners out (RomanceUtilities.GetPartnerInMyBedForLovin).
+        /// </summary>
+        private static Func<Pawn, Pawn, bool> wayBetterRomanceSexRepulsed;
+
+        /// <summary>Whether this mod's lovin' jobs are on Way Better Romance's list of jobs its hookups and dates never interrupt.</summary>
+        private static bool wayBetterRomanceLeavesLovinAlone;
+
+        private static string wayBetterRomanceStatus = FindWayBetterRomanceHooks();
 
         private static Action<Pawn, float> FindRomanceOnTheRimGain(out string status)
         {
@@ -136,6 +164,65 @@ namespace SameRoomLovin
             return status;
         }
 
+        /// <summary>Sets up the Way Better Romance hooks that can be used, and returns their status for the diagnostic report.</summary>
+        private static string FindWayBetterRomanceHooks()
+        {
+            if (!WayBetterRomanceActive)
+            {
+                return "not active";
+            }
+            Type sexuality = GenTypes.GetTypeInAnyAssembly("BetterRomance.SexualityUtility");
+            List<string> missing = new List<string>();
+            wayBetterRomanceIsAsexual = Bind<Func<Pawn, bool>>(sexuality, "SexualityUtility", "IsAsexual", missing, "asexual pawns can still start lovin' in separate beds and groups", typeof(Pawn));
+            wayBetterRomanceSexRepulsed = Bind<Func<Pawn, Pawn, bool>>(sexuality, "SexualityUtility", "SexRepulsed", missing, "sex-repulsed partners can still be chosen in separate beds and groups", typeof(Pawn), typeof(Pawn));
+            wayBetterRomanceLeavesLovinAlone = AddToWayBetterRomanceCantInterruptJobs();
+            if (!wayBetterRomanceLeavesLovinAlone)
+            {
+                missing.Add("PawnAvailabilityExtensions.CantInterruptJobs (its hookups and dates can interrupt this mod's lovin')");
+            }
+            string status = "active: lovers sharing a bed get vanilla's lovin' job, which it patches itself. In separate beds and groups, "
+                + (wayBetterRomanceIsAsexual != null ? "asexual pawns don't start lovin', " : "")
+                + (wayBetterRomanceSexRepulsed != null ? "sex-repulsed partners are left out, " : "")
+                + (wayBetterRomanceLeavesLovinAlone ? "its hookups and dates don't interrupt this mod's lovin', " : "")
+                + "as with vanilla's lovin'. Its lovin' interval and age settings, love relations and asexual lovin' memories reach all lovin' through the vanilla code it patches";
+            if (missing.Count > 0)
+            {
+                status += ". Not found, so not in use: " + string.Join("; ", missing);
+                Log.Warning("[Same Room Lovin'] Way Better Romance is active, but some of its code this mod uses wasn't found: " + string.Join("; ", missing) + ".");
+            }
+            return status;
+        }
+
+        /// <summary>
+        /// Adds this mod's lovin' jobs to Way Better Romance's PawnAvailabilityExtensions.CantInterruptJobs, the jobs its
+        /// hookups and dates never interrupt, where vanilla's lovin' job already is. Returns whether they are on it.
+        /// </summary>
+        private static bool AddToWayBetterRomanceCantInterruptJobs()
+        {
+            Type availability = GenTypes.GetTypeInAnyAssembly("BetterRomance.PawnAvailabilityExtensions");
+            FieldInfo field = availability?.GetField("CantInterruptJobs", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+            try
+            {
+                if (!(field?.GetValue(null) is List<JobDef> jobs))
+                {
+                    return false;
+                }
+                foreach (JobDef def in new[] { SRL_JobDefOf.SRL_Lovin_Standard, SRL_JobDefOf.SRL_Lovin_Group_Primary, SRL_JobDefOf.SRL_Lovin_Group_Secondary })
+                {
+                    if (def != null && !jobs.Contains(def))
+                    {
+                        jobs.Add(def);
+                    }
+                }
+                return true;
+            }
+            catch (Exception e)
+            {
+                Log.Warning("[Same Room Lovin'] Couldn't add this mod's lovin' jobs to Way Better Romance's jobs not to interrupt. " + e);
+                return false;
+            }
+        }
+
         /// <summary>
         /// A delegate for the public static method <paramref name="name"/> of <paramref name="type"/> with
         /// <paramref name="parameters"/>, or null after adding what is missing, and what that means, to
@@ -171,18 +258,35 @@ namespace SameRoomLovin
             {
                 yield return "Romance On The Rim [" + RomanceOnTheRimPackageId + "]: " + romanceOnTheRimStatus;
                 yield return "Intimacy [" + IntimacyPackageId + "]: " + intimacyStatus;
+                yield return "Way Better Romance [" + WayBetterRomancePackageId + "]: " + wayBetterRomanceStatus;
             }
         }
 
         /// <summary>Whether a hooked mod is active but one of its hooks couldn't be set up, for the diagnostic report.</summary>
         public static bool HasProblem => (romanceOnTheRimGain == null && ModsConfig.IsActive(RomanceOnTheRimPackageId))
-            || (IntimacyActive && (intimacyGain == null || intimacyCanEverDoLovin == null || intimacyPregnancy == null));
+            || (IntimacyActive && (intimacyGain == null || intimacyCanEverDoLovin == null || intimacyPregnancy == null))
+            || (WayBetterRomanceActive && (wayBetterRomanceIsAsexual == null || wayBetterRomanceSexRepulsed == null || !wayBetterRomanceLeavesLovinAlone));
 
         /// <summary>
-        /// Why a hooked mod never lets <paramref name="pawn"/> have lovin', or null if none does. The pawn is named only
-        /// while diagnostic logging is on.
+        /// Why a hooked mod doesn't let <paramref name="pawn"/> start lovin', or null if none rules it out. The pawn is
+        /// named only while diagnostic logging is on.
         /// </summary>
-        public static string WhyModsRuleOutLovin(Pawn pawn)
+        public static string WhyModsRuleOutStarting(Pawn pawn)
+        {
+            return WhyIntimacyRulesOut(pawn) ?? WhyWayBetterRomanceRulesOutStarting(pawn);
+        }
+
+        /// <summary>
+        /// Why a hooked mod doesn't let <paramref name="partner"/> be chosen for lovin', or null if none rules it out.
+        /// The partner is named only while diagnostic logging is on.
+        /// </summary>
+        public static string WhyModsRuleOutPartner(Pawn partner)
+        {
+            return WhyIntimacyRulesOut(partner) ?? WhyWayBetterRomanceRulesOutPartner(partner);
+        }
+
+        /// <summary>Why Intimacy never lets <paramref name="pawn"/> have lovin', or null if it does.</summary>
+        private static string WhyIntimacyRulesOut(Pawn pawn)
         {
             Func<Pawn, bool> canEver = intimacyCanEverDoLovin;
             if (canEver == null)
@@ -206,6 +310,61 @@ namespace SameRoomLovin
             return SRL_Diagnostics.Enabled
                 ? "Intimacy never lets " + SRL_Diagnostics.Name(pawn) + " have lovin' (an asexual trait, their ideoligion, a hediff such as inhumanized, or too young)"
                 : "Intimacy rules it out";
+        }
+
+        /// <summary>Why Way Better Romance doesn't let <paramref name="pawn"/> start lovin' (asexual), or null.</summary>
+        private static string WhyWayBetterRomanceRulesOutStarting(Pawn pawn)
+        {
+            Func<Pawn, bool> isAsexual = wayBetterRomanceIsAsexual;
+            if (isAsexual == null)
+            {
+                return null;
+            }
+            try
+            {
+                if (!isAsexual(pawn))
+                {
+                    return null;
+                }
+            }
+            catch (Exception e)
+            {
+                wayBetterRomanceIsAsexual = null;
+                wayBetterRomanceStatus += ". Its asexual check failed and was turned off (see the warning earlier in the log)";
+                Log.Warning("[Same Room Lovin'] Way Better Romance's SexualityUtility.IsAsexual failed and is turned off; asexual pawns can start this mod's lovin' from now on. " + e);
+                return null;
+            }
+            return SRL_Diagnostics.Enabled
+                ? "Way Better Romance doesn't let asexual pawns start lovin', and " + SRL_Diagnostics.Name(pawn) + " is asexual"
+                : "Way Better Romance rules it out";
+        }
+
+        /// <summary>Why Way Better Romance leaves <paramref name="partner"/> out of lovin' (sex-repulsed), or null.</summary>
+        private static string WhyWayBetterRomanceRulesOutPartner(Pawn partner)
+        {
+            Func<Pawn, Pawn, bool> sexRepulsed = wayBetterRomanceSexRepulsed;
+            if (sexRepulsed == null)
+            {
+                return null;
+            }
+            try
+            {
+                // As its own check on vanilla's lovin' partner does: without the other pawn.
+                if (!sexRepulsed(partner, null))
+                {
+                    return null;
+                }
+            }
+            catch (Exception e)
+            {
+                wayBetterRomanceSexRepulsed = null;
+                wayBetterRomanceStatus += ". Its sex repulsion check failed and was turned off (see the warning earlier in the log)";
+                Log.Warning("[Same Room Lovin'] Way Better Romance's SexualityUtility.SexRepulsed failed and is turned off; sex-repulsed partners can be chosen for this mod's lovin' from now on. " + e);
+                return null;
+            }
+            return SRL_Diagnostics.Enabled
+                ? SRL_Diagnostics.Name(partner) + " is sex-repulsed (asexual, with an asexual rating below 20%), and Way Better Romance leaves such partners out of lovin'"
+                : "Way Better Romance rules it out";
         }
 
         /// <summary>

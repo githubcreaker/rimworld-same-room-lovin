@@ -47,7 +47,7 @@ In Options > Mod settings > SameRoomLovin:
 
 ## Compatibility with other mods
 
-Lovers sharing a bed get vanilla's own lovin' job, from vanilla's own job giver, so mods that change either work for them as they do without this mod. Lovin' between separate beds and group lovin' use this mod's own jobs. Mods that change vanilla's lovin' job don't see those, so their changes don't apply there, unless this mod gives them itself (see Romance On The Rim below). While Intimacy, which replaces vanilla's lovin', is active, lovers sharing a bed get this mod's own job too (see Intimacy below). Every lovin' ends with vanilla's own cooldown calculation, so mods that hook that apply to all of it.
+Lovers sharing a bed get vanilla's own lovin' job, from vanilla's own job giver, so mods that change either work for them as they do without this mod. Lovin' between separate beds and group lovin' use this mod's own jobs. Mods that change vanilla's lovin' job, or its job giver that decides who starts lovin' with whom, don't see those, so their changes don't apply there, unless this mod gives them itself (see Romance On The Rim and Way Better Romance below). While Intimacy, which replaces vanilla's lovin', is active, lovers sharing a bed get this mod's own job too (see Intimacy below). Every lovin' ends with vanilla's own cooldown calculation, so mods that hook that apply to all of it.
 
 What that means for some mods:
 
@@ -61,6 +61,13 @@ What that means for some mods:
   - pregnancy is left to Intimacy's own roll, once per pair, so its contraceptives and its pregnancy chance setting apply.
 
   Both mods use vanilla's lovin' cooldown, so lovin' from one makes the other wait too. Intimacy's recreation gain during lovin' and its lovin' frequency setting apply only to its own lovin'. This mod calls Intimacy's own methods, needs no dependency, and does nothing while Intimacy isn't active. Load this mod after Intimacy, as its About.xml asks: loaded before it, Intimacy logs an error at startup, because vanilla's lovin' job giver, which it removes, is already gone.
+
+- **Way Better Romance** (tested in-game with it): its lovin' interval and age settings, love relations added by race mods and its asexual lovin' memories apply to all lovin', through the vanilla code it patches. Its rules for vanilla's lovin' apply to this mod's too, while it is active:
+  - asexual pawns don't start lovin', though an asexual lover who isn't sex-repulsed can be asked;
+  - sex-repulsed partners (asexual, with Way Better Romance's asexual rating below 20%) are left out, in separate beds and in groups;
+  - its hookups and dates never interrupt this mod's lovin', as they never interrupt vanilla's.
+
+  Lovers sharing a bed get vanilla's lovin' job, which Way Better Romance patches itself. This mod calls its own checks, needs no dependency, and does nothing while Way Better Romance isn't active.
 
 - **ReSplice: Charmweavers**, and other mods using the Vanilla Expanded Framework's lovin' approaches (going by their source code, not tested with them): lovin' for hemogen, its feeding effect and the thrall's lovin' thought apply only to lovers sharing a bed.
 
