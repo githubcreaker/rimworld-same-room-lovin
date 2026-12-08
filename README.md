@@ -47,11 +47,12 @@ In Options > Mod settings > SameRoomLovin:
 
 ## Compatibility with other mods
 
-Lovers sharing a bed get vanilla's own lovin' job, from vanilla's own job giver, so mods that change either work for them as they do without this mod. Lovin' between separate beds and group lovin' use this mod's own jobs. Mods that change vanilla's lovin' job don't see those, so their changes don't apply there. Every lovin' ends with vanilla's own cooldown calculation, so mods that hook that apply to all of it.
+Lovers sharing a bed get vanilla's own lovin' job, from vanilla's own job giver, so mods that change either work for them as they do without this mod. Lovin' between separate beds and group lovin' use this mod's own jobs. Mods that change vanilla's lovin' job don't see those, so their changes don't apply there, unless this mod gives them itself (see Romance On The Rim below). Every lovin' ends with vanilla's own cooldown calculation, so mods that hook that apply to all of it.
 
 What that means for some mods:
 
 - **Vanilla Races Expanded - Highmate** (tested in-game with Highmate and the Vanilla Expanded Framework): every lovin' refills the Lovin' need, because Highmate refills it from vanilla's cooldown calculation. Its special lovin' memories and psychic bonds work too, for lovers sharing a bed, in separate beds and in groups, including after saving and loading during group lovin'.
+- **Romance On The Rim** (tested in-game with it): every lovin' raises its Romance need. Lovers sharing a bed get it from Romance On The Rim's own patch on vanilla's lovin'; for lovers in separate beds and in groups, this mod calls Romance On The Rim's own method at the end of its lovin', once per pawn, as vanilla's lovin' does. It needs no dependency, and does nothing while Romance On The Rim isn't active.
 - **ReSplice: Charmweavers**, and other mods using the Vanilla Expanded Framework's lovin' approaches (going by their source code, not tested with them): lovin' for hemogen, its feeding effect and the thrall's lovin' thought apply only to lovers sharing a bed.
 - **Animation mods** that pick the lovin' animation by vanilla's job, such as Yayo's Animation (going by their source code, not tested with them): only lovers sharing a bed get it.
 
@@ -68,10 +69,10 @@ If lovin' doesn't happen when it should, or another mod's lovin' doesn't work wi
 
 What it logs, on lines starting with `[Same Room Lovin']`:
 
-- **A report** when the game starts and when the setting is turned on: the mod's version and settings; whether its lovin' is in the Humanlike think tree, which colonists think with (another mod replacing it shows as a `PROBLEM`, and the report is then logged as a warning); the lovin' jobs and the mods they come from; every mod's Harmony patches on lovin' code; and the active mods in load order.
+- **A report** when the game starts and when the setting is turned on: the mod's version and settings; whether its lovin' is in the Humanlike think tree, which colonists think with (another mod replacing it shows as a `PROBLEM`, and the report is then logged as a warning); the lovin' jobs and the mods they come from; every mod's Harmony patches on lovin' code; which other mods' end-of-lovin' gains this mod gives lovers in separate beds and groups (Romance On The Rim's Romance need), and whether that works; and the active mods in load order.
 - **For each pawn in bed with a lover:** which lovers it could have lovin' with, and why the others are ruled out, such as not in bed, in another room, too far away outdoors, in a hospital bed, starving, bleeding or in labor; and the chance to start. This is logged only when it changes.
 - **Each time lovin' could start:** why it does or doesn't, such as a cooldown, a partner reserved by another pawn's job, or, for lovers sharing a bed, vanilla's job giver or a mod patching it giving no job.
-- **How each of this mod's lovin' jobs ends,** and what each pawn gets from it: the cooldown, the pregnancy chance and its result, and in group lovin', what members who aren't lovers get from each other.
+- **How each of this mod's lovin' jobs ends,** and what each pawn gets from it: the cooldown, the pregnancy chance and its result, Romance On The Rim's Romance need when that mod is active, and in group lovin', what members who aren't lovers get from each other.
 
 The game stops writing to its log after 10,000 messages, so leave the setting off when you aren't troubleshooting.
 

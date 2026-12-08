@@ -34,6 +34,7 @@ How it works:
 - Lovers sharing a bed get vanilla's own lovin', so mods that change vanilla's lovin' work for them as they do without this mod
 - Lovers in separate beds, and groups, get this mod's own lovin' instead. They get only what this mod gives them (the usual mood thought, cooldown and pregnancy chance), not other mods' changes to vanilla's lovin', such as lovin' animations
 - Every lovin' ends with vanilla's own cooldown calculation, so mods that hook it apply to all lovin': the Lovin' need from Vanilla Races Expanded - Highmate is refilled by lovin' of every kind
+- Romance On The Rim's Romance need is raised by lovin' of every kind: this mod gives it to lovers in separate beds and groups
 
 Source: https://github.com/githubcreaker/rimworld-same-room-lovin
 

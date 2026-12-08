@@ -7,6 +7,7 @@ How this mod meets other lovin' mods, in short:
 - Lovers sharing a bed get vanilla's own lovin' job, from vanilla's own job giver, so mods that change either work for them as they do without this mod.
 - Lovin' between separate beds and group lovin' use this mod's own jobs (`SRL_Lovin_Standard`, `SRL_Lovin_Group_Primary`, `SRL_Lovin_Group_Secondary`). Mods that change vanilla's lovin' job don't see those.
 - Every lovin' ends with vanilla's own cooldown calculation (`JobDriver_Lovin.GenerateRandomMinTicksToNextLovin`), so mods that hook that apply to all of it.
+- Where another mod adds something at the end of vanilla's lovin' through a method this mod can call, this mod calls it at the end of its own lovin' too (`SRL_ModHooks`, by reflection, with no dependency), so lovers in separate beds and groups get it as well. So far that is Romance On The Rim's Romance need.
 
 ## Summary
 
@@ -17,7 +18,7 @@ How this mod meets other lovin' mods, in short:
 | Harmony | `brrainz.harmony` | Yes | Not needed by this mod; loaded in every compatibility test | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=2009463077) | [GitHub](https://github.com/pardeike/HarmonyRimWorld) |
 | ReSplice: Charmweavers | `ReSplice.XOTR.Charmweavers` | Yes | Checked from source, not tested; shared beds only | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3131996691) | [GitHub](https://github.com/Helixien/ReSplice-Charmweavers) |
 | Yayo's Animation (Continued) | `com.yayo.yayoAni.continued` | No (1.6 at most) | Checked from source, not tested; shared beds only | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=2877292196) | [GitHub](https://github.com/DRA-Mods/Yayos-Animation) |
-| Romance On The Rim | `telardo.RomanceOnTheRim` | No (1.6 at most) | Checked from its decompiled DLL, not tested; Romance need from lovin' for shared beds only | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=2654432921) | None public |
+| Romance On The Rim | `telardo.RomanceOnTheRim` | No (1.6 at most) | Tested in-game; Romance need from lovin' of every kind, separate beds and groups through this mod's hook | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=2654432921) | None public |
 | Same Room Lovin' (1.5, 1.6) | `marximus.SameRoomLovin` | No | Incompatible: this mod replaces it | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3235762925) | [GitHub](https://github.com/MarximusMaximus/rimworld-same-room-lovin) |
 
 ## Tested in-game
@@ -44,6 +45,25 @@ Two scenarios, 44 checks, all passed with no errors logged:
 - Group lovin' (24 checks), with two saves and reloads during it: the jobs resume after each load; one partner leaving and another losing consciousness don't end the group; only the partners who stayed get the need refill, memories and bond.
 - Diagnostic logging stays on through the reloads, names Highmate's patch in its startup report, and writes one outcome message per remaining member, with no warnings.
 
+### Romance On The Rim
+
+- Steam Workshop: <https://steamcommunity.com/sharedfiles/filedetails/?id=2654432921>
+- Source: not public; read from its decompiled DLL (version 1.6.1.0, Workshop update of 2025-09-24)
+- Requires Harmony.
+
+Not updated for 1.7: its supported versions stop at 1.6. RimWorld 1.7 still loads its 1.6 folder, the newest version its LoadFolders.xml lists, and every method it patches still exists, by name, in 1.7.
+
+Its one hook on lovin' is a transpiler on the end of vanilla's `JobDriver_Lovin` (the compiler-generated `<MakeNewToils>b__12_4`, unchanged in 1.7) that adds 0.5 to its Romance need right after the lovin' mood memory. Lovers sharing a bed get that from Romance On The Rim itself. For lovin' between separate beds and group lovin', this mod calls Romance On The Rim's own `RomanceUtility.TryAffectRomanceNeedLevelForPawn(Pawn, float)` with 0.5 at the end of its own lovin', once per pawn, as vanilla's lovin' does (`SRL_ModHooks`). The call goes through reflection, so this mod needs no dependency and does nothing while Romance On The Rim isn't active; if the method is missing or fails, it logs a warning and turns the hook off. Its other patches (relationships, romance and breakup interactions, quests, the social tab) don't touch lovin'.
+
+Its "same daily routine" option inserts a rest-together job giver into the MainColonistBehaviorCore think tree, so lovers sharing a double bed go to bed at the same time. That is a different place from this mod's patch on the Humanlike think tree, so the two don't collide, and lovers it brings to bed together get vanilla's lovin' through this mod.
+
+Tested on 2026-12-07, with diagnostic logging on, using Same Room Lovin' with the hook (after commit 5e8e3dd), Romance On The Rim 1.6.1.0 and Harmony mod 3.0.4.0 (library 3.0.0.0). One scenario, 10 checks, all passed with no errors logged:
+
+- A shared double bed, a pair in separate beds and a group of three lovin' at the same time, each pawn's Romance need set to 35% first.
+- Each pawn's need rose by 0.5 exactly once: the shared-bed pair's from Romance On The Rim's own patch on vanilla's lovin' (and not from this mod as well), the separate-bed pair's and every group member's, the starter included, from this mod's hook.
+- The diagnostic report says the hook is in use, and each outcome message gives the pawn's need before and after.
+- The same test on the build without the hook fails those four checks; the regression scenarios without Romance On The Rim still pass, and their report says the hook is not active.
+
 ## Loaded in tests
 
 ### Vanilla Expanded Framework
@@ -60,7 +80,7 @@ Required by Highmate and Charmweavers, and loaded in the Highmate test. Its lovi
 
 This mod doesn't need Harmony, and it patches the Humanlike think tree with XML instead. Diagnostic logging still lists every mod's Harmony patches on lovin' code, found by reflection, when Harmony is loaded. The compatibility tests load it, since the mods they test, and the test harness's stand-in patches, need it.
 
-## Checked from source or decompiled code, not tested
+## Checked from source, not tested
 
 ### ReSplice: Charmweavers
 
@@ -75,18 +95,6 @@ Lovin' for hemogen, its feeding effect and the longer lovin' come through the Va
 - Source: <https://github.com/DRA-Mods/Yayos-Animation>
 
 Picks the lovin' animation by the job's name, vanilla's `Lovin`, so only lovers sharing a bed get it. Its Workshop page and repository stop at 1.6. An add-on that requires it, [Squash + Fixes for Yayo's Animation](https://steamcommunity.com/sharedfiles/filedetails/?id=3813339062), is tagged for 1.7, which suggests it still runs on 1.7 from its 1.6 folder; that is untested here.
-
-### Romance On The Rim
-
-- Steam Workshop: <https://steamcommunity.com/sharedfiles/filedetails/?id=2654432921>
-- Source: not public; checked from its decompiled DLL (version 1.6.1.0, Workshop update of 2025-09-24) on 2026-12-07
-- Requires Harmony.
-
-Not updated for 1.7: its supported versions stop at 1.6. RimWorld 1.7 still loads its 1.6 folder, the newest version its LoadFolders.xml lists, and every method it patches still exists, by name, in 1.7.
-
-Its one hook on lovin' is a transpiler on the end of vanilla's `JobDriver_Lovin` (the compiler-generated `<MakeNewToils>b__12_4`, unchanged in 1.7) that adds 0.5 to its Romance need right after the lovin' mood memory. So lovers sharing a bed get that, and lovin' between separate beds and group lovin' don't. Its other patches (relationships, romance and breakup interactions, quests, the social tab) don't touch lovin'.
-
-Its "same daily routine" option inserts a rest-together job giver into the MainColonistBehaviorCore think tree, so lovers sharing a double bed go to bed at the same time. That is a different place from this mod's patch on the Humanlike think tree, so the two don't collide, and lovers it brings to bed together get vanilla's lovin' through this mod.
 
 ## Incompatible
 

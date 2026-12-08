@@ -77,10 +77,17 @@ namespace SameRoomLovin
                 }
                 log?.Append(thought ? "only the mood thought" : "nothing").Append(" (they aren't lovers, and group outcomes are set to ").Append(SRL_Settings.groupOutcomes).Append(").");
             }
+            // Other mods' end-of-lovin' gains come once per lovin', as in vanilla, not once per member.
+            string modOutcomes = fullOutcome ? SRL_ModHooks.GiveModLovinOutcomes(pawn) : null;
             if (log != null)
             {
                 // Each full outcome sets the cooldown afresh, so the last one counts.
-                SRL_Diagnostics.Write(log.Append(fullOutcome ? " Next lovin' in " + SRL_Diagnostics.CooldownLeft(pawn) + " at the earliest." : " The lovin' cooldown is unchanged.").ToString());
+                log.Append(fullOutcome ? " Next lovin' in " + SRL_Diagnostics.CooldownLeft(pawn) + " at the earliest." : " The lovin' cooldown is unchanged.");
+                if (modOutcomes != null)
+                {
+                    log.Append(' ').Append(modOutcomes).Append('.');
+                }
+                SRL_Diagnostics.Write(log.ToString());
             }
         }
 
@@ -101,15 +108,17 @@ namespace SameRoomLovin
 
         /// <summary>
         /// What happens to <paramref name="pawn"/> when its lovin' with <paramref name="partner"/> ends:
-        /// the mood memory, history events, the cooldown and (with Biotech) a pregnancy roll.
+        /// the mood memory, history events, the cooldown, (with Biotech) a pregnancy roll, and what other mods add to
+        /// the end of vanilla's lovin' (see <see cref="SRL_ModHooks"/>).
         /// </summary>
         public static void ApplyLovinOutcome(Pawn pawn, Pawn partner)
         {
             string pregnancy = GiveLovinOutcome(pawn, partner);
+            string modOutcomes = SRL_ModHooks.GiveModLovinOutcomes(pawn);
             if (SRL_Diagnostics.Enabled)
             {
                 SRL_Diagnostics.Write(SRL_Diagnostics.Name(pawn) + " gets lovin' with " + SRL_Diagnostics.Name(partner) + ": next lovin' in " + SRL_Diagnostics.CooldownLeft(pawn)
-                    + " at the earliest; " + pregnancy + ".");
+                    + " at the earliest; " + pregnancy + (modOutcomes != null ? "; " + modOutcomes : "") + ".");
             }
         }
 

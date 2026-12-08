@@ -256,6 +256,8 @@ namespace SameRoomLovin
                     text.Append("  The debug setting \"always do lovin'\" is on.\n");
                 }
                 text.Append("  Lovin' cooldown: ").Append(SRL_LovinUtility.CooldownSource).Append('\n');
+                text.Append("  Other mods' end-of-lovin' gains for separate beds and groups: ").Append(SRL_ModHooks.Status).Append('\n');
+                problem |= SRL_ModHooks.HasProblem;
                 problem |= AppendThinkTrees(text);
                 AppendLovinJobs(text);
                 AppendHarmonyPatches(text);
