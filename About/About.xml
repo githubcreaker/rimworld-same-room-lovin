@@ -26,8 +26,14 @@ New in this version:
 - RimWorld 1.7 support
 - Group lovin' survives saving and loading
 - Partners are checked like vanilla's lovin' (no starving, bleeding, in-labor or hospital-bed partners), and pregnancy follows vanilla's gene rules
-- Lovers sharing a bed get vanilla's own lovin', so mods that change it work for them; the Lovin' need from Vanilla Races Expanded - Highmate is refilled by lovin' of every kind
+- Works better with other lovin' mods (see How it works below)
 - Settings (Options > Mod settings): the group lovin' chance, what group members get from each other, whether beds outdoors count as being in the same room, and diagnostic logging for reporting problems
+
+How it works:
+- A pawn in bed can start lovin' with a lover in bed in the same room, even in a separate bed, and sometimes with all of those lovers at once (group lovin')
+- Lovers sharing a bed get vanilla's own lovin', so mods that change vanilla's lovin' work for them as they do without this mod
+- Lovers in separate beds, and groups, get this mod's own lovin' instead. They get only what this mod gives them (the usual mood thought, cooldown and pregnancy chance), not other mods' changes to vanilla's lovin', such as lovin' animations
+- Every lovin' ends with vanilla's own cooldown calculation, so mods that hook it apply to all lovin': the Lovin' need from Vanilla Races Expanded - Highmate is refilled by lovin' of every kind
 
 Source: https://github.com/githubcreaker/rimworld-same-room-lovin
 
