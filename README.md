@@ -213,6 +213,18 @@ A plain build doesn't deploy. Settings are stored per mod folder, so this copy h
 
 `Tests/InGame/run.sh` builds and deploys the mod, then starts RimWorld once per test scenario, unattended, and reports each check. It runs on macOS and puts your `Mods` folder and the game's logs back as they were afterwards. See [Tests/InGame/README.md](Tests/InGame/README.md).
 
+### Checking the prose
+
+[Vale](https://vale.sh) checks the spelling and wording of the Markdown docs, the mod's name and description in `About/About.xml`, the strings in `Languages` and the comments in the C# code. Install it (`brew install vale` on macOS), then from anywhere in the repository run:
+
+```bash
+python3 .vale/lint.py
+```
+
+With no arguments it checks every tracked Markdown, XML and C# file; name files to check only those. It prints one line per alert, `file:line:column: level: rule: message`, and exits 1 if any alert is an error. It needs Python 3 and no packages. The script reads the C# comments itself, because Vale on its own skips the rest of a line after a `<see/>` or `<paramref/>` tag and all of `<param>` and `<returns>`. On Markdown and XML files plain `vale` (`vale README.md`) works the same. For XML, Vale runs `xsltproc`, which macOS includes; on Linux, install it from your distribution's packages.
+
+The settings are in `.vale.ini`. They use Vale's built-in rules and two of this repository's own, in `.vale/styles/SameRoomLovin`: lovin' keeps its apostrophe, and quotes are straight. Nothing is downloaded, so don't run `vale sync`. Add words Vale doesn't know to `.vale/styles/config/vocabularies/SameRoomLovin/accept.txt`, one per line. Vale then also holds the text to the case written there, so `GitHub` in that list flags `github` in the docs. Mark code names as code instead: backticks in Markdown and `//` comments, `<c>` in `///` doc comments.
+
 ## Publishing to the Steam Workshop
 
 RimWorld uploads only mods in its local `Mods` folder, from the Mods screen with Development mode on and Steam running.

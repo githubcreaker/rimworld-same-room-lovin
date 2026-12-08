@@ -5,7 +5,8 @@ Usage, from anywhere in the repository (Python 3, no packages):
     python3 .vale/lint.py [file ...]
 
 With no files it checks every tracked Markdown, XML and C# file. It prints one alert per line,
-file:line:column: level: rule: message, and exits 1 when any alert is an error (spelling or a term's case).
+file:line:column: level: rule: message, with paths relative to the current folder, and exits 1 when any alert is
+an error (spelling or a term's case), 2 when a file is missing or Vale fails.
 
 Markdown and XML go to Vale as they are (.vale.ini says how). C# doesn't: Vale reads doc comments badly. After a
 tag such as <paramref name="pawn"/> the rest of the line goes unchecked, and the text inside <param> and <returns>
@@ -22,13 +23,15 @@ import subprocess
 import sys
 import tempfile
 
-ROOT = subprocess.run(
-    ["git", "rev-parse", "--show-toplevel"],
-    capture_output=True,
-    text=True,
-    check=True,
-    cwd=os.path.dirname(os.path.abspath(__file__)),
-).stdout.strip()
+ROOT = os.path.realpath(
+    subprocess.run(
+        ["git", "rev-parse", "--show-toplevel"],
+        capture_output=True,
+        text=True,
+        check=True,
+        cwd=os.path.dirname(os.path.abspath(__file__)),
+    ).stdout.strip()
+)
 CONFIG = os.path.join(ROOT, ".vale.ini")
 
 # Doc-comment markup, replaced by text of the same length so that columns still match the C# file.
@@ -60,85 +63,83 @@ def markdown_of_doc_text(text):
     return ENTITY.sub(lambda m: padded(ENTITY_TEXT[m.group(1)], len(m.group(0))), text)
 
 
-def comments_by_line(source):
-    """For each line of C# source: (column where the comment text starts, the comment text), or None.
+def end_of_literal(source, i):
+    """Where the string or char literal starting at i ends (just past it), or None if none starts there.
 
-    Skips strings ("...", @"...") and character literals. Block comments keep their text and lose a leading '*'.
+    Knows "...", @"..." and C# 11's raw strings (three or more quotes), each with or without $ for interpolation.
+    Verbatim and raw strings can span lines; a regular string or char literal that isn't closed ends with its line.
     """
-    result = []
-    in_block = False
-    for line in source.split("\n"):
-        found = None
-        i = 0
-        if in_block:
-            start = i
-            end = line.find("*/")
-            body = line if end < 0 else line[:end]
-            stripped = body.lstrip()
-            if stripped.startswith("*"):
-                start = len(body) - len(stripped) + 1
-            found = (start, line[start : len(body)])
-            if end < 0:
-                result.append(found)
-                continue
-            in_block = False
+    j = i
+    while source.startswith(("$", "@"), j):
+        j += 1
+    if source.startswith('"', j):
+        verbatim = "@" in source[i:j]
+        k = j
+        while source.startswith('"', k):
+            k += 1
+        quotes = k - j
+        if quotes >= 3 and not verbatim:
+            end = source.find('"' * quotes, j + quotes)
+            return len(source) if end < 0 else end + quotes
+        k = j + 1
+        while k < len(source):
+            ch = source[k]
+            if ch == '"':
+                if verbatim and source.startswith('""', k):
+                    k += 2
+                    continue
+                return k + 1
+            if ch == "\n" and not verbatim:
+                return k
+            k += 2 if ch == "\\" and not verbatim else 1
+        return len(source)
+    if j == i and source.startswith("'", i):
+        k = i + 1
+        while k < len(source) and source[k] not in "'\n":
+            k += 2 if source[k] == "\\" else 1
+        return k + 1 if source.startswith("'", k) else min(k, len(source))
+    return None
+
+
+def comment_text(source):
+    """The C# source with everything but its comments' text blanked to spaces, so lines and columns still match.
+
+    The comment markers go too (//, ///, /* and */), and so does the '*' that starts a block comment's later lines.
+    """
+    text = [ch if ch == "\n" else " " for ch in source]
+    i = 0
+    while i < len(source):
+        if source.startswith("//", i):
+            start = i + (3 if source.startswith("///", i) else 2)
+            end = source.find("\n", start)
+            end = len(source) if end < 0 else end
+            text[start:end] = source[start:end]
+            i = end
+        elif source.startswith("/*", i):
+            start = i + 2
+            end = source.find("*/", start)
+            end = len(source) if end < 0 else end
+            text[start:end] = source[start:end]
+            for line in re.finditer(r"\n[ \t]*\*(?!/)", source[start:end]):
+                text[start + line.end() - 1] = " "
             i = end + 2
-        while i < len(line):
-            ch = line[i]
-            if ch == '"' or (ch == "@" and line[i + 1 : i + 2] == '"'):
-                verbatim = ch == "@"
-                i += 2 if verbatim else 1
-                while i < len(line):
-                    if not verbatim and line[i] == "\\":
-                        i += 2
-                        continue
-                    if line[i] == '"':
-                        if verbatim and line[i + 1 : i + 2] == '"':
-                            i += 2
-                            continue
-                        break
-                    i += 1
-                i += 1
-            elif ch == "'":
-                i += 1
-                while i < len(line) and line[i] != "'":
-                    i += 2 if line[i] == "\\" else 1
-                i += 1
-            elif line.startswith("//", i):
-                start = i + (3 if line.startswith("///", i) else 2)
-                found = (start, line[start:])
-                break
-            elif line.startswith("/*", i):
-                start = i + 2
-                end = line.find("*/", start)
-                if end < 0:
-                    found = (start, line[start:])
-                    in_block = True
-                    break
-                found = (start, line[start:end])
-                i = end + 2
-            else:
-                i += 1
-        result.append(found)
-    return result
+        else:
+            end = end_of_literal(source, i)
+            i = i + 1 if end is None else end
+    return "".join(text)
 
 
 def comment_markdown(path):
     """The comments of a C# file as Markdown, one line per source line, and each line's column offset."""
     with open(path, encoding="utf-8-sig") as f:
-        lines = comments_by_line(f.read())
+        lines = comment_text(f.read()).split("\n")
     markdown, offsets = [], []
-    for found in lines:
-        if found is None:
-            markdown.append("")
-            offsets.append(0)
-            continue
-        start, text = found
-        text = markdown_of_doc_text(text)
+    for line in lines:
+        text = markdown_of_doc_text(line)
         # Leading spaces would make an indented code block, which Vale skips.
         indent = len(text) - len(text.lstrip())
         markdown.append(text.strip())
-        offsets.append(start + indent)
+        offsets.append(indent)
     return "\n".join(markdown) + "\n", offsets
 
 
@@ -161,10 +162,15 @@ def run_vale(paths):
 
 
 def main(args):
+    # File arguments are relative to where the script was started, so resolve them before moving to the root.
+    missing = [a for a in args if not os.path.isfile(a)]
+    if missing:
+        sys.stderr.write("".join(f"{a}: no such file\n" for a in missing))
+        return 2
+    files = [os.path.relpath(os.path.realpath(a), ROOT) for a in args]
+    caller = os.path.realpath(os.getcwd())
     os.chdir(ROOT)
-    if args:
-        files = [os.path.relpath(os.path.abspath(a), ROOT) for a in args]
-    else:
+    if not files:
         files = subprocess.run(
             ["git", "ls-files", "*.md", "*.xml", "*.cs"],
             capture_output=True,
@@ -182,7 +188,8 @@ def main(args):
         copies, offsets = {}, {}
         for path in csharp:
             markdown, offsets[path] = comment_markdown(path)
-            copy = os.path.join(tmp, path + ".md")
+            # A numbered folder each, so that a path outside the repository (../x.cs) stays inside tmp.
+            copy = os.path.join(tmp, str(len(copies)), os.path.basename(path) + ".md")
             os.makedirs(os.path.dirname(copy), exist_ok=True)
             with open(copy, "w", encoding="utf-8") as f:
                 f.write(markdown)
@@ -199,7 +206,8 @@ def main(args):
                     (path, a["Line"], column, a["Severity"], a["Check"], a["Message"])
                 )
     for path, line, column, level, check, message in sorted(alerts):
-        print(f"{path}:{line}:{column}: {level}: {check}: {message}")
+        shown = os.path.relpath(os.path.join(ROOT, path), caller)
+        print(f"{shown}:{line}:{column}: {level}: {check}: {message}")
     return 1 if any(a[3] == "error" for a in alerts) else 0
 
 
