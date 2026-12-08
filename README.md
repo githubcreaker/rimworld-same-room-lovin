@@ -55,6 +55,8 @@ What that means for some mods:
 - **ReSplice: Charmweavers**, and other mods using the Vanilla Expanded Framework's lovin' approaches (going by their source code, not tested with them): lovin' for hemogen, its feeding effect and the thrall's lovin' thought apply only to lovers sharing a bed.
 - **Animation mods** that pick the lovin' animation by vanilla's job, such as Yayo's Animation (going by their source code, not tested with them): only lovers sharing a bed get it.
 
+[compatibility.md](compatibility.md) lists every mod checked so far, with its Steam Workshop and source links, how it was checked, and the versions tested.
+
 ## Reporting a problem
 
 If lovin' doesn't happen when it should, or another mod's lovin' doesn't work with this one, a log written with diagnostic logging on shows why:
