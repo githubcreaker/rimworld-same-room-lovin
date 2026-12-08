@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
@@ -21,8 +22,9 @@ namespace SRLTest
 
         public List<LogMessage> Since() => Log.Messages.ToList().Where(m => !seen.TryGetValue(m, out int repeats) || m.repeats > repeats).ToList();
 
-        // The last message logged since the mark that starts with prefix and contains text, or "(none)".
-        public string Last(string prefix, string text) => Since().LastOrDefault(m => m.text.StartsWith(prefix) && m.text.Contains(text))?.text ?? "(none)";
+        // The last message logged since the mark that starts with prefix followed by text, or "(none)". Matched at the
+        // start, so that a pawn's name can't be found inside another's ("Kay's" in "McKay's").
+        public string Last(string prefix, string text) => Since().LastOrDefault(m => m.text.StartsWith(prefix + text, StringComparison.Ordinal))?.text ?? "(none)";
     }
 
     // Getting random `-quicktest` pawns ready for the scenarios that load other lovin' mods. Everything here goes
