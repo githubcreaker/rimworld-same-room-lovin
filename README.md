@@ -5,7 +5,7 @@ Also lovin' with single beds.
 
 This is an update of Same Room Lovin' for RimWorld 1.7. The previous version, "Same Room Lovin' (1.5, 1.6)" by MarximusMaximus (`marximus.SameRoomLovin`, last released as v1.0.3), hasn't been updated for 1.7. Version 1.1.0 carries it on with bug fixes and new settings. The new settings default to the old behavior.
 
-- Version: 1.1.0, for RimWorld 1.7
+- Version: 1.1.1, for RimWorld 1.7
 - Package ID: `githubcreaker.SameRoomLovin`
 - Source: <https://github.com/githubcreaker/rimworld-same-room-lovin>
 - Steam Workshop: <https://steamcommunity.com/sharedfiles/filedetails/?id=3852634194>

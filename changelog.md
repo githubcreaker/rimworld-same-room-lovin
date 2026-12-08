@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.1.1 - Romance On The Rim's Romance need for every lovin'
 
 - lovin' between separate beds and group lovin' now raise Romance On The Rim's Romance need, by 0.5 once per lovin' for each pawn, as Romance On The Rim's own patch does for vanilla's lovin'; lovers sharing a bed still get it from Romance On The Rim itself. This mod calls Romance On The Rim's own method by reflection, so it needs no dependency and does nothing while that mod isn't active; if the method is missing or fails, it logs a warning and turns the hook off. Tested in-game with Romance On The Rim 1.6.1.0
 - diagnostic logging: the report says whether the Romance On The Rim hook is in use, and outcome messages give each pawn's Romance need before and after

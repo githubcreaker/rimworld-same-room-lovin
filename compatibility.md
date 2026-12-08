@@ -57,7 +57,7 @@ Its one hook on lovin' is a transpiler on the end of vanilla's `JobDriver_Lovin`
 
 Its "same daily routine" option inserts a rest-together job giver into the MainColonistBehaviorCore think tree, so lovers sharing a double bed go to bed at the same time. That is a different place from this mod's patch on the Humanlike think tree, so the two don't collide, and lovers it brings to bed together get vanilla's lovin' through this mod.
 
-Tested on 2026-12-07, with diagnostic logging on, using Same Room Lovin' with the hook (after commit 5e8e3dd), Romance On The Rim 1.6.1.0 and Harmony mod 3.0.4.0 (library 3.0.0.0). One scenario, 10 checks, all passed with no errors logged:
+Tested on 2026-12-07, with diagnostic logging on, using Same Room Lovin' with the hook (commit fa667cf, released as v1.1.1), Romance On The Rim 1.6.1.0 and Harmony mod 3.0.4.0 (library 3.0.0.0). One scenario, 10 checks, all passed with no errors logged:
 
 - A shared double bed, a pair in separate beds and a group of three lovin' at the same time, each pawn's Romance need set to 35% first.
 - Each pawn's need rose by 0.5 exactly once: the shared-bed pair's from Romance On The Rim's own patch on vanilla's lovin' (and not from this mod as well), the separate-bed pair's and every group member's, the starter included, from this mod's hook.
