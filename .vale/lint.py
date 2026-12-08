@@ -5,7 +5,8 @@ Usage, from the repository root (Python 3, no packages):
     python3 .vale/lint.py [file ...]
 
 From a subfolder, give the script's path instead (python3 ../../.vale/lint.py); file names are relative to the
-current folder. With no files it checks every tracked Markdown, XML and C# file. It prints one alert per line,
+current folder. With no files it checks every tracked Markdown, XML and C# file, except the test fixtures in
+.vale/tests. It prints one alert per line,
 file:line:column: level: rule: message, with paths relative to the current folder, and exits 1 when any alert is
 an error (spelling or a term's case), 2 when a file is missing or Vale fails.
 
@@ -215,6 +216,18 @@ def run_vale(paths):
     return json.loads(done.stdout)
 
 
+def tracked_files():
+    """Every tracked Markdown, XML and C# file, relative to the root, except the test fixtures in .vale/tests (they
+    hold mistakes on purpose)."""
+    return subprocess.run(
+        ["git", "ls-files", "--", "*.md", "*.xml", "*.cs", ":(exclude).vale/tests/"],
+        capture_output=True,
+        text=True,
+        check=True,
+        cwd=ROOT,
+    ).stdout.split()
+
+
 def main(args):
     # File arguments are relative to where the script was started, so resolve them before moving to the root.
     missing = [a for a in args if not os.path.isfile(a)]
@@ -225,12 +238,7 @@ def main(args):
     caller = os.path.realpath(os.getcwd())
     os.chdir(ROOT)
     if not files:
-        files = subprocess.run(
-            ["git", "ls-files", "*.md", "*.xml", "*.cs"],
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout.split()
+        files = tracked_files()
     alerts = []  # (file, line, column, level, check, message)
     for path, found in run_vale([f for f in files if not f.endswith(".cs")]).items():
         for a in found:

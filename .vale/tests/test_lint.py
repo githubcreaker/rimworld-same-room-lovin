@@ -1,0 +1,214 @@
+"""Regression tests for .vale/lint.py, the repository's Vale wrapper. Run them from anywhere in the repository:
+
+    python3 .vale/tests/test_lint.py
+
+The fixtures are in .vale/tests/fixtures, which lint.py's default run leaves out. In a fixture, every word that starts
+with qq must be reported, at its own line and column, and no word that starts with zz may be: those sit in strings,
+char literals, code, URLs or markup that isn't prose. The C# fixtures compile (checked with the .NET 10 SDK), so
+they hold only real C# syntax.
+
+The tests that run Vale are skipped when it isn't installed. Nothing is downloaded.
+"""
+
+import importlib.util
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+FIXTURES = os.path.join(HERE, "fixtures")
+SCRIPT = os.path.join(os.path.dirname(HERE), "lint.py")
+
+# lint.py isn't a package; load it by path, without leaving a __pycache__ folder in .vale.
+sys.dont_write_bytecode = True
+_spec = importlib.util.spec_from_file_location("lint", SCRIPT)
+assert _spec is not None and _spec.loader is not None
+lint = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(lint)
+
+MUST = re.compile(r"\bqq[a-z]+")
+MUST_NOT = re.compile(r"\bzz[a-z]+")
+CSHARP = ["Comments.cs", "Strings.cs"]
+ALL = CSHARP + ["Prose.md", "About.xml", "Keyed.xml"]
+
+
+def read(name):
+    with open(os.path.join(FIXTURES, name), encoding="utf-8-sig") as f:
+        return f.read()
+
+
+def positions(text, pattern):
+    """(line, column) of each match of pattern in text, both 1-based, as Vale counts them."""
+    found = []
+    for m in re.finditer(pattern, text):
+        line = text.count("\n", 0, m.start()) + 1
+        column = m.start() - text.rfind("\n", 0, m.start())
+        found.append((line, column))
+    return found
+
+
+def expected_alerts(name):
+    """The alerts a fixture must get: spelling at each qq word, plus the custom rules' hits in Prose.md."""
+    text = read(name)
+    expected = {
+        (name, line, column, "Vale.Spelling") for line, column in positions(text, MUST)
+    }
+    if name == "Prose.md":
+        expected |= {
+            (name, *p, "SameRoomLovin.LovinApostrophe")
+            for p in positions(text, r"lovin(?= and)")
+        }
+        expected |= {
+            (name, *p, "SameRoomLovin.StraightQuotes") for p in positions(text, "[“”]")
+        }
+    return expected
+
+
+class CommentExtractionTests(unittest.TestCase):
+    """What lint.py makes of C# before Vale sees it. No Vale needed."""
+
+    def test_comment_words_keep_their_columns(self):
+        for name in CSHARP:
+            with self.subTest(name):
+                markdown, offsets = lint.comment_markdown(os.path.join(FIXTURES, name))
+                lines = markdown.split("\n")
+                source = read(name)
+                self.assertEqual(len(offsets), source.count("\n") + 1)
+                for (line, column), word in zip(
+                    positions(source, MUST), MUST.findall(source), strict=True
+                ):
+                    start = column - 1 - offsets[line - 1]
+                    self.assertEqual(
+                        lines[line - 1][start : start + len(word)],
+                        word,
+                        f"{word} at {line}:{column}",
+                    )
+
+    def test_no_code_or_string_text_outside_code_spans(self):
+        for name in CSHARP:
+            with self.subTest(name):
+                markdown, _ = lint.comment_markdown(os.path.join(FIXTURES, name))
+                prose = re.sub(r"`[^`\n]*`", "", markdown)
+                self.assertEqual(MUST_NOT.findall(prose), [])
+
+    def test_comment_text_blanks_code_and_markers(self):
+        self.assertEqual(lint.comment_text("x = 1; // note\n"), " " * 9 + " note\n")
+        self.assertEqual(lint.comment_text("/* a\n * b\n */"), "   a\n   b\n   ")
+        self.assertEqual(lint.comment_text('s = "// no"; /// yes'), " " * 16 + " yes")
+        self.assertEqual(lint.comment_text("c = '\"'; // yes"), " " * 11 + " yes")
+
+    def test_literal_ends(self):
+        cases = [
+            # an escaped quote; a verbatim string's doubled quote
+            ('"a\\"b" + x', 6),
+            ('@"a""b" + x', 7),
+            # a verbatim string runs on over lines; a regular one that isn't closed ends
+            # with its line
+            ('@"line\nnext" + x', 12),
+            ('"open\nnext"', 5),
+            ('"""raw "quotes" inside""" + x', 25),
+            ("'\\'' + x", 4),
+            ("'\"' + x", 3),
+            # a string inside a hole holds the hole's closing brace; an escaped brace opens
+            # no hole; a format specifier; with $$, a single brace is text
+            ('$"{"}"}" + x', 8),
+            ('$"{{" + x', 5),
+            ('$"{n:D2}" + x', 9),
+            ('$$"""{"a"} {{"b"}}""" + x', 21),
+            ("name", None),
+            ("@name", None),
+        ]
+        for source, end in cases:
+            with self.subTest(source):
+                self.assertEqual(lint.end_of_literal(source, 0), end)
+
+    def test_doc_markup_keeps_its_length(self):
+        cases = [
+            ('<paramref name="pawn"/>', "`pawn`"),
+            ('<see cref="List{T}"/>', "`List{T}`"),
+            ('<param name="x">text</param>', "`x`" + " " * 13 + "text" + " " * 8),
+            ("<c>x</c>", "  `x`   "),
+            ("a &lt; b", "a <    b"),
+        ]
+        for markup, text in cases:
+            with self.subTest(markup):
+                converted = lint.markdown_of_doc_text(markup)
+                self.assertEqual(len(converted), len(markup))
+                self.assertEqual(converted.rstrip(), text.rstrip())
+
+    def test_default_run_leaves_the_fixtures_out(self):
+        files = lint.tracked_files()
+        self.assertIn("README.md", files)
+        self.assertEqual([f for f in files if f.startswith(".vale/tests/")], [])
+
+
+@unittest.skipUnless(shutil.which("vale"), "Vale isn't installed")
+class EndToEndTests(unittest.TestCase):
+    """lint.py run as a command, with Vale."""
+
+    @staticmethod
+    def run_lint(*args, cwd=FIXTURES):
+        return subprocess.run(
+            [sys.executable, "-I", SCRIPT, *args],
+            capture_output=True,
+            text=True,
+            check=False,
+            cwd=cwd,
+        )
+
+    @staticmethod
+    def alerts(stdout):
+        found = set()
+        for line in stdout.splitlines():
+            path, line_number, column, _level, check, _message = line.split(":", 5)
+            found.add((path, int(line_number), int(column), check.strip()))
+        return found
+
+    def test_every_alert_where_expected_and_no_others(self):
+        done = self.run_lint(*ALL)
+        self.assertEqual(done.returncode, 1, done.stderr)
+        expected = set().union(*(expected_alerts(name) for name in ALL))
+        self.assertEqual(self.alerts(done.stdout), expected)
+
+    def test_clean_file(self):
+        done = self.run_lint("Clean.md")
+        self.assertEqual((done.returncode, done.stdout), (0, ""), done.stderr)
+
+    def test_paths_are_relative_to_the_callers_folder(self):
+        root = lint.ROOT
+        from_root = self.run_lint(".vale/tests/fixtures/Strings.cs", cwd=root)
+        self.assertTrue(
+            from_root.stdout.startswith(".vale/tests/fixtures/Strings.cs:13:16: "),
+            from_root.stdout,
+        )
+        from_subfolder = self.run_lint("fixtures/Strings.cs", cwd=HERE)
+        self.assertTrue(
+            from_subfolder.stdout.startswith("fixtures/Strings.cs:13:16: "),
+            from_subfolder.stdout,
+        )
+        with tempfile.TemporaryDirectory() as outside:
+            copy = os.path.join(outside, "Copy.cs")
+            shutil.copy(os.path.join(FIXTURES, "Strings.cs"), copy)
+            elsewhere = self.run_lint(copy, cwd=FIXTURES)
+            shown = os.path.relpath(os.path.realpath(copy), os.path.realpath(FIXTURES))
+            self.assertTrue(
+                elsewhere.stdout.startswith(shown + ":13:16: "), elsewhere.stdout
+            )
+            self.assertEqual(
+                len(elsewhere.stdout.splitlines()), len(expected_alerts("Strings.cs"))
+            )
+
+    def test_missing_file(self):
+        done = self.run_lint("Nope.cs")
+        self.assertEqual(
+            (done.returncode, done.stdout, done.stderr),
+            (2, "", "Nope.cs: no such file\n"),
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

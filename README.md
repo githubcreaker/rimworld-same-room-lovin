@@ -221,9 +221,17 @@ A plain build doesn't deploy. Settings are stored per mod folder, so this copy h
 python3 .vale/lint.py
 ```
 
-With no arguments it checks every tracked Markdown, XML and C# file; name files to check only those. From a subfolder, give the script's path instead (`python3 ../../.vale/lint.py`); file names are relative to the folder you run it from. It prints one line per alert, `file:line:column: level: rule: message`, and exits 1 if any alert is an error. It needs Python 3 and no packages. The script reads the C# comments itself, because Vale on its own skips the rest of a line after a `<see/>` or `<paramref/>` tag and all of `<param>` and `<returns>`. On Markdown and XML files plain `vale` (`vale README.md`) works the same. For XML, Vale runs `xsltproc`, which macOS includes; on Linux, install it from your distribution's packages.
+With no arguments it checks every tracked Markdown, XML and C# file except the script's test fixtures; name files to check only those. From a subfolder, give the script's path instead (`python3 ../../.vale/lint.py`); file names are relative to the folder you run it from. It prints one line per alert, `file:line:column: level: rule: message`, and exits 1 if any alert is an error. It needs Python 3 and no packages. The script reads the C# comments itself, because Vale on its own skips the rest of a line after a `<see/>` or `<paramref/>` tag and all of `<param>` and `<returns>`. On Markdown and XML files plain `vale` (`vale README.md`) works the same. For XML, Vale runs `xsltproc`, which macOS includes; on Linux, install it from your distribution's packages.
 
 The settings are in `.vale.ini`. They use Vale's built-in rules and two of this repository's own, in `.vale/styles/SameRoomLovin`: lovin' keeps its apostrophe, and quotes are straight. Nothing is downloaded, so don't run `vale sync`. Add words Vale doesn't know to `.vale/styles/config/vocabularies/SameRoomLovin/accept.txt`, one per line. Vale then also holds the text to the case written there, so `GitHub` in that list flags `github` in the docs. Mark code names as code instead: backticks in Markdown and `//` comments, `<c>` in `///` doc comments.
+
+The script has its own tests, in `.vale/tests`. Run them after changing it, from anywhere in the repository:
+
+```bash
+python3 .vale/tests/test_lint.py
+```
+
+They check that each misspelling in the fixtures (`.vale/tests/fixtures`) is reported at its own line and column, and that nothing in a string, char literal or code is. The tests that run Vale are skipped if it isn't installed.
 
 ## Publishing to the Steam Workshop
 
