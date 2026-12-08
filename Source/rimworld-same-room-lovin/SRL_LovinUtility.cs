@@ -59,14 +59,14 @@ namespace SameRoomLovin
         public static void ApplyGroupLovinOutcomes(Pawn pawn, List<Pawn> members, bool starter)
         {
             StringBuilder log = SRL_Diagnostics.Enabled && members.Count > 0 ? new StringBuilder(SRL_Diagnostics.Name(pawn) + "'s group lovin' outcomes.") : null;
-            bool fullOutcome = false;
+            List<Pawn> fullOutcomeWith = new List<Pawn>();
             foreach (Pawn member in members)
             {
                 log?.Append(" With ").Append(SRL_Diagnostics.Name(member)).Append(": ");
                 if (starter || GetsFullGroupOutcome(pawn, member))
                 {
                     string pregnancy = GiveLovinOutcome(pawn, member);
-                    fullOutcome = true;
+                    fullOutcomeWith.Add(member);
                     log?.Append("the full outcome; ").Append(pregnancy).Append('.');
                     continue;
                 }
@@ -78,7 +78,8 @@ namespace SameRoomLovin
                 log?.Append(thought ? "only the mood thought" : "nothing").Append(" (they aren't lovers, and group outcomes are set to ").Append(SRL_Settings.groupOutcomes).Append(").");
             }
             // Other mods' end-of-lovin' gains come once per lovin', as in vanilla, not once per member.
-            string modOutcomes = fullOutcome ? SRL_ModHooks.GiveModLovinOutcomes(pawn) : null;
+            bool fullOutcome = fullOutcomeWith.Count > 0;
+            string modOutcomes = fullOutcome ? SameRoomLovinAPI.GiveLovinFinished(pawn, fullOutcomeWith) : null;
             if (log != null)
             {
                 // Each full outcome sets the cooldown afresh, so the last one counts.
@@ -109,12 +110,12 @@ namespace SameRoomLovin
         /// <summary>
         /// What happens to <paramref name="pawn"/> when its lovin' with <paramref name="partner"/> ends:
         /// the mood memory, history events, the cooldown, (with Biotech) a pregnancy roll, and what other mods add to
-        /// the end of lovin' (see <see cref="SRL_ModHooks"/>).
+        /// the end of lovin' (see <see cref="SameRoomLovinAPI"/>).
         /// </summary>
         public static void ApplyLovinOutcome(Pawn pawn, Pawn partner)
         {
             string pregnancy = GiveLovinOutcome(pawn, partner);
-            string modOutcomes = SRL_ModHooks.GiveModLovinOutcomes(pawn);
+            string modOutcomes = SameRoomLovinAPI.GiveLovinFinished(pawn, new[] { partner });
             if (SRL_Diagnostics.Enabled)
             {
                 SRL_Diagnostics.Write(SRL_Diagnostics.Name(pawn) + " gets lovin' with " + SRL_Diagnostics.Name(partner) + ": next lovin' in " + SRL_Diagnostics.CooldownLeft(pawn)
@@ -135,8 +136,8 @@ namespace SameRoomLovin
             Find.HistoryEventsManager.RecordEvent(new HistoryEvent(def, pawn.Named(HistoryEventArgsNames.Doer)));
             int cooldownTicks = GenerateRandomMinTicksToNextLovin(pawn);
             pawn.mindState.canLovinTick = Find.TickManager.TicksGame + cooldownTicks;
-            // A mod that does pregnancy its own way (Intimacy) rolls instead of this mod.
-            if (SRL_ModHooks.TryModPregnancy(pawn, partner, out string modPregnancy))
+            // A mod that does pregnancy its own way (Intimacy, or one registered through the API) rolls instead.
+            if (SameRoomLovinAPI.TryHandlePregnancy(pawn, partner, out string modPregnancy))
             {
                 return modPregnancy;
             }

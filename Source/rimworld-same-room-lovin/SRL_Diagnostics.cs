@@ -262,6 +262,13 @@ namespace SameRoomLovin
                     text.Append("    ").Append(status).Append('\n');
                 }
                 problem |= SRL_ModHooks.HasProblem;
+                List<string> registered = SameRoomLovinAPI.OtherModsRegistered.ToList();
+                text.Append("  Other mods using this mod's API (SameRoomLovinAPI v").Append(SameRoomLovinAPI.Version).Append("):").Append(registered.Count == 0 ? " none\n" : "\n");
+                foreach (string line in registered)
+                {
+                    text.Append("    ").Append(line).Append('\n');
+                }
+                problem |= SameRoomLovinAPI.AnyFailed;
                 problem |= AppendThinkTrees(text);
                 AppendLovinJobs(text);
                 AppendHarmonyPatches(text);

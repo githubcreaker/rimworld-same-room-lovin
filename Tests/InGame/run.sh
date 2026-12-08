@@ -24,7 +24,7 @@ BACKUP="$WORK/backup"
 RESULTS="$WORK/results"
 # Every folder this script adds to Mods/, and removes again afterwards.
 TEST_FOLDERS="SRLTest_Harness SRLTest_Harmony SRLTest_RotR SRLTest_Intimacy SRLTest_WBR SRLTest_BreakTree SRLTest_TagTree SRLTest_Subtree"
-ALL_SCENARIOS="single group fixes settings compat brokentree tagtree subtree rotr intimacy wbr"
+ALL_SCENARIOS="single group fixes settings compat brokentree tagtree subtree api rotr intimacy wbr"
 
 usage() {
   cat <<EOF
@@ -37,6 +37,7 @@ Scenarios (all of them when none is given):
   compat           vanilla's job for shared beds; cooldown and job giver patches (needs Harmony)
   brokentree, tagtree, subtree
                    the diagnostic report's think-tree check, with a test mod that rearranges the tree
+  api              SameRoomLovinAPI, used by reflection as another mod would
   rotr             Romance On The Rim's Romance need (needs Harmony and Romance On The Rim)
   intimacy         Intimacy - Friends n' Lovers (needs Harmony and Intimacy)
   wbr              Way Better Romance (needs Harmony and Way Better Romance)
@@ -57,6 +58,7 @@ plan() {
     compat) echo "on brrainz.harmony,$SRL,srltest.harness" ;;
     brokentree) echo "on $SRL,srltest.breaktree,srltest.harness" ;;
     tagtree | subtree) echo "on $SRL,srltest.$1,srltest.harness" ;;
+    api) echo "on $SRL,srltest.harness" ;;
     rotr) echo "on brrainz.harmony,telardo.RomanceOnTheRim,$SRL,srltest.harness" ;;
     intimacy) echo "on brrainz.harmony,LovelyDovey.Sex.WithEuterpe,$SRL,srltest.harness" ;;
     wbr) echo "on brrainz.harmony,divineDerivative.Romance,$SRL,srltest.harness" ;;

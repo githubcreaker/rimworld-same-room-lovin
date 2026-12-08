@@ -56,6 +56,7 @@ Environment variables: `RIMWORLD_DIR`, `WORKSHOP_DIR` and `LOG_DIR` for other in
 | `settings` | 28 checks: defaults, the settings page, saving settings, translations, the group and outdoor settings, diagnostic logging | | off |
 | `compat` | 13 checks: vanilla's job for lovers sharing a bed, and stand-ins for other mods' Harmony patches on vanilla's lovin' | Harmony | on |
 | `brokentree`, `tagtree`, `subtree` | The diagnostic report's check that colonists can reach this mod's lovin' in the think tree | A test mod from `TestMods/` that rearranges the tree | on |
+| `api` | 15 checks for `SameRoomLovinAPI`, registered by reflection from a stand-in mod: start and partner checks (a shared bed included), duplicates, a failing callback turned off, lovin'-finished callbacks, pregnancy handlers, `IsLovinJob`, `CurrentLovinPartners` and the diagnostic report | | on |
 | `rotr` | 10 checks for the Romance On The Rim hook | Harmony, Romance On The Rim | on |
 | `intimacy` | 15 checks for the Intimacy hooks | Harmony, Intimacy | on |
 | `wbr` | 15 checks for the Way Better Romance hooks, and its patches on vanilla's lovin' reaching this mod's | Harmony, Way Better Romance | on |

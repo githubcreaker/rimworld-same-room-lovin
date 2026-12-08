@@ -21,6 +21,7 @@ This is an update of Same Room Lovin' for RimWorld 1.7. The previous version, "S
 - **New settings:** what group members get from each other, and how beds outdoors count (see [Settings](#settings)).
 - **No log spam:** the debug message written on every lovin' attempt is gone. In its place, diagnostic logging, off by default, explains what the mod decides when you report a problem (see [Reporting a problem](#reporting-a-problem)).
 - **Translatable:** the settings page's text can now be translated (see [Translations](#translations)).
+- **For mod authors:** an API, callable by reflection with no dependency, to keep pawns from lovin', add to its outcome, take over its pregnancy roll and see who is in lovin' (see [For mod authors](#for-mod-authors)).
 
 The full list is in [changelog.md](changelog.md).
 
@@ -75,6 +76,71 @@ What that means for some mods:
 
 [compatibility.md](compatibility.md) lists every mod checked so far, with its Steam Workshop and source links, how it was checked, and the versions tested.
 
+## For mod authors
+
+This mod's lovin' between separate beds and group lovin' use its own jobs, which patches on vanilla's lovin' job and job giver don't see. A mod can instead register with `SameRoomLovin.SameRoomLovinAPI` to:
+
+- keep pawns from starting lovin', or from being chosen as a partner;
+- add to what pawns get when this mod's lovin' ends;
+- take over its pregnancy roll;
+- tell lovin' jobs apart and see who is in lovin' with whom.
+
+This mod's own hooks into Romance On The Rim, Intimacy and Way Better Romance use the same API.
+
+Every method takes and returns only .NET and RimWorld types, so you can call them by reflection, with no reference to this mod's assembly and no dependency on it. Register once, at startup:
+
+```csharp
+[StaticConstructorOnStartup]
+public static class SameRoomLovinSupport
+{
+    static SameRoomLovinSupport()
+    {
+        if (!ModsConfig.IsActive("githubcreaker.SameRoomLovin"))
+        {
+            return;
+        }
+        Type api = GenTypes.GetTypeInAnyAssembly("SameRoomLovin.SameRoomLovinAPI");
+        if (api == null)
+        {
+            return; // a version from before the API (1.2.0 and earlier)
+        }
+        // Asexual pawns don't start lovin' (null lets them; any other string, even "", rules them out).
+        api.GetMethod("AddStartCheck").Invoke(null, new object[]
+        {
+            "your.packageid",
+            new Func<Pawn, string>(pawn => pawn.story?.traits?.HasTrait(TraitDefOf.Asexual) == true ? "asexual" : null),
+        });
+        // Something of your own for each pawn when this mod's lovin' ends.
+        api.GetMethod("AddLovinFinished").Invoke(null, new object[]
+        {
+            "your.packageid",
+            new Action<Pawn, IReadOnlyList<Pawn>>((pawn, partners) => YourMod.GiveLovinOutcome(pawn, partners)),
+        });
+    }
+}
+```
+
+The methods of `SameRoomLovinAPI`:
+
+| Method | What it does |
+| --- | --- |
+| `int Version` | The API's version: 1. It goes up whenever the API changes. |
+| `AddStartCheck(string owner, Func<Pawn, string> whyNot)` | Asked before a pawn in bed starts lovin'. Return null to allow it, or a reason to rule the pawn out. |
+| `AddPartnerCheck(string owner, Func<Pawn, Pawn, string> whyNot)` | Asked for each lover the pawn could start lovin' with, alone or in a group, with the pawn and that lover. Return null to allow the lover, or a reason to leave them out. |
+| `AddLovinFinished(string owner, Action<Pawn, IReadOnlyList<Pawn>> finished)` | Called when one of this mod's lovin' jobs ends, once for each pawn that got the full outcome (the mood memory, the cooldown and a pregnancy roll), after it, with the pawns it got it with. |
+| `AddPregnancyHandler(string owner, Func<Pawn, Pawn, bool> handled)` | Called where this mod would roll pregnancy, with the pawn and its partner. Return true when you have dealt with pregnancy, so this mod doesn't roll, or false to leave it the roll. |
+| `bool IsLovinJob(JobDef def)` | True for vanilla's lovin' job and this mod's three. |
+| `IReadOnlyList<Pawn> CurrentLovinPartners(Pawn pawn)` | Who is in lovin' with the pawn right now, in vanilla's job or this mod's: its partner, or everyone else still in its group (not all of whom need be its lovers). Empty when it isn't in lovin'. |
+
+Things to know:
+
+- **Owner:** your package ID. Warnings and the diagnostic report use it. Registering the same callback twice under the same owner adds it once.
+- **Lovers sharing a bed:** this mod's job giver, which replaces vanilla's in the Humanlike think tree, decides who starts lovin', so start and partner checks apply to lovers sharing a bed too. They then get vanilla's lovin' job, which calls neither the lovin'-finished callbacks nor the pregnancy handlers: give them what you want by patching vanilla's lovin' (`JobDriver_Lovin`), as you would without this mod. While Intimacy is active, they get this mod's job instead, and both apply.
+- **Pregnancy is asked twice per pair**, once in each pawn's outcome, as vanilla's lovin' rolls in each. To roll once per pair, roll only when `pawn.thingIDNumber < partner.thingIDNumber`, and return true from both calls. The first handler that returns true takes the roll. While Intimacy is active, its own handler comes first.
+- **Group lovin':** the starter gets the full outcome with every member. Members who aren't lovers get it from each other only when the group-outcome setting says so, and a member who leaves early gets nothing.
+- **Failures:** a callback that throws is turned off for the rest of the game, with a warning naming its owner. The others carry on.
+- **Diagnostic logging** (see [Reporting a problem](#reporting-a-problem)): the report lists each mod registered and what it registered, with any callback turned off. A check that rules a pawn out is named with its reason and owner, and the outcome messages name the mods whose callbacks ran.
+
 ## Reporting a problem
 
 If lovin' doesn't happen when it should, or another mod's lovin' doesn't work with this one, a log written with diagnostic logging on shows why:
@@ -86,10 +152,10 @@ If lovin' doesn't happen when it should, or another mod's lovin' doesn't work wi
 
 What it logs, on lines starting with `[Same Room Lovin']`:
 
-- **A report** when the game starts and when the setting is turned on: the mod's version and settings; whether its lovin' is in the Humanlike think tree, which colonists think with (another mod replacing it shows as a `PROBLEM`, and the report is then logged as a warning); the lovin' jobs and the mods they come from; every mod's Harmony patches on lovin' code; this mod's hooks into other lovin' mods (Romance On The Rim's Romance need; Intimacy's rules, need and pregnancy roll), and whether each works; and the active mods in load order.
+- **A report** when the game starts and when the setting is turned on: the mod's version and settings; whether its lovin' is in the Humanlike think tree, which colonists think with (another mod replacing it shows as a `PROBLEM`, and the report is then logged as a warning); the lovin' jobs and the mods they come from; every mod's Harmony patches on lovin' code; this mod's hooks into other lovin' mods (Romance On The Rim's Romance need; Intimacy's rules, need and pregnancy roll; Way Better Romance's rules), and whether each works; other mods using this mod's API (see [For mod authors](#for-mod-authors)); and the active mods in load order.
 - **For each pawn in bed with a lover:** which lovers it could have lovin' with, and why the others are ruled out, such as not in bed, in another room, too far away outdoors, in a hospital bed, starving, bleeding or in labor; and the chance to start. This is logged only when it changes.
-- **Each time lovin' could start:** why it does or doesn't, such as a cooldown, a partner reserved by another pawn's job, a pawn Intimacy never lets have lovin', or, for lovers sharing a bed, vanilla's job giver or a mod patching it giving no job.
-- **How each of this mod's lovin' jobs ends,** and what each pawn gets from it: the cooldown, the pregnancy chance and its result, Romance On The Rim's Romance need when that mod is active, Intimacy's need and pregnancy roll when Intimacy is active, and in group lovin', what members who aren't lovers get from each other.
+- **Each time lovin' could start:** why it does or doesn't, such as a cooldown, a partner reserved by another pawn's job, a pawn Intimacy never lets have lovin', another mod's check through this mod's API, or, for lovers sharing a bed, vanilla's job giver or a mod patching it giving no job.
+- **How each of this mod's lovin' jobs ends,** and what each pawn gets from it: the cooldown, the pregnancy chance and its result, Romance On The Rim's Romance need when that mod is active, Intimacy's need and pregnancy roll when Intimacy is active, other mods' end-of-lovin' callbacks and pregnancy handlers, and in group lovin', what members who aren't lovers get from each other.
 
 The game stops writing to its log after 10,000 messages, so leave the setting off when you aren't troubleshooting.
 

@@ -23,7 +23,8 @@ namespace SameRoomLovin
     /// is active), so it applies to them itself; this mod's own job giver follows the same rules. Its hookups and dates
     /// leave vanilla's lovin' job alone, and this mod adds its own lovin' jobs to that list.</item>
     /// </list>
-    /// Set up at startup, once the game's defs are loaded.
+    /// Set up at startup, once the game's defs are loaded. Each hook registers with <see cref="SameRoomLovinAPI"/>, as
+    /// other mods can, and this mod's lovin' calls them through it.
     /// </summary>
     [StaticConstructorOnStartup]
     public static class SRL_ModHooks
@@ -100,6 +101,9 @@ namespace SameRoomLovin
         private static bool wayBetterRomanceLeavesLovinAlone;
 
         private static string wayBetterRomanceStatus = FindWayBetterRomanceHooks();
+
+        /// <summary>Set last, once every hook above is set up; only its initializer matters.</summary>
+        private static readonly bool hooksRegistered = RegisterHooks();
 
         private static Action<Pawn, float> FindRomanceOnTheRimGain(out string status)
         {
@@ -197,6 +201,31 @@ namespace SameRoomLovin
         }
 
         /// <summary>
+        /// Registers the active mods' hooks with <see cref="SameRoomLovinAPI"/>, in the order they are asked: Intimacy's
+        /// rules before Way Better Romance's, and Romance On The Rim's need before Intimacy's.
+        /// </summary>
+        private static bool RegisterHooks()
+        {
+            if (ModsConfig.IsActive(RomanceOnTheRimPackageId))
+            {
+                SameRoomLovinAPI.AddOwnLovinFinished(RomanceOnTheRimPackageId, (pawn, _) => GiveRomanceOnTheRimOutcome(pawn));
+            }
+            if (IntimacyActive)
+            {
+                SameRoomLovinAPI.AddOwnStartCheck(IntimacyPackageId, WhyIntimacyRulesOut);
+                SameRoomLovinAPI.AddOwnPartnerCheck(IntimacyPackageId, (_, partner) => WhyIntimacyRulesOut(partner));
+                SameRoomLovinAPI.AddOwnLovinFinished(IntimacyPackageId, (pawn, _) => GiveIntimacyOutcome(pawn));
+                SameRoomLovinAPI.AddOwnPregnancyHandler(IntimacyPackageId, RollIntimacyPregnancy);
+            }
+            if (WayBetterRomanceActive)
+            {
+                SameRoomLovinAPI.AddOwnStartCheck(WayBetterRomancePackageId, WhyWayBetterRomanceRulesOutStarting);
+                SameRoomLovinAPI.AddOwnPartnerCheck(WayBetterRomancePackageId, (_, partner) => WhyWayBetterRomanceRulesOutPartner(partner));
+            }
+            return true;
+        }
+
+        /// <summary>
         /// Adds this mod's lovin' jobs to Way Better Romance's PawnAvailabilityExtensions.CantInterruptJobs, the jobs its
         /// hookups and dates never interrupt, where vanilla's lovin' job already is. Returns whether they are on it.
         /// </summary>
@@ -271,24 +300,9 @@ namespace SameRoomLovin
             || (WayBetterRomanceActive && (wayBetterRomanceIsAsexual == null || wayBetterRomanceSexRepulsed == null || !wayBetterRomanceLeavesLovinAlone));
 
         /// <summary>
-        /// Why a hooked mod doesn't let <paramref name="pawn"/> start lovin', or null if none rules it out. The pawn is
-        /// named only while diagnostic logging is on.
+        /// Why Intimacy never lets <paramref name="pawn"/> have lovin', or null if it does. The pawn is named only while
+        /// diagnostic logging is on, as in the other checks.
         /// </summary>
-        public static string WhyModsRuleOutStarting(Pawn pawn)
-        {
-            return WhyIntimacyRulesOut(pawn) ?? WhyWayBetterRomanceRulesOutStarting(pawn);
-        }
-
-        /// <summary>
-        /// Why a hooked mod doesn't let <paramref name="partner"/> be chosen for lovin', or null if none rules it out.
-        /// The partner is named only while diagnostic logging is on.
-        /// </summary>
-        public static string WhyModsRuleOutPartner(Pawn partner)
-        {
-            return WhyIntimacyRulesOut(partner) ?? WhyWayBetterRomanceRulesOutPartner(partner);
-        }
-
-        /// <summary>Why Intimacy never lets <paramref name="pawn"/> have lovin', or null if it does.</summary>
         private static string WhyIntimacyRulesOut(Pawn pawn)
         {
             Func<Pawn, bool> canEver = intimacyCanEverDoLovin;
@@ -371,17 +385,9 @@ namespace SameRoomLovin
         }
 
         /// <summary>
-        /// Gives <paramref name="pawn"/> what the hooked mods add at the end of lovin'. Called once per pawn for each
-        /// lovin' of this mod's that ends with the full outcome, as the mods' own lovin' gives these once each.
-        /// Returns what changed, for diagnostic logging, or null while that is off or no hook is in use.
+        /// Raises <paramref name="pawn"/>'s Romance need at the end of lovin', once per lovin' with the full outcome, as
+        /// Romance On The Rim's own patch does for vanilla's. Returns what changed, for diagnostic logging, or null.
         /// </summary>
-        public static string GiveModLovinOutcomes(Pawn pawn)
-        {
-            string romance = GiveRomanceOnTheRimOutcome(pawn);
-            string intimacy = GiveIntimacyOutcome(pawn);
-            return romance == null ? intimacy : intimacy == null ? romance : romance + "; " + intimacy;
-        }
-
         private static string GiveRomanceOnTheRimOutcome(Pawn pawn)
         {
             Action<Pawn, float> gain = romanceOnTheRimGain;
@@ -406,6 +412,7 @@ namespace SameRoomLovin
             return SRL_Diagnostics.Enabled ? DescribeNeedChange("Romance On The Rim's Romance need", need, before) : null;
         }
 
+        /// <summary>Raises <paramref name="pawn"/>'s Intimacy need, as <see cref="GiveRomanceOnTheRimOutcome"/> does Romance's.</summary>
         private static string GiveIntimacyOutcome(Pawn pawn)
         {
             Action<Pawn, float> gain = intimacyGain;
@@ -458,27 +465,21 @@ namespace SameRoomLovin
         }
 
         /// <summary>
-        /// Leaves the pregnancy roll for lovin' between <paramref name="pawn"/> and <paramref name="partner"/> to a hooked
-        /// mod, if one does pregnancy its own way. Both pawns' outcomes call this, but the mod rolls once per pair, as its
-        /// own lovin' does: in the outcome of the pawn with the lower ID. Returns false when no mod takes the roll, so
-        /// this mod rolls itself. <paramref name="pregnancy"/> is what came of it, for diagnostic logging, or null while
-        /// that is off.
+        /// Leaves the pregnancy roll for lovin' between <paramref name="pawn"/> and <paramref name="partner"/> to
+        /// Intimacy. Both pawns' outcomes call this, but Intimacy rolls once per pair, as its own lovin' does: in the
+        /// outcome of the pawn with the lower ID. Returns null when the roll can't be left to it, so this mod rolls
+        /// itself; otherwise what came of it, for diagnostic logging, or "" while that is off.
         /// </summary>
-        public static bool TryModPregnancy(Pawn pawn, Pawn partner, out string pregnancy)
+        private static string RollIntimacyPregnancy(Pawn pawn, Pawn partner)
         {
             Action<Pawn, Pawn> roll = intimacyPregnancy;
-            pregnancy = null;
             if (roll == null)
             {
-                return false;
+                return null;
             }
             if (pawn.thingIDNumber > partner.thingIDNumber)
             {
-                if (SRL_Diagnostics.Enabled)
-                {
-                    pregnancy = "pregnancy left to Intimacy, rolled once for the pair in " + SRL_Diagnostics.Name(partner) + "'s outcome";
-                }
-                return true;
+                return SRL_Diagnostics.Enabled ? "pregnancy left to Intimacy, rolled once for the pair in " + SRL_Diagnostics.Name(partner) + "'s outcome" : "";
             }
             Pawn mother = pawn.gender == Gender.Female ? pawn : partner.gender == Gender.Female ? partner : null;
             bool wasPregnant = mother != null && mother.health.hediffSet.HasHediff(HediffDefOf.PregnantHuman);
@@ -492,21 +493,20 @@ namespace SameRoomLovin
                 intimacyPregnancy = null;
                 intimacyStatus += ". Its pregnancy roll failed and was turned off (see the warning earlier in the log)";
                 Log.Warning("[Same Room Lovin'] Intimacy's pregnancy roll failed and is turned off; this mod's lovin' uses its own pregnancy roll from now on. " + e);
-                return false;
+                return null;
             }
             if (!SRL_Diagnostics.Enabled)
             {
-                return true;
+                return "";
             }
             Pawn father = pawn.gender == Gender.Male ? pawn : partner.gender == Gender.Male ? partner : null;
             bool pregnant = mother != null && mother.health.hediffSet.HasHediff(HediffDefOf.PregnantHuman);
-            pregnancy = "pregnancy left to Intimacy: "
+            return "pregnancy left to Intimacy: "
                 + (mother == null || father == null ? "no roll, as it needs a male and a female partner"
                     : CarriedItems(pawn) + CarriedItems(partner) < itemsBefore ? "a contraceptive was used up, so no pregnancy"
                     : wasPregnant ? "already pregnant"
                     : pregnant ? "pregnant"
                     : "none");
-            return true;
         }
 
         /// <summary>How many items <paramref name="pawn"/> carries, to tell when Intimacy uses up a contraceptive.</summary>

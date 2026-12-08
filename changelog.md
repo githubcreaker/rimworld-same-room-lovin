@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased - Works with Way Better Romance
+## Unreleased - Works with Way Better Romance, and an API for other mods
 
 - works with Way Better Romance (`divineDerivative.Romance`). Its patches on vanilla's lovin' job giver keep asexual pawns from starting lovin' and leave sex-repulsed partners out; while it is active, this mod's own lovin' (separate beds and groups) follows the same rules:
   - asexual pawns don't start lovin'; an asexual lover who isn't sex-repulsed can still be asked
@@ -9,6 +9,14 @@
   - this mod calls Way Better Romance's own checks by reflection, so it needs no dependency and does nothing while Way Better Romance isn't active; a check that is missing or fails is turned off with a warning
 - its lovin' interval and age settings, love relations and asexual lovin' memories already reached all lovin', through the vanilla code it patches
 - diagnostic logging: the report lists the Way Better Romance hooks, and messages say when its rules rule out a pawn or a partner
+- an API for other mods, `SameRoomLovin.SameRoomLovinAPI` (version 1), callable by reflection with no dependency (see "For mod authors" in the README):
+  - start and partner checks, which keep pawns from starting lovin' or from being chosen for it, shared beds included
+  - lovin'-finished callbacks, called once per pawn at the end of this mod's lovin' with the pawns it got the full outcome with
+  - pregnancy handlers, which can take over this mod's pregnancy roll
+  - `IsLovinJob` and `CurrentLovinPartners`, to tell lovin' jobs apart and see who is in lovin' with whom
+  - a callback that throws is turned off with a warning naming its owner
+- this mod's own hooks into Romance On The Rim, Intimacy and Way Better Romance now use the API, ahead of other mods' registrations
+- diagnostic logging: the report lists the mods using the API and what each registered, with any callback turned off (the report is then a warning); messages name the owner of a check that rules a pawn out, and the mods whose end-of-lovin' callbacks ran or that took the pregnancy roll
 
 ## v1.2.0 - Works with Intimacy - Friends n' Lovers
 

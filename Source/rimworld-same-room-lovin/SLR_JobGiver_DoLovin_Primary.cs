@@ -35,7 +35,7 @@ namespace SameRoomLovin
                 }
                 return null;
             }
-            string ruledOut = SRL_ModHooks.WhyModsRuleOutStarting(pawn);
+            string ruledOut = SameRoomLovinAPI.WhyRuledOutStarting(pawn);
             if (ruledOut != null)
             {
                 if (SRL_Diagnostics.Enabled)
@@ -131,7 +131,7 @@ namespace SameRoomLovin
             {
                 return SRL_Diagnostics.Enabled ? "they are on lovin' cooldown for another " + SRL_Diagnostics.CooldownLeft(partner) : "cooldown";
             }
-            string ruledOut = SRL_ModHooks.WhyModsRuleOutPartner(partner);
+            string ruledOut = SameRoomLovinAPI.WhyRuledOutPartner(pawn, partner);
             if (ruledOut != null)
             {
                 return ruledOut;
