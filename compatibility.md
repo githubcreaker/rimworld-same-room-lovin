@@ -17,7 +17,7 @@ How this mod meets other lovin' mods, in short:
 | Harmony | `brrainz.harmony` | Yes | Not needed by this mod; loaded in every compatibility test | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=2009463077) | [GitHub](https://github.com/pardeike/HarmonyRimWorld) |
 | ReSplice: Charmweavers | `ReSplice.XOTR.Charmweavers` | Yes | Checked from source, not tested; shared beds only | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3131996691) | [GitHub](https://github.com/Helixien/ReSplice-Charmweavers) |
 | Yayo's Animation (Continued) | `com.yayo.yayoAni.continued` | No (1.6 at most) | Checked from source, not tested; shared beds only | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=2877292196) | [GitHub](https://github.com/DRA-Mods/Yayos-Animation) |
-| Romance On The Rim | `telardo.RomanceOnTheRim` | No (1.6 at most) | Not checked: closed source | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=2654432921) | None public |
+| Romance On The Rim | `telardo.RomanceOnTheRim` | No (1.6 at most) | Checked from its decompiled DLL, not tested; Romance need from lovin' for shared beds only | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=2654432921) | None public |
 | Same Room Lovin' (1.5, 1.6) | `marximus.SameRoomLovin` | No | Incompatible: this mod replaces it | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3235762925) | [GitHub](https://github.com/MarximusMaximus/rimworld-same-room-lovin) |
 
 ## Tested in-game
@@ -60,7 +60,7 @@ Required by Highmate and Charmweavers, and loaded in the Highmate test. Its lovi
 
 This mod doesn't need Harmony, and it patches the Humanlike think tree with XML instead. Diagnostic logging still lists every mod's Harmony patches on lovin' code, found by reflection, when Harmony is loaded. The compatibility tests load it, since the mods they test, and the test harness's stand-in patches, need it.
 
-## Checked from source, not tested
+## Checked from source or decompiled code, not tested
 
 ### ReSplice: Charmweavers
 
@@ -76,15 +76,17 @@ Lovin' for hemogen, its feeding effect and the longer lovin' come through the Va
 
 Picks the lovin' animation by the job's name, vanilla's `Lovin`, so only lovers sharing a bed get it. Its Workshop page and repository stop at 1.6. An add-on that requires it, [Squash + Fixes for Yayo's Animation](https://steamcommunity.com/sharedfiles/filedetails/?id=3813339062), is tagged for 1.7, which suggests it still runs on 1.7 from its 1.6 folder; that is untested here.
 
-## Not checked
-
 ### Romance On The Rim
 
 - Steam Workshop: <https://steamcommunity.com/sharedfiles/filedetails/?id=2654432921>
-- Source: not public
-- Package ID: `telardo.RomanceOnTheRim`, as other mods and mod lists refer to it (for example the Korean translation project's mod list, and Way Better Romance's and Date Night's compatibility code); its own files weren't read. RimWorld compares package IDs ignoring case, so `telardo.romanceontherim` is the same ID.
+- Source: not public; checked from its decompiled DLL (version 1.6.1.0, Workshop update of 2025-09-24) on 2026-12-07
+- Requires Harmony.
 
-Closed source, so not checked, and not updated for 1.7 (its Workshop tags stop at 1.6; last updated 2025-09-24).
+Not updated for 1.7: its supported versions stop at 1.6. RimWorld 1.7 still loads its 1.6 folder, the newest version its LoadFolders.xml lists, and every method it patches still exists, by name, in 1.7.
+
+Its one hook on lovin' is a transpiler on the end of vanilla's `JobDriver_Lovin` (the compiler-generated `<MakeNewToils>b__12_4`, unchanged in 1.7) that adds 0.5 to its Romance need right after the lovin' mood memory. So lovers sharing a bed get that, and lovin' between separate beds and group lovin' don't. Its other patches (relationships, romance and breakup interactions, quests, the social tab) don't touch lovin'.
+
+Its "same daily routine" option inserts a rest-together job giver into the MainColonistBehaviorCore think tree, so lovers sharing a double bed go to bed at the same time. That is a different place from this mod's patch on the Humanlike think tree, so the two don't collide, and lovers it brings to bed together get vanilla's lovin' through this mod.
 
 ## Incompatible
 
