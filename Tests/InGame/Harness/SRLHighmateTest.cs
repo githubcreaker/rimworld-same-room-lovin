@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Reflection;
 using HarmonyLib;
@@ -19,11 +20,18 @@ namespace SRLTest
     // MemoryThoughtHandler.TryGainMemory, which needs the partner passed with the memory. All checked in separate beds,
     // and lovin' for pleasure in a group too. Lovin' in this mod's jobs gets a fixed base duration (a Harmony patch), so
     // the check can see what the approach makes of it. `-srltest=highmate-approaches`.
+    //
+    // With Intimacy - Friends n' Lovers loaded too (`-srltest=highmate-intimacy`), pregnancy is left to Intimacy's own
+    // roll, which checks for a contraceptive and then rolls 5% times the pair's chance times its pregnancy chance
+    // setting. Two pairs set to psychic conception have lovin' in separate beds, with that setting at 25%: the pair
+    // carrying a contraceptive uses it up and isn't pregnant, and Intimacy's roll for the other pair is 25%.
     public class SRLHighmateTestComponent : GameComponent
     {
         private const string P = "[SRLTEST] ";
         private const string D = "[Same Room Lovin'] ";
-        private const string Scenario = "highmate-approaches";
+        private const string Scenario = "highmate-approaches", IntimacyScenario = "highmate-intimacy";
+        // Intimacy's pregnancy chance setting in the Intimacy scenario, and the roll it makes of psychic conception's 20.
+        private const float IntimacyMultiplier = 0.25f, IntimacyRoll = 0.05f * 20f * IntimacyMultiplier;
         private const int Calls = 40;
         private const int BaseTicks = 1000;
         // Lovin' for pleasure makes lovin' 125% as long, as the framework works it out.
@@ -45,12 +53,18 @@ namespace SRLTest
         private ThoughtDef perfectLovin, perfectBody;
         private float pleasurePlain, conceptionPlain;
         private SRLLogMark lovinMark;
-        private readonly bool active;
+        // The Intimacy scenario: p1 and p2 are set to psychic conception too, and p1 carries this contraceptive.
+        private Thing contraceptive;
+        private readonly bool active, intimacy;
 
         public SRLHighmateTestComponent(Game game)
         {
-            active = GenCommandLine.TryGetCommandLineArg("srltest", out string scenario) && scenario == Scenario && !SRLTestPrereq.Skipped;
+            bool given = GenCommandLine.TryGetCommandLineArg("srltest", out string scenario);
+            intimacy = given && scenario == IntimacyScenario;
+            active = given && (scenario == Scenario || intimacy) && !SRLTestPrereq.Skipped;
         }
+
+        private string ScenarioName => intimacy ? IntimacyScenario : Scenario;
 
         private static int Now => Find.TickManager.TicksGame;
         private static Type ModType(string name) => GenTypes.GetTypeInAnyAssembly(name) ?? throw new Exception("type not found: " + name);
@@ -195,10 +209,10 @@ namespace SRLTest
             GeneDef perfect = DefDatabase<GeneDef>.GetNamedSilentFail("VRE_PerfectBody");
             perfectLovin = DefDatabase<ThoughtDef>.GetNamedSilentFail("VRE_GotSomeLovin");
             perfectBody = DefDatabase<ThoughtDef>.GetNamedSilentFail("VRE_WhatAPerfectBody");
-            bool loaded = ModsConfig.IsActive(SRLTestPrep.HighmateId) && ModsConfig.IsActive(SRLTestPrep.VefId);
+            bool loaded = ModsConfig.IsActive(SRLTestPrep.HighmateId) && ModsConfig.IsActive(SRLTestPrep.VefId) && ModsConfig.IsActive(SRLTestPrep.IntimacyId) == intimacy;
             bool defsFound = forPleasure != null && conception != null && highLibido != null && bonding != null && perfect != null && perfectLovin != null && perfectBody != null;
             Outcome("mods-loaded", loaded && defsFound,
-                "Highmate and the framework active=" + loaded + "; VRE_LovinForPleasure=" + (forPleasure != null) + ", VRE_PsychicConception=" + (conception != null)
+                "Highmate and the framework active" + (intimacy ? ", with Intimacy" : ", without Intimacy") + "=" + loaded + "; VRE_LovinForPleasure=" + (forPleasure != null) + ", VRE_PsychicConception=" + (conception != null)
                 + ", genes VRE_Libido_VeryHigh=" + (highLibido != null) + ", PsychicBonding=" + (bonding != null) + ", VRE_PerfectBody=" + (perfect != null)
                 + ", memories VRE_GotSomeLovin=" + (perfectLovin != null) + ", VRE_WhatAPerfectBody=" + (perfectBody != null) + "; errors while loading: " + runErrorBaseline);
             if (!defsFound) { Finish("Highmate's defs are missing"); return; }
@@ -252,10 +266,16 @@ namespace SRLTest
             r1.relations.AddDirectRelation(PawnRelationDefOf.Lover, r2);
             // The genes the approaches ask for in the social tab, and the perfect body.
             foreach (Pawn p in new[] { p1, p2, g1, g2 }) p.genes.AddGene(highLibido, xenogene: true);
-            foreach (Pawn p in new[] { q1, q2 }) p.genes.AddGene(bonding, xenogene: true);
+            foreach (Pawn p in intimacy ? new[] { p1, p2, q1, q2 } : new[] { q1, q2 }) p.genes.AddGene(bonding, xenogene: true);
             r1.genes.AddGene(perfect, xenogene: true);
             string cleared = SRLTestIdeo.ClearBedSharingBans(pawns);
-            SetApproach(forPleasure, p1, p2);
+            if (intimacy)
+            {
+                cleared += " " + SRLTestPrep.ClearIntimacyBlockingPrecepts(pawns) + string.Concat(new[] { p1, p2, q1, q2 }.Select(SRLTestPrep.ClearIntimacyBlockingTraits));
+                contraceptive = ThingMaker.MakeThing(DefDatabase<ThingDef>.GetNamed("SEX_Contraceptive"));
+                if (!p1.inventory.innerContainer.TryAdd(contraceptive)) { Finish("couldn't give " + p1.LabelShort + " a contraceptive"); return; }
+            }
+            SetApproach(intimacy ? conception : forPleasure, p1, p2);
             SetApproach(conception, q1, q2);
             SetApproach(forPleasure, g1, g2);
             // Chances without the approaches, while no one is pregnant yet.
@@ -280,6 +300,11 @@ namespace SRLTest
                     if (t < 60 || (pawns.Any(p => p.CurrentBed() == null) && t < 600)) return;
                     {
                         if (pawns.Any(p => p.CurrentBed() == null)) { Finish("pawns not in bed: " + string.Join(", ", pawns.Select(p => p.LabelShort + "=" + (p.CurrentBed() != null)))); return; }
+                        if (intimacy)
+                        {
+                            if (StartIntimacyLovin()) NextStage(Stage.Running);
+                            return;
+                        }
                         foreach (Pawn p in pawns) p.mindState.canLovinTick = -1;
                         Job pleasureJob = Enumerable.Range(0, Calls).Select(_ => GiveLovinJob(p1, 0)).FirstOrDefault(x => x != null);
                         Job conceptionJob = Enumerable.Range(0, Calls).Select(_ => GiveLovinJob(q1, 0)).FirstOrDefault(x => x != null);
@@ -323,6 +348,12 @@ namespace SRLTest
                     if (t <= 30 || (Lovers.Any(InLovin) && t < 6000)) return;
                     {
                         if (Lovers.Any(InLovin)) { Finish("lovin' still running after 6000 ticks"); return; }
+                        if (intimacy)
+                        {
+                            EvaluateIntimacy();
+                            Finish("all stages ran");
+                            return;
+                        }
                         MethodInfo forPartners = typeof(PregnancyUtility).GetMethod("PregnancyChanceForPartners", BindingFlags.Public | BindingFlags.Static);
                         string chanceOwners = SRLTestPrep.PatchOwners(forPartners, "Postfixes");
 
@@ -372,6 +403,54 @@ namespace SRLTest
             }
         }
 
+        // The Intimacy scenario: both pairs set to psychic conception start lovin' in separate beds, with Intimacy's
+        // pregnancy chance setting at 25% and its log on; everyone else stays on cooldown. False if lovin' didn't start.
+        private bool StartIntimacyLovin()
+        {
+            object settings = IntimacyWatch.T("IntimacyALovinExpansion").GetField("settings", BindingFlags.Public | BindingFlags.Static).GetValue(null);
+            settings.GetType().GetField("pregnancyChanceMultiplier").SetValue(settings, IntimacyMultiplier);
+            settings.GetType().GetField("logging").SetValue(settings, true);
+            foreach (Pawn p in new[] { p1, p2, q1, q2 }) p.mindState.canLovinTick = -1;
+            Job protectedJob = Enumerable.Range(0, Calls).Select(_ => GiveLovinJob(p1, 0)).FirstOrDefault(x => x != null);
+            Job scaledJob = Enumerable.Range(0, Calls).Select(_ => GiveLovinJob(q1, 0)).FirstOrDefault(x => x != null);
+            bool right = protectedJob?.def.defName == "SRL_Lovin_Standard" && protectedJob.targetA.Thing == p2 && scaledJob?.def.defName == "SRL_Lovin_Standard"
+                         && scaledJob.targetA.Thing == q2;
+            Outcome("jobs-given", right, p1.LabelShort + " " + protectedJob?.def.defName + " with " + protectedJob?.targetA.Thing?.LabelShort + "; "
+                                         + q1.LabelShort + " " + scaledJob?.def.defName + " with " + scaledJob?.targetA.Thing?.LabelShort);
+            if (!right) { Finish("lovin' didn't start as expected"); return false; }
+            lovinMark = new SRLLogMark();
+            p1.jobs.StartJob(protectedJob, JobCondition.InterruptForced);
+            q1.jobs.StartJob(scaledJob, JobCondition.InterruptForced);
+            return true;
+        }
+
+        private void EvaluateIntimacy()
+        {
+            // The pair with a contraceptive: Intimacy uses it up before rolling, whatever the chance.
+            float protectedChance = PregnancyUtility.PregnancyChanceForPartners(p1, p2);
+            string p1Line = lovinMark.Last(D, p1.LabelShort + " gets lovin' with " + p2.LabelShort + ": "), p2Line = lovinMark.Last(D, p2.LabelShort + " gets lovin' with " + p1.LabelShort + ": ");
+            const string UsedUp = "pregnancy left to Intimacy: a contraceptive was used up, so no pregnancy";
+            Outcome("intimacy-contraceptive", Math.Abs(protectedChance - 20f) < 0.0001f && contraceptive.Destroyed && Pregnancies(p1) == 0
+                                              && (p1Line.Contains(UsedUp) || p2Line.Contains(UsedUp)),
+                p1.LabelShort + " and " + p2.LabelShort + "'s chance " + protectedChance.ToString("0.000") + " (20 expected); contraceptive used up=" + contraceptive.Destroyed
+                + "; " + p1.LabelShort + " pregnant " + Pregnancies(p1) + " times (0 expected); an outcome message should say \"" + UsedUp + "\": " + p1Line + " | " + p2Line);
+
+            // The pair without one: Intimacy rolls 5% x 20 x its 25% setting, and logs the roll.
+            float scaledChance = PregnancyUtility.PregnancyChanceForPartners(q1, q2);
+            string q1Line = lovinMark.Last(D, q1.LabelShort + " gets lovin' with " + q2.LabelShort + ": "), q2Line = lovinMark.Last(D, q2.LabelShort + " gets lovin' with " + q1.LabelShort + ": ");
+            string rollPrefix = "Pregnancy chance for " + q2.Name + " and " + q1.Name + " was ";
+            List<float> rolls = lovinMark.Since().Where(m => m.text.StartsWith(rollPrefix))
+                .Select(m => float.TryParse(m.text.Substring(rollPrefix.Length), NumberStyles.Float, CultureInfo.InvariantCulture, out float x) ? x : -1f).ToList();
+            Outcome("intimacy-scaled-roll", Math.Abs(scaledChance - 20f) < 0.0001f && rolls.Count == 1 && Math.Abs(rolls[0] - IntimacyRoll) < 0.0001f
+                                            && q1Line.Contains("pregnancy left to Intimacy") && q2Line.Contains("pregnancy left to Intimacy"),
+                q1.LabelShort + " and " + q2.LabelShort + "'s chance " + scaledChance.ToString("0.000") + " (20 expected); Intimacy's rolls for them: "
+                + (rolls.Count == 0 ? "none logged" : string.Join(", ", rolls.Select(x => x.ToString("0.000")))) + " (one of " + IntimacyRoll.ToString("0.000")
+                + " expected, with its setting at " + IntimacyMultiplier.ToStringPercent() + "); both outcome messages should leave pregnancy to Intimacy: " + q1Line + " | " + q2Line);
+
+            List<string> runErrors = Errors().Skip(runErrorBaseline).Select(m => m.text.Split('\n')[0]).ToList();
+            Outcome("no-errors", runErrors.Count == 0, runErrors.Count + " error(s) logged during the run" + (runErrors.Count == 0 ? "" : ": " + string.Join(" | ", runErrors.Take(5))));
+        }
+
         private void Finish(string reason)
         {
             if (finished) return;
@@ -381,7 +460,7 @@ namespace SRLTest
             if (reason != "all stages ran") anyFail = true;
             foreach (string err in Errors().Skip(runErrorBaseline).Take(5).Select(m => m.text.Split('\n')[0]))
                 Log.Message(P + "error seen: " + err);
-            Log.Message(P + "RESULT " + (anyFail ? "FAIL" : "PASS") + " scenario=" + Scenario + " tests=" + outcomes.Count + " failed=" + outcomes.Count(o => o.Contains(" FAIL: ")) + " : " + reason);
+            Log.Message(P + "RESULT " + (anyFail ? "FAIL" : "PASS") + " scenario=" + ScenarioName + " tests=" + outcomes.Count + " failed=" + outcomes.Count(o => o.Contains(" FAIL: ")) + " : " + reason);
         }
     }
 

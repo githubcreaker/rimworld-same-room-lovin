@@ -38,7 +38,7 @@ These reach all of this mod's lovin', because this mod calls the vanilla code th
 
 - The Lovin' need: Highmate refills it in a Harmony postfix on vanilla's cooldown calculation, which this mod calls at the end of every lovin'.
 - Its perfect-body memories: its postfix on `MemoryThoughtHandler.TryGainMemory` replaces the lovin' memory of a pawn whose partner has the perfect-body gene with its own two. This mod gives the lovin' memory with the partner, as vanilla does.
-- Its two lovin' approaches set the pair's pregnancy chance, through the Vanilla Expanded Framework's postfix on `PregnancyUtility.PregnancyChanceForPartners`, which this mod's pregnancy roll calls too: lovin' for pleasure sets it to 0, and psychic conception to 20, which makes the 5% roll certain. With Intimacy active, pregnancy is left to Intimacy's own roll (see [Intimacy - Friends n' Lovers](#intimacy---friends-n-lovers)), which uses the same chance (going by its code, not tested with Highmate): a contraceptive still prevents a pregnancy, and its pregnancy chance setting scales the roll, so below 100% psychic conception's pregnancy isn't certain.
+- Its two lovin' approaches set the pair's pregnancy chance, through the Vanilla Expanded Framework's postfix on `PregnancyUtility.PregnancyChanceForPartners`, which this mod's pregnancy roll calls too: lovin' for pleasure sets it to 0, and psychic conception to 20, which makes the 5% roll certain. With Intimacy active, pregnancy is left to Intimacy's own roll (see [Intimacy - Friends n' Lovers](#intimacy---friends-n-lovers)), which checks for a contraceptive first and then rolls 5% of the same chance, scaled by its pregnancy chance setting: a contraceptive still prevents a pregnancy, and below 100% psychic conception's pregnancy isn't certain (tested in-game, see `highmate-intimacy` below).
 
 Lovin' for pleasure also makes lovin' 125% as long, from the framework's patch inside vanilla's `JobDriver_Lovin`. In this mod's own lovin' jobs, for lovers in separate beds and in groups, this mod gives it through the framework's own methods (see [Vanilla Expanded Framework](#vanilla-expanded-framework)). Neither approach has an effect at the end of lovin' or a change to the lovin' toil.
 
@@ -58,7 +58,7 @@ Two scenarios, 44 checks, all passed with no errors logged:
 
 Since 2026-12-08 the in-game tests repeat part of this (`Tests/InGame/run.sh highmate`, skipped unless Highmate and the framework are subscribed): a save and reload during lovin' in a shared bed, in separate beds and in a group, after which every lover's Lovin' need refills, for the lovin' saved and loaded and for lovin' started after loading. It passed with Highmate at the same commit, e210aa4.
 
-Tested again on 2026-12-08 with the Workshop copy, using Same Room Lovin' v1.3.0 (commit dfae899), Highmate from its Workshop update of 2026-10-14 (the same DLL, defs and patches as commit e210aa4), the Vanilla Expanded Framework from its Workshop update of 2026-12-05 and Harmony mod 3.0.4.0 (library 3.0.0.0-rc.7). Two scenarios, all checks passed with no errors logged:
+Tested again on 2026-12-08 with the Workshop copy, using Same Room Lovin' v1.3.0 (commit dfae899), Highmate from its Workshop update of 2026-10-14 (the same DLL, defs and patches as commit e210aa4), the Vanilla Expanded Framework from its Workshop update of 2026-12-05 and Harmony mod 3.0.4.0 (library 3.0.0.0-rc.7). Three scenarios, all checks passed with no errors logged:
 
 - `highmate` (7 checks): the save and reload above.
 - `highmate-approaches` (10 checks), with diagnostic logging on, all in separate beds:
@@ -70,6 +70,11 @@ Tested again on 2026-12-08 with the Workshop copy, using Same Room Lovin' v1.3.0
   - The partner of the pawn with the perfect body got Highmate's two memories about it instead of the lovin' memory; the pawn with the perfect body, and every other lover, got the lovin' memory about each partner, the group's two lovers about each other too.
   - A build whose lovin' ignores the approach's duration fails only the duration check.
   - After a review, the pregnancy check now needs both outcome messages and exactly one pregnancy, and the memory check the group's two lovers about each other (run again on 2026-12-08: 10 checks passed). A build that skips the second partner's pregnancy roll fails only the psychic conception check, and one that gives group members who aren't lovers nothing fails only the memory check.
+- `highmate-intimacy` (6 checks), run on 2026-12-08 with Intimacy from its Workshop update of 2026-12-05 loaded too, and diagnostic logging on:
+  - Two pairs set to psychic conception had this mod's lovin' in separate beds, with Intimacy's pregnancy chance setting at 25%. Both pairs' chance was 20, and this mod left pregnancy to Intimacy's roll.
+  - The pair carrying a contraceptive used it up, and the woman wasn't pregnant.
+  - For the other pair, Intimacy logged one roll of 25% (5% of 20, scaled by its setting).
+  - A build that rolls its own pregnancy instead of leaving it to Intimacy fails both of those checks.
 
 ### Romance On The Rim
 
@@ -245,7 +250,7 @@ Tested on 2026-12-08, using Same Room Lovin' v1.3.0 (commit ac10fbf), Yayo's Ani
 - Yayo's loaded, with its prefix on `PawnRenderer.ParallelGetPreRenderResults`, and its lovin' and job animations on.
 - A married couple sharing a double bed, a pair of lovers in separate beds and a pawn with two lovers in separate beds, with the camera on them: the couple got vanilla's `Lovin` job, the pair this mod's lovin' job, and the third pawn this mod's group lovin' with both lovers.
 - For 180 frames at normal speed, the test read what Yayo's worked out for each pawn as it was drawn (`PawnDataUtility.GetData`). Both pawns in the shared bed faced each other and moved in every frame: 73 poses, tilted up to 10° and shifted up to 0.18 cells. For the five pawns in this mod's jobs, Yayo's had each job's name and left them as the game draws them: no turn, tilt or shift in any frame.
-- The test also recorded what reached the renderer (the body's matrix and facing in each call to `PawnRenderer.RenderPawnInternal`), which a review asked for after Yayo's data kept changing with its two postfixes that apply the pose removed. Run again on 2026-12-08 with that check: each pawn in the shared bed was drawn 179 times in 80 poses, facing its partner, turned up to 10° and shifted up to 0.2 cells. Each pawn in this mod's jobs was drawn in one pose, with the facing the game gives a pawn lying in bed. With Yayo's postfixes on `PawnRenderer.GetBodyPos` and `BodyAngle` removed, the shared bed's pawns were drawn in one pose, and only the animation check failed.
+- The test also recorded what reached the renderer: the body's matrix and facing in each call to `PawnRenderer.RenderPawnInternal`, compared with vanilla's own pose for the pawn in its bed (vanilla's methods without anyone's patches) plus Yayo's offsets at that moment. Two reviews asked for this, after Yayo's data kept changing with its postfixes that apply the pose removed. Run again on 2026-12-08 with those checks: each pawn in the shared bed was drawn 179 times in 80 poses, every one vanilla's pose plus Yayo's offsets, shifted over 0.2 cells and turned over 10°, looking at its partner. Each pawn in this mod's jobs was drawn in one pose, vanilla's own, with vanilla's facing. Builds of the test that remove Yayo's postfix on `PawnRenderer.GetBodyPos` or on `BodyAngle`, or turn both partners east, fail only the animation check; ones that tilt this mod's pawns by 35° or shift them by 0.3 cells fail only the check that they lie still.
 - Every lover got the lovin' memory when lovin' ended.
 
 ## Loaded in tests
