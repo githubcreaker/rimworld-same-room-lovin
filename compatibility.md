@@ -114,7 +114,7 @@ These reach this mod's lovin' as well, because this mod calls the vanilla code t
 - its age rules for how often pawns have lovin' (on `LovePartnerRelationUtility.LovinMtbSinglePawnFactor`, which `GetLovinMtbHours` uses), in this mod's partner checks and lovin' chance;
 - love relations that race mods add through it (postfixes on `IsLovePartnerRelation` and `LovePartnerRelationExists`), so those partners count;
 - the asexual versions of the "got some lovin'" memory (a prefix on `MemoryThoughtHandler.TryGainMemory`);
-- for lovers sharing a bed, its rules in vanilla's `JobGiver_DoLovin`, which this mod uses for them.
+- for lovers sharing a bed, its rules in vanilla's `JobGiver_DoLovin`, which this mod uses for them (while Intimacy is active, lovers sharing a bed get this mod's own job instead, and the hooks below cover them).
 
 While it is active, this mod follows the rest itself (`SRL_ModHooks`, by reflection, with no dependency):
 
@@ -122,6 +122,8 @@ While it is active, this mod follows the rest itself (`SRL_ModHooks`, by reflect
 - Its transpiler on the same method swaps vanilla's partner search for `RomanceUtilities.GetPartnerInMyBedForLovin`, which skips sex-repulsed partners (`SexualityUtility.SexRepulsed`: asexual, with its asexual rating below 20%). This mod's partner checks ask the same, for one partner and for each group member. Its patch on vanilla's `ThinkNode_ChancePerHour_Lovin` doesn't apply, as this mod replaces that node with its own; this mod's job giver leaves those partners out instead.
 - Its hookups and dates never interrupt a pawn whose job is on its list `PawnAvailabilityExtensions.CantInterruptJobs`, where vanilla's `Lovin` is. This mod adds its own three lovin' jobs to that list at startup, so a hookup the player orders, a casual hookup or a date leaves this mod's lovin' alone too. Without that, they could end it at an hour the pawn's schedule allows recreation; during sleep hours a pawn counts as busy either way.
 - Each check that can't be found, or fails, is turned off with a warning, and the diagnostic report says which.
+
+With Intimacy active as well, Intimacy's rule comes first: asexual pawns get no lovin' at all, not even as partners. The diagnostic report then says that lovers sharing a bed get this mod's job (checked in a run of the `wbr` scenario with Intimacy added).
 
 Its own casual hookups (`DoLovinCasual`) are separate jobs that this mod doesn't touch. Both mods use vanilla's lovin' cooldown, so lovin' from one makes the other wait.
 

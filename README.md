@@ -67,7 +67,7 @@ What that means for some mods:
   - sex-repulsed partners (asexual, with Way Better Romance's asexual rating below 20%) are left out, in separate beds and in groups;
   - its hookups and dates never interrupt this mod's lovin', as they never interrupt vanilla's.
 
-  Lovers sharing a bed get vanilla's lovin' job, which Way Better Romance patches itself. This mod calls its own checks, needs no dependency, and does nothing while Way Better Romance isn't active.
+  Lovers sharing a bed get vanilla's lovin' job, which Way Better Romance patches itself; while Intimacy is active, they get this mod's job, which follows the same rules. With both mods, Intimacy's own rule comes first, and asexual pawns get no lovin' at all. This mod calls its own checks, needs no dependency, and does nothing while Way Better Romance isn't active.
 
 - **ReSplice: Charmweavers**, and other mods using the Vanilla Expanded Framework's lovin' approaches (going by their source code, not tested with them): lovin' for hemogen, its feeding effect and the thrall's lovin' thought apply only to lovers sharing a bed.
 

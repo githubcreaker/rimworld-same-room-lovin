@@ -19,9 +19,9 @@ namespace SameRoomLovin
     /// Intimacy's, and every lovin' of this mod's follows Intimacy: its rules for who can never have lovin', its
     /// Intimacy need, and its pregnancy roll (with its contraceptives and chance setting).</item>
     /// <item>Way Better Romance keeps asexual pawns from starting vanilla's lovin' and leaves sex-repulsed partners out
-    /// of it, through its patches on vanilla's lovin' job giver. Lovers sharing a bed get vanilla's job, so it applies
-    /// to them itself; this mod's own job giver follows the same rules. Its hookups and dates leave vanilla's lovin' job
-    /// alone, and this mod adds its own lovin' jobs to that list.</item>
+    /// of it, through its patches on vanilla's lovin' job giver. Lovers sharing a bed get vanilla's job (unless Intimacy
+    /// is active), so it applies to them itself; this mod's own job giver follows the same rules. Its hookups and dates
+    /// leave vanilla's lovin' job alone, and this mod adds its own lovin' jobs to that list.</item>
     /// </list>
     /// Set up at startup, once the game's defs are loaded.
     /// </summary>
@@ -180,11 +180,14 @@ namespace SameRoomLovin
             {
                 missing.Add("PawnAvailabilityExtensions.CantInterruptJobs (its hookups and dates can interrupt this mod's lovin')");
             }
-            string status = "active: lovers sharing a bed get vanilla's lovin' job, which it patches itself. In separate beds and groups, "
+            // While Intimacy is active, lovers sharing a bed get this mod's job too, so these rules cover them as well.
+            string status = (IntimacyActive
+                    ? "active: Intimacy is active too, so lovers sharing a bed get this mod's lovin' job, not vanilla's. In all of this mod's lovin', "
+                    : "active: lovers sharing a bed get vanilla's lovin' job, which it patches itself. In separate beds and groups, ")
                 + (wayBetterRomanceIsAsexual != null ? "asexual pawns don't start lovin', " : "")
                 + (wayBetterRomanceSexRepulsed != null ? "sex-repulsed partners are left out, " : "")
                 + (wayBetterRomanceLeavesLovinAlone ? "its hookups and dates don't interrupt this mod's lovin', " : "")
-                + "as with vanilla's lovin'. Its lovin' interval and age settings, love relations and asexual lovin' memories reach all lovin' through the vanilla code it patches";
+                + "as with vanilla's lovin'. Its lovin' interval and age settings, love relations and asexual lovin' memories reach all of this mod's lovin' through the vanilla code it patches";
             if (missing.Count > 0)
             {
                 status += ". Not found, so not in use: " + string.Join("; ", missing);

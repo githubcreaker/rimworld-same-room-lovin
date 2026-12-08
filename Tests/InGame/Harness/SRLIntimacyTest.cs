@@ -351,7 +351,7 @@ namespace SRLTest
             h = MakePawn(map, bedH.Position, Gender.Male);
             i = MakePawn(map, bedI.Position, Gender.Female);
             h.relations.AddDirectRelation(PawnRelationDefOf.Lover, i);
-            string cleared = ClearLovinBlockingPrecepts(pawns) + string.Concat(pawns.Select(ClearLovinBlockingTraits));
+            string cleared = SRLTestIdeo.ClearBedSharingBans(pawns) + ClearLovinBlockingPrecepts(pawns) + string.Concat(pawns.Select(ClearLovinBlockingTraits));
             TraitDef asexual = DefDatabase<TraitDef>.GetNamed("Asexual");
             foreach (Trait trait in h.story.traits.allTraits.ToList())
                 if (trait.def.ConflictsWith(asexual) || trait.def == asexual) h.story.traits.RemoveTrait(trait);

@@ -179,6 +179,8 @@ namespace SRLTest
 
         private static void LieDownAll(IList<Pawn> pawns, IList<Building_Bed> beds)
         {
+            string cleared = SRLTestIdeo.ClearBedSharingBans(pawns);
+            if (cleared.Length > 0) Log.Message(P + cleared);
             for (int i = 0; i < pawns.Count; i++)
                 pawns[i].ownership.ClaimBedIfNonMedical(beds[i]);
             foreach (Pawn p in pawns) p.jobs.StopAll();

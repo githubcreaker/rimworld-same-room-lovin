@@ -188,10 +188,14 @@ namespace SRLTest
             Outcome("wbr-patches", missing.Count == 0, "patched by " + WbrHarmonyId + ": " + string.Join("; ", found) + (missing.Count == 0 ? "" : "; MISSING: " + string.Join("; ", missing)));
 
             bool diagOn = (bool)ModType("SameRoomLovin.SRL_Settings").GetField("diagnosticLogging").GetValue(null);
+            // Run by hand with Intimacy loaded too, the report says lovers sharing a bed get this mod's job (the later
+            // checks then fail by design: Intimacy gives asexual pawns no lovin' at all).
+            bool intimacy = ModsConfig.IsActive("LovelyDovey.Sex.WithEuterpe");
             LogMessage report = DiagLines().FirstOrDefault(m => m.text.StartsWith(D + "Diagnostic report"));
-            string hookLine = report?.text.Split('\n').FirstOrDefault(l => l.Contains("Way Better Romance [divineDerivative.Romance]")) ?? "(missing)";
+            string hookLine = report?.text.Split('\n').FirstOrDefault(l => l.Contains("Way Better Romance [divineDerivative.Romance]:")) ?? "(missing)";
             Outcome("diagnostics-report-hook", diagOn && report != null && report.type == LogMessageType.Message && !report.text.Contains("PROBLEM")
-                && hookLine.StartsWith("    Way Better Romance [divineDerivative.Romance]: active: lovers sharing a bed get vanilla's lovin' job") && hookLine.Contains("asexual pawns don't start lovin'")
+                && hookLine.StartsWith("    Way Better Romance [divineDerivative.Romance]: active: " + (intimacy ? "Intimacy is active too, so lovers sharing a bed get this mod's lovin' job" : "lovers sharing a bed get vanilla's lovin' job"))
+                && hookLine.Contains("asexual pawns don't start lovin'")
                 && hookLine.Contains("sex-repulsed partners are left out") && hookLine.Contains("its hookups and dates don't interrupt this mod's lovin'") && !hookLine.Contains("Not found"),
                 "diagnosticLogging=" + diagOn + "; startup report " + (report == null ? "missing" : "logged as " + report.type + "; hook line: " + hookLine));
 
@@ -260,13 +264,14 @@ namespace SRLTest
                 SetRating(p, rating);
             }
 
+            string bedBans = SRLTestIdeo.ClearBedSharingBans(pawns);
             Building_Bed[] beds = new[] { doubleBed, doubleBed }.Concat(singles).ToArray();
             for (int k = 0; k < pawns.Count; k++) pawns[k].ownership.ClaimBedIfNonMedical(beds[k]);
             foreach (Pawn p in pawns) p.jobs.StopAll();
             for (int k = 0; k < pawns.Count; k++) pawns[k].jobs.StartJob(JobMaker.MakeJob(JobDefOf.LayDown, beds[k]), JobCondition.InterruptForced);
             Log.Message(P + "room at " + rect + ": " + a.LabelShort + " + " + b.LabelShort + " (spouses) share a double bed; asexual " + c.LabelShort + " + " + d.LabelShort
                 + " (lovers); " + e.LabelShort + " + sex-repulsed " + f.LabelShort + " (lovers); " + g.LabelShort + " with lovers " + h.LabelShort + ", sex-repulsed " + i.LabelShort
-                + " and " + j.LabelShort + "; all but the spouses in single beds. " + (cleared.Count == 0 ? "" : string.Join("; ", cleared) + ". ")
+                + " and " + j.LabelShort + "; all but the spouses in single beds. " + bedBans + (cleared.Count == 0 ? "" : string.Join("; ", cleared) + ". ")
                 + "Asexual and rating: " + string.Join(", ", pawns.Select(p => p.LabelShort + "=" + IsAsexual(p) + "/" + Rating(p).ToString("0.00"))));
             NextStage(Stage.Wait);
         }

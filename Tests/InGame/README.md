@@ -67,6 +67,7 @@ Known flake: in `fixes`, the pregnancy check (`bug5-pregnancy`) fails when the r
 ### Not run by the script
 
 - **Intimacy loaded before this mod:** remove `<loadAfter>` from the deployed `About.xml` (RimWorld reorders `-mod=` by it) and load `githubcreaker.SameRoomLovin` before `LovelyDovey.Sex.WithEuterpe`. Only `startup-no-patch-errors` should fail, on Intimacy's own patch error.
+- **Way Better Romance with Intimacy:** add `LovelyDovey.Sex.WithEuterpe` before `divineDerivative.Romance` in `plan()`'s `wbr` line. Only the first checks mean anything there: `diagnostics-report-hook` expects the report to say that lovers sharing a bed get this mod's job; the checks after `wbr-rules` fail by design, as Intimacy gives asexual pawns no lovin' at all.
 - **A real save** (`-srltest=save`, `Harness/SRLSaveTest.cs`): it loads a save and records every lovin' job through two nights and one night with every couple trying lovin', up to 25 minutes. Make a save-data folder with a copy of your `Config` folder, add `srltest.harness` to its `ModsConfig.xml` after this mod, set `devMode` to True in its `Prefs.xml`, and copy the save there as `Saves/autostart.rws`. Install the harness in `Mods/` (as `run.sh` does) and start the game with `-savedatafolder=<that folder> -srltest=save`, without `-quicktest`: with it, the game ignores the save and fails to make a map.
 
 ## Writing a scenario
@@ -75,7 +76,7 @@ A scenario is a `GameComponent` in `Harness/` that stays inert unless the game w
 
 Things that have caught the tests out before:
 
-- `-quicktest` maps, colonists and ideoligions are random. Pick a clear area (a steam geyser can't be destroyed), make test couples spouses (an ideoligion may forbid unmarried lovers a shared bed), and remove traits, genes and precepts that get in the way.
+- `-quicktest` maps, colonists and ideoligions are random. Pick a clear area (a steam geyser can't be destroyed), make test couples spouses (an ideoligion may forbid unmarried lovers a shared bed), and remove traits, genes and precepts that get in the way. Before claiming a shared bed, call `SRLTestIdeo.ClearBedSharingBans`: vanilla's `Lovin_Prohibited` forbids even spouses to share one, and the couple then leaves it.
 - To get pawns into their own beds: spawn each on its bed, claim the beds, call `jobs.StopAll()`, then start `LayDown`.
 - A pawn's own hourly lovin' roll can start lovin' before the test does. Hold pawns on cooldown (`mindState.canLovinTick`) until the test starts lovin' itself.
 - The single lovin' job giver picks one partner at random, so judge it over many calls (40), not one.

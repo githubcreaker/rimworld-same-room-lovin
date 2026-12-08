@@ -242,12 +242,13 @@ namespace SRLTest
             g = MakePawn(map, bedG.Position, Gender.Female);
             e.relations.AddDirectRelation(PawnRelationDefOf.Lover, f);
             e.relations.AddDirectRelation(PawnRelationDefOf.Lover, g);
+            string cleared = SRLTestIdeo.ClearBedSharingBans(pawns);
             Building_Bed[] beds = { doubleBed, doubleBed, bedC, bedD, bedE, bedF, bedG };
             for (int i = 0; i < pawns.Count; i++) pawns[i].ownership.ClaimBedIfNonMedical(beds[i]);
             foreach (Pawn p in pawns) p.jobs.StopAll();
             for (int i = 0; i < pawns.Count; i++) pawns[i].jobs.StartJob(JobMaker.MakeJob(JobDefOf.LayDown, beds[i]), JobCondition.InterruptForced);
             Log.Message(P + "room at " + rect + ": " + a.LabelShort + " + " + b.LabelShort + " (spouses) share a double bed; " + c.LabelShort + " + " + d.LabelShort
-                + " (lovers) in single beds; " + e.LabelShort + " with lovers " + f.LabelShort + " and " + g.LabelShort + " in single beds");
+                + " (lovers) in single beds; " + e.LabelShort + " with lovers " + f.LabelShort + " and " + g.LabelShort + " in single beds; " + cleared);
             NextStage(Stage.Wait);
         }
 

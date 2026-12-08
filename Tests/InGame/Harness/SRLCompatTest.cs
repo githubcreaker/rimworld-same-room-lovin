@@ -243,11 +243,12 @@ namespace SRLTest
                 fixedBiologicalAge: 30f, fixedChronologicalAge: 30f, fixedGender: Gender.Female));
             Find.WorldPawns.PassToWorld(e, RimWorld.Planet.PawnDiscardDecideMode.KeepForever);
             a.relations.AddDirectRelation(PawnRelationDefOf.Lover, e);
+            string cleared = SRLTestIdeo.ClearBedSharingBans(pawns);
             Building_Bed[] beds = { doubleBed, doubleBed, bedC, bedD };
             for (int i = 0; i < pawns.Count; i++) pawns[i].ownership.ClaimBedIfNonMedical(beds[i]);
             foreach (Pawn p in pawns) p.jobs.StopAll();
             for (int i = 0; i < pawns.Count; i++) pawns[i].jobs.StartJob(JobMaker.MakeJob(JobDefOf.LayDown, beds[i]), JobCondition.InterruptForced);
-            Log.Message(P + "room at " + rect + ": " + a.LabelShort + " + " + b.LabelShort + " (spouses) share a double bed; " + c.LabelShort + " + " + d.LabelShort + " (lovers) in single beds");
+            Log.Message(P + "room at " + rect + ": " + a.LabelShort + " + " + b.LabelShort + " (spouses) share a double bed; " + c.LabelShort + " + " + d.LabelShort + " (lovers) in single beds; " + cleared);
             NextStage(Stage.Wait);
         }
 
