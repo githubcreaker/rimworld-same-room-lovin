@@ -178,8 +178,16 @@ namespace SRLTest
             return p;
         }
 
+        private static void Release(IEnumerable<Pawn> pawns)
+        {
+            foreach (Pawn p in pawns) p.mindState.canLovinTick = -1;
+        }
+
+        // Also holds the pawns on lovin' cooldown until the test calls the giver (Release): otherwise a pawn's own
+        // hourly roll can start lovin' first and reserve the partners the test expects.
         private static void LieDownAll(IList<Pawn> pawns, IList<Building_Bed> beds)
         {
+            foreach (Pawn p in pawns) p.mindState.canLovinTick = Now + 1000000;
             string cleared = SRLTestIdeo.ClearBedSharingBans(pawns);
             if (cleared.Length > 0) Log.Message(P + cleared);
             for (int i = 0; i < pawns.Count; i++)
@@ -329,6 +337,7 @@ namespace SRLTest
                     if (t < 30 || (!AllInBed(stagePawns) && t < 600)) return;
                     {
                         if (!AllInBed(stagePawns)) { Finish("pawns not in bed: " + string.Join(", ", stagePawns.Select(p => p.LabelShort + "=" + (p.CurrentBed() != null)))); return; }
+                        Release(stagePawns);
                         Room room = outdoorBeds[0].GetRoom();
                         bool sameRoom = outdoorBeds.All(b => b.GetRoom() == room);
                         Outcome("outdoor-room", IsOutdoors(room) && sameRoom && !IsOutdoors(indoorPawn.CurrentBed().GetRoom()),
@@ -407,9 +416,6 @@ namespace SRLTest
                         for (int k = 1; k < size; k++)
                             g.relations.AddDirectRelation(PawnRelationDefOf.Lover, MakePawn(map, beds[k].Position, Gender.Female));
                         LieDownAll(stagePawns, beds);
-                        // Hold them on lovin' cooldown until the test's own giver call, so the game's hourly roll can't start
-                        // lovin' among them first and take the partners (seen once, explained by the diagnostic log).
-                        foreach (Pawn p in stagePawns) p.mindState.canLovinTick = Now + 100000;
                         Log.Message(P + "group test " + RunLabel + ", groupOutcomes=" + GroupRuns[groupModeIndex].mode + ": starter " + g.LabelShort + " is the lover of " + Names(stagePawns.Skip(1)) + ", who are not lovers of each other");
                     }
                     NextStage(Stage.GroupWait);
@@ -425,7 +431,7 @@ namespace SRLTest
                         Outcome("group-gate-" + RunLabel, gateOk, "full outcome (and psychic bond chance) between the two non-lovers=" + GetsFullGroupOutcome(h, i) + " (expected " + expectFull + "); with the starter=" + GetsFullGroupOutcome(h, g));
                         lovinBefore = EventCount(HistoryEventDefOf.GotLovin);
                         nonSpouseBefore = EventCount(HistoryEventDefOf.GotLovin_NonSpouse);
-                        foreach (Pawn p in stagePawns) p.mindState.canLovinTick = 0;
+                        Release(stagePawns);
                         Job job = GiveLovinJob(g, 100);
                         if (job == null || job.def.defName != "SRL_Lovin_Group_Primary" || job.targetQueueA?.Count != stagePawns.Count - 1) { Finish("the giver did not offer group lovin' with " + (stagePawns.Count - 1) + " partners: " + job?.def.defName + " partners=" + job?.targetQueueA?.Count); return; }
                         g.jobs.StartJob(job, JobCondition.InterruptForced);

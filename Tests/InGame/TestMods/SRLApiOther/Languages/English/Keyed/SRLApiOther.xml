@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Never used. RimWorld logs an error for a mod that loads no content, and a translation file is the least there is. -->
+<LanguageData>
+  <SRLTest_ApiOther>A test mod for Same Room Lovin'.</SRLTest_ApiOther>
+</LanguageData>

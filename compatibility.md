@@ -48,6 +48,8 @@ Two scenarios, 44 checks, all passed with no errors logged:
 - Group lovin' (24 checks), with two saves and reloads during it: the jobs resume after each load; one partner leaving and another losing consciousness don't end the group; only the partners who stayed get the need refill, memories and bond.
 - Diagnostic logging stays on through the reloads, names Highmate's patch in its startup report, and writes one outcome message per remaining member, with no warnings.
 
+Since 2026-12-08 the in-game tests repeat part of this (`Tests/InGame/run.sh highmate`, skipped unless Highmate and the framework are subscribed): a save and reload during lovin' in a shared bed, in separate beds and in a group, after which every lover's Lovin' need refills, for the lovin' saved and loaded and for lovin' started after loading. It passed with Highmate at the same commit, e210aa4.
+
 ### Romance On The Rim
 
 - Steam Workshop: <https://steamcommunity.com/sharedfiles/filedetails/?id=2654432921>

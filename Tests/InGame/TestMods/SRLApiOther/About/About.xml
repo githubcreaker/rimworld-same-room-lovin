@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModMetaData>
+  <name>SRLApiOther (SRL test)</name>
+  <author>test</author>
+  <packageId>srltest.apiother</packageId>
+  <supportedVersions><li>1.7</li></supportedVersions>
+  <loadAfter><li>srltest.harness</li></loadAfter>
+  <description>Test mod for the in-game tests of Same Room Lovin' (Tests/InGame in its repository): a second loaded mod for the API scenario's load order checks. It has no content; the harness registers callbacks in its name.</description>
+</ModMetaData>

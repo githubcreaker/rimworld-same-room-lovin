@@ -23,45 +23,68 @@ SETTINGS_FILE="$WORK/savedata/Config/Mod_${SRL_FOLDER}_SRL_Mod.xml"
 BACKUP="$WORK/backup"
 RESULTS="$WORK/results"
 # Every folder this script adds to Mods/, and removes again afterwards.
-TEST_FOLDERS="SRLTest_Harness SRLTest_Harmony SRLTest_RotR SRLTest_Intimacy SRLTest_WBR SRLTest_BreakTree SRLTest_TagTree SRLTest_Subtree"
-ALL_SCENARIOS="single group fixes settings compat brokentree tagtree subtree api rotr intimacy wbr"
+TEST_FOLDERS="SRLTest_Harness SRLTest_Harmony SRLTest_RotR SRLTest_Intimacy SRLTest_WBR SRLTest_VEF SRLTest_Highmate SRLTest_BreakTree SRLTest_TagTree SRLTest_Subtree SRLTest_ApiOther"
+ALL_SCENARIOS="single group fixes settings german compat brokentree tagtree subtree api rotr intimacy wbr reload reload-rotr reload-intimacy reload-wbr highmate"
+# The official DLCs, by their folder in the game's Data folder; their package IDs are ludeon.rimworld.<name in lower case>.
+DLCS="Royalty Ideology Biotech Anomaly Odyssey"
+MODS_CONFIG="$WORK/savedata/Config/ModsConfig.xml"
+# A test-only German translation, put into the deployed copy for the german scenario.
+GERMAN_DIR="$MODS_DIR/$SRL_FOLDER/Languages/German"
 
 usage() {
   cat <<EOF
-usage: Tests/InGame/run.sh [--dll FILE] [scenario ...]
+usage: Tests/InGame/run.sh [--dll FILE] [--without-dlc NAME ...] [scenario ...]
 
 Scenarios (all of them when none is given):
   single, group    one lovin' between separate beds; group lovin'
-  fixes            the fixes from the 1.7 review
+  fixes            the fixes from the 1.7 review (needs Biotech and Anomaly)
   settings         the settings page, defaults, saving, translations, diagnostics
+  german           the settings scenario in German, with a test-only translation of one key
   compat           vanilla's job for shared beds; cooldown and job giver patches (needs Harmony)
   brokentree, tagtree, subtree
                    the diagnostic report's think-tree check, with a test mod that rearranges the tree
-  api              SameRoomLovinAPI, used by reflection as another mod would
+  api              SameRoomLovinAPI, used by reflection as other mods would, through a save and reload
   rotr             Romance On The Rim's Romance need (needs Harmony and Romance On The Rim)
-  intimacy         Intimacy - Friends n' Lovers (needs Harmony and Intimacy)
+  intimacy         Intimacy - Friends n' Lovers (needs Harmony, Intimacy and Biotech)
   wbr              Way Better Romance (needs Harmony and Way Better Romance)
+  reload           saving and loading during lovin', with diagnostic logging on; and with another mod loaded:
+  reload-rotr, reload-intimacy, reload-wbr
+                   Romance On The Rim, Intimacy (needs Biotech) or Way Better Romance (each needs Harmony)
+  highmate         VE Highmate (needs Harmony, the Vanilla Expanded Framework, Highmate and Biotech)
 
 Options:
   --dll FILE       test this SameRoomLovin.dll instead of the fresh build, e.g. an earlier one from
                    git show HEAD:1.7/Assemblies/SameRoomLovin.dll > /tmp/old.dll
+  --without-dlc NAME
+                   run without this DLC (Royalty, Ideology, Biotech, Anomaly or Odyssey), as a player who
+                   doesn't own it would; scenarios that need it are skipped. Repeat for more than one.
 
-Scenarios that need a Workshop mod you aren't subscribed to are skipped. The game's logs from each run are kept
-in $RESULTS.
+Scenarios that need a Workshop mod you aren't subscribed to, or a DLC that isn't installed, are skipped. The
+game's logs from each run are kept in $RESULTS.
 EOF
 }
 
-# For a scenario: whether diagnostic logging is on, then the mods to load, in order.
+# For a scenario, on one line: the harness's scenario (-srltest=), whether diagnostic logging is on, the game's
+# language, the DLCs it needs ("-" for none), then the mods to load, in order. The harness checks the DLCs too
+# (SRLTestPrereq), and reports a missing one as RESULT SKIP.
 plan() {
+  local harmony=brrainz.harmony
   case "$1" in
-    single | group | fixes | settings) echo "off $SRL,srltest.harness" ;;
-    compat) echo "on brrainz.harmony,$SRL,srltest.harness" ;;
-    brokentree) echo "on $SRL,srltest.breaktree,srltest.harness" ;;
-    tagtree | subtree) echo "on $SRL,srltest.$1,srltest.harness" ;;
-    api) echo "on $SRL,srltest.harness" ;;
-    rotr) echo "on brrainz.harmony,telardo.RomanceOnTheRim,$SRL,srltest.harness" ;;
-    intimacy) echo "on brrainz.harmony,LovelyDovey.Sex.WithEuterpe,$SRL,srltest.harness" ;;
-    wbr) echo "on brrainz.harmony,divineDerivative.Romance,$SRL,srltest.harness" ;;
+    single | group | settings) echo "$1 off English - $SRL,srltest.harness" ;;
+    fixes) echo "fixes off English Biotech,Anomaly $SRL,srltest.harness" ;;
+    german) echo "settings off German - $SRL,srltest.harness" ;;
+    compat) echo "compat on English - $harmony,$SRL,srltest.harness" ;;
+    brokentree) echo "brokentree on English - $SRL,srltest.breaktree,srltest.harness" ;;
+    tagtree | subtree) echo "$1 on English - $SRL,srltest.$1,srltest.harness" ;;
+    api) echo "api on English - $SRL,srltest.harness,srltest.apiother" ;;
+    rotr) echo "rotr on English - $harmony,telardo.RomanceOnTheRim,$SRL,srltest.harness" ;;
+    intimacy) echo "intimacy on English Biotech $harmony,LovelyDovey.Sex.WithEuterpe,$SRL,srltest.harness" ;;
+    wbr) echo "wbr on English - $harmony,divineDerivative.Romance,$SRL,srltest.harness" ;;
+    reload) echo "reload on English - $SRL,srltest.harness" ;;
+    reload-rotr) echo "reload on English - $harmony,telardo.RomanceOnTheRim,$SRL,srltest.harness" ;;
+    reload-intimacy) echo "reload on English Biotech $harmony,LovelyDovey.Sex.WithEuterpe,$SRL,srltest.harness" ;;
+    reload-wbr) echo "reload on English - $harmony,divineDerivative.Romance,$SRL,srltest.harness" ;;
+    highmate) echo "reload on English Biotech $harmony,OskarPotocki.VanillaFactionsExpanded.Core,vanillaracesexpanded.highmate,$SRL,srltest.harness" ;;
     *) return 1 ;;
   esac
 }
@@ -73,10 +96,23 @@ workshop_item() {
     telardo.RomanceOnTheRim) echo "2654432921 SRLTest_RotR" ;;
     LovelyDovey.Sex.WithEuterpe) echo "3498422643 SRLTest_Intimacy" ;;
     divineDerivative.Romance) echo "2877731755 SRLTest_WBR" ;;
+    OskarPotocki.VanillaFactionsExpanded.Core) echo "2023507013 SRLTest_VEF" ;;
+    vanillaracesexpanded.highmate) echo "2995385834 SRLTest_Highmate" ;;
   esac
 }
 
+# The game's folder name for a language.
+language_folder() {
+  case "$1" in
+    German) echo "German (Deutsch)" ;;
+    *) echo "$1" ;;
+  esac
+}
+
+lower() { tr '[:upper:]' '[:lower:]' <<<"$1"; }
+
 dll=""
+without=""
 scenarios=""
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -84,6 +120,9 @@ while [ $# -gt 0 ]; do
     --dll)
       [ $# -ge 2 ] && [ -f "$2" ] || { echo "--dll needs a file" >&2; exit 2; }
       dll=$(cd "$(dirname "$2")" && pwd)/$(basename "$2"); shift 2 ;;
+    --without-dlc)
+      case " $DLCS " in *" ${2:-} "*) ;; *) echo "--without-dlc needs one of: $DLCS" >&2; exit 2 ;; esac
+      without="$without $2"; shift 2 ;;
     -*) echo "unknown option $1" >&2; usage >&2; exit 2 ;;
     *)
       plan "$1" >/dev/null || { echo "unknown scenario $1" >&2; usage >&2; exit 2; }
@@ -160,9 +199,11 @@ cp "$HERE/Harness/bin/SRLTestHarness.dll" "$MODS_DIR/SRLTest_Harness/Assemblies/
 cp -R "$HERE/TestMods/SRLBreakTree" "$MODS_DIR/SRLTest_BreakTree"
 cp -R "$HERE/TestMods/SRLTagTree" "$MODS_DIR/SRLTest_TagTree"
 cp -R "$HERE/TestMods/SRLSubtree" "$MODS_DIR/SRLTest_Subtree"
+cp -R "$HERE/TestMods/SRLApiOther" "$MODS_DIR/SRLTest_ApiOther"
 
-# A throwaway save-data folder: windowed, muted, never paused, so the game runs on its own.
-cat >"$WORK/savedata/Config/Prefs.xml" <<'EOF'
+# A throwaway save-data folder: windowed, muted, never paused, so the game runs on its own, in the given language.
+write_prefs() {
+  cat >"$WORK/savedata/Config/Prefs.xml" <<EOF
 <?xml version="1.0" encoding="utf-8"?>
 <PrefsData>
   <volumeMaster>0</volumeMaster>
@@ -175,40 +216,100 @@ cat >"$WORK/savedata/Config/Prefs.xml" <<'EOF'
   <pauseOnError>False</pauseOnError>
   <openLogOnWarnings>False</openLogOnWarnings>
   <devMode>True</devMode>
-  <langFolderName>English</langFolderName>
+  <langFolderName>$1</langFolderName>
   <disableQuickStartCryptoSickness>True</disableQuickStartCryptoSickness>
 </PrefsData>
 EOF
+}
 
-# Starts the game for one scenario and waits for its result. Prints the checks; returns 0 when the scenario passed.
+# With --without-dlc, the mods go in the throwaway ModsConfig.xml instead: -mod= always adds every installed DLC.
+# Every DLC is listed as known, so the game doesn't add the left-out one as new.
+write_mods_config() {
+  local id dlc
+  {
+    echo '<?xml version="1.0" encoding="utf-8"?>'
+    echo '<ModsConfigData>'
+    echo '  <version>1.7</version>'
+    echo '  <activeMods>'
+    echo '    <li>ludeon.rimworld</li>'
+    for dlc in $DLCS; do
+      case " $without " in *" $dlc "*) continue ;; esac
+      [ -d "$RIMWORLD_DIR/Data/$dlc" ] && echo "    <li>ludeon.rimworld.$(lower "$dlc")</li>"
+    done
+    for id in ${1//,/ }; do echo "    <li>$(lower "$id")</li>"; done
+    echo '  </activeMods>'
+    echo '  <knownExpansions>'
+    for dlc in $DLCS; do echo "    <li>ludeon.rimworld.$(lower "$dlc")</li>"; done
+    echo '  </knownExpansions>'
+    echo '</ModsConfigData>'
+  } >"$MODS_CONFIG"
+}
+
+# An error record in the game's log, from any source, e.g. "2026-12-08 02:35:31.059  ERROR [Verse] ...". A passing
+# run logs none: the scenarios' deliberate failures are logged as warnings.
+ERROR_RECORD='^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:.]+ +(ERROR|FATAL|CRITICAL) \['
+
+# Starts the game for one scenario and waits for its result. Prints the checks. Returns 0 only when this launch wrote
+# the log, the game quit by itself with status 0, the scenario logged RESULT PASS and the log has no error records;
+# 3 when the harness skipped the scenario (RESULT SKIP, for a missing DLC), with the reason in $skip_reason; else 1.
 run_scenario() {
-  local scenario=$1 diag mods start prev outcome
-  read -r diag mods <<<"$(plan "$scenario")"
-  rm -f "$SETTINGS_FILE"
+  local scenario=$1 harness diag lang mods start run_id outcome status killed="" problems="" errors
+  local result="$RESULTS/player-$scenario.log" mod_arg=()
+  read -r harness diag lang _ mods <<<"$(plan "$scenario")"
+  rm -f "$SETTINGS_FILE" "$result" "$MODS_CONFIG"
   if [ "$diag" = on ]; then
     printf '<?xml version="1.0" encoding="utf-8"?>\n<SettingsBlock>\n\t<ModSettings Class="SameRoomLovin.SRL_Settings">\n\t\t<SRL_diagnostic_logging>True</SRL_diagnostic_logging>\n\t</ModSettings>\n</SettingsBlock>\n' >"$SETTINGS_FILE"
   fi
+  write_prefs "$(language_folder "$lang")"
+  if [ "$lang" = German ]; then
+    [ ! -e "$GERMAN_DIR" ] || { echo "  FAIL: the deployed mod already has $GERMAN_DIR"; return 1; }
+    cp -R "$HERE/Languages/German" "$GERMAN_DIR" || return 1
+  fi
+  if [ -n "$without" ]; then write_mods_config "$mods"; else mod_arg=(-mod="$mods"); fi
   start=$(date +%s)
-  # The log as it was before launch (mtime, size, inode): the previous run's log must not count.
-  prev=$(stat -f '%m %z %i' "$LOG" 2>/dev/null || echo none)
-  "$GAME" -quicktest -savedatafolder="$WORK/savedata" -mod="$mods" -srltest="$scenario" >"$RESULTS/stdout-$scenario.txt" 2>&1 &
+  # A tag for this launch. The game writes its command line at the top of its log, so a log without the tag is an
+  # earlier run's and never counts. The game ignores the argument.
+  run_id="$scenario-$$-$start"
+  "$GAME" -quicktest -savedatafolder="$WORK/savedata" ${mod_arg[@]+"${mod_arg[@]}"} -srltest="$harness" -srltestrun="$run_id" >"$RESULTS/stdout-$scenario.txt" 2>&1 &
   GAME_PID=$!
   outcome="timed out"
   while [ $(($(date +%s) - start)) -lt "$TIMEOUT" ]; do
     if ! kill -0 "$GAME_PID" 2>/dev/null; then outcome="game exited"; break; fi
-    if [ "$(stat -f '%m %z %i' "$LOG" 2>/dev/null || echo none)" != "$prev" ] && grep -q "\[SRLTEST\] RESULT .*scenario=$scenario" "$LOG"; then
+    if grep -qF -- "-srltestrun=$run_id" "$LOG" 2>/dev/null && grep -q "\[SRLTEST\] RESULT .*scenario=$harness" "$LOG"; then
       outcome="result logged"; break
     fi
     sleep 2
   done
   # The harness quits the game itself; give it a moment, then make sure it is gone.
   for _ in $(seq 1 15); do kill -0 "$GAME_PID" 2>/dev/null || break; sleep 1; done
-  if kill -0 "$GAME_PID" 2>/dev/null; then kill "$GAME_PID"; sleep 3; kill -9 "$GAME_PID" 2>/dev/null; fi
+  if kill -0 "$GAME_PID" 2>/dev/null; then
+    killed=yes; kill "$GAME_PID"; sleep 3; kill -9 "$GAME_PID" 2>/dev/null
+  fi
+  wait "$GAME_PID" 2>/dev/null
+  status=$?
   GAME_PID=""
-  cp "$LOG" "$RESULTS/player-$scenario.log" 2>/dev/null
-  echo "  $outcome after $(($(date +%s) - start)) s; $(grep -c 'ERROR' "$RESULTS/player-$scenario.log" 2>/dev/null) ERROR lines in the log"
-  grep -E '\[SRLTEST\] (TEST|RESULT)' "$RESULTS/player-$scenario.log" 2>/dev/null | sed -E 's/^.*\[SRLTEST\] /  /' | cut -c1-300
-  grep -q "\[SRLTEST\] RESULT PASS .*scenario=$scenario" "$RESULTS/player-$scenario.log" 2>/dev/null
+  rm -rf "$GERMAN_DIR" "$MODS_CONFIG"
+  echo "  $outcome after $(($(date +%s) - start)) s; $([ -n "$killed" ] && echo "the game didn't quit, so it was stopped" || echo "the game quit with status $status")"
+  if [ -n "$killed" ]; then problems="the game didn't quit by itself"
+  elif [ "$status" -ne 0 ]; then problems="the game quit with status $status"
+  fi
+  if ! grep -qF -- "-srltestrun=$run_id" "$LOG" 2>/dev/null; then
+    problems="${problems:+$problems; }no log from this launch"
+  elif ! cp "$LOG" "$result"; then
+    problems="${problems:+$problems; }could not copy the log"
+  else
+    grep -E '\[SRLTEST\] (TEST|RESULT)' "$result" | sed -E 's/^.*\[SRLTEST\] /  /' | cut -c1-300
+    skip_reason=$(grep -m1 "\[SRLTEST\] RESULT SKIP scenario=$harness : " "$result" | sed -E 's/^.*\[SRLTEST\] RESULT SKIP scenario=[^ ]+ : //')
+    # A skipped scenario says so before it does anything, so what else is in the log doesn't count.
+    if [ -n "$skip_reason" ] && [ -z "$problems" ]; then return 3; fi
+    grep -q "\[SRLTEST\] RESULT PASS .*scenario=$harness" "$result" || problems="${problems:+$problems; }no RESULT PASS"
+    errors=$(grep -cE "$ERROR_RECORD" "$result")
+    if [ "$errors" -gt 0 ]; then
+      problems="${problems:+$problems; }$errors error record(s) in the log"
+      grep -E "$ERROR_RECORD" "$result" | head -n 5 | sed -E 's/^[^ ]+ [^ ]+ +/  log: /' | cut -c1-300
+    fi
+  fi
+  [ -z "$problems" ] || { echo "  FAIL: $problems"; return 1; }
 }
 
 summary=""
@@ -216,26 +317,41 @@ failed=0
 for scenario in $scenarios; do
   echo "=== $scenario"
   missing=""
-  read -r _ mods <<<"$(plan "$scenario")"
+  read -r _ _ _ dlcs mods <<<"$(plan "$scenario")"
+  for dlc in ${dlcs//,/ }; do
+    [ "$dlc" = - ] && continue
+    case " $without " in
+      *" $dlc "*) missing="$missing the $dlc DLC (left out with --without-dlc)" ;;
+      *) [ -d "$RIMWORLD_DIR/Data/$dlc" ] || missing="$missing the $dlc DLC (not installed)" ;;
+    esac
+  done
   for id in ${mods//,/ }; do
     read -r item folder <<<"$(workshop_item "$id")"
     [ -n "${item:-}" ] || continue
     if [ ! -d "$WORKSHOP_DIR/$item" ]; then
       missing="$missing $id (Workshop $item)"
     elif [ ! -d "$MODS_DIR/$folder" ]; then
-      # A copy without PublishedFileId.txt: -mod= loads only mods in the Mods folder.
-      cp -R "$WORKSHOP_DIR/$item" "$MODS_DIR/$folder" && rm -f "$MODS_DIR/$folder/About/PublishedFileId.txt"
+      # A copy without PublishedFileId.txt: -mod= loads only mods in the Mods folder. -H follows a symbolic link
+      # given as the item itself.
+      cp -RH "$WORKSHOP_DIR/$item" "$MODS_DIR/$folder" && rm -f "$MODS_DIR/$folder/About/PublishedFileId.txt"
     fi
   done
   if [ -n "$missing" ]; then
     echo "  skipped: needs$missing"
-    summary="$summary$scenario SKIPPED\n"
-  elif run_scenario "$scenario"; then
-    summary="$summary$scenario PASS\n"
-  else
-    summary="$summary$scenario FAIL\n"
-    failed=1
+    summary="$summary$scenario SKIPPED: needs$missing\n"
+    continue
   fi
+  skip_reason=""
+  run_scenario "$scenario"
+  case $? in
+    0) summary="$summary$scenario PASS\n" ;;
+    3)
+      echo "  skipped by the harness: $skip_reason"
+      summary="$summary$scenario SKIPPED: $skip_reason\n" ;;
+    *)
+      summary="$summary$scenario FAIL\n"
+      failed=1 ;;
+  esac
 done
 
 echo "=== summary (logs in $RESULTS)"

@@ -118,7 +118,7 @@ namespace SRLTest
 
         public SRLIntimacyTestComponent(Game game)
         {
-            active = GenCommandLine.TryGetCommandLineArg("srltest", out string scenario) && scenario == "intimacy";
+            active = GenCommandLine.TryGetCommandLineArg("srltest", out string scenario) && scenario == "intimacy" && !SRLTestPrereq.Skipped;
         }
 
         private static int Now => Find.TickManager.TicksGame;
@@ -181,63 +181,6 @@ namespace SRLTest
             p.mindState.canLovinTick = Now + 1000000;
             pawns.Add(p);
             return p;
-        }
-
-        private static bool RemovesNeed(List<DefModExtension> extensions)
-        {
-            foreach (DefModExtension ext in extensions ?? new List<DefModExtension>())
-                if (ext.GetType().Name == "IntimacyModExtension" && ext.GetType().GetField("preceptRemovesIntimacyNeed")?.GetValue(ext) is bool removes && removes)
-                    return true;
-            return false;
-        }
-
-        private static bool PreventsLovin(List<DefModExtension> extensions)
-        {
-            foreach (DefModExtension ext in extensions ?? new List<DefModExtension>())
-                if (ext.GetType().Name == "IntimacyModExtension" && ext.GetType().GetField("preventsLovin")?.GetValue(ext) is bool prevents && prevents)
-                    return true;
-            return false;
-        }
-
-        // Random traits that Intimacy says rule out lovin' (asexual and the like), or that remove its need (solitary,
-        // and through its patches psychopath, recluse), would spoil the pairs meant to have lovin'. So would genes that
-        // remove the need.
-        private static string ClearLovinBlockingTraits(Pawn p)
-        {
-            List<string> removed = new List<string>();
-            foreach (Trait trait in p.story.traits.allTraits.ToList())
-            {
-                List<NeedDef> disables = trait.CurrentData?.disablesNeeds;
-                if (PreventsLovin(trait.def.modExtensions) || disables != null && disables.Any(n => n.defName == "SEX_Intimacy"))
-                {
-                    p.story.traits.RemoveTrait(trait);
-                    removed.Add(trait.def.defName);
-                }
-            }
-            if (p.genes != null)
-                foreach (Gene gene in p.genes.GenesListForReading.ToList())
-                    if (gene.def.disablesNeeds != null && gene.def.disablesNeeds.Any(n => n.defName == "SEX_Intimacy"))
-                    {
-                        p.genes.RemoveGene(gene);
-                        removed.Add("gene " + gene.def.defName);
-                    }
-            p.needs.AddOrRemoveNeedsAsAppropriate();
-            return removed.Count == 0 ? "" : p.LabelShort + " lost " + string.Join("/", removed) + "; ";
-        }
-
-        // The `-quicktest` colony's random ideoligion may have one of Intimacy's precepts against lovin'
-        // (`Lovin_Prohibited`, `Lovin_Horrible`), which rule it out for every pawn, or one that removes its need.
-        private static string ClearLovinBlockingPrecepts(IEnumerable<Pawn> pawns)
-        {
-            List<string> removed = new List<string>();
-            foreach (Ideo ideo in pawns.Select(p => p.Ideo).Where(x => x != null).Distinct())
-                foreach (Precept precept in ideo.PreceptsListForReading.ToList())
-                    if (PreventsLovin(precept.def.modExtensions) || RemovesNeed(precept.def.modExtensions))
-                    {
-                        ideo.RemovePrecept(precept);
-                        removed.Add(ideo.name + ": " + precept.def.defName);
-                    }
-            return removed.Count == 0 ? "" : "removed precepts " + string.Join(", ", removed) + "; ";
         }
 
         public override void GameComponentUpdate()
@@ -351,7 +294,7 @@ namespace SRLTest
             h = MakePawn(map, bedH.Position, Gender.Male);
             i = MakePawn(map, bedI.Position, Gender.Female);
             h.relations.AddDirectRelation(PawnRelationDefOf.Lover, i);
-            string cleared = SRLTestIdeo.ClearBedSharingBans(pawns) + ClearLovinBlockingPrecepts(pawns) + string.Concat(pawns.Select(ClearLovinBlockingTraits));
+            string cleared = SRLTestIdeo.ClearBedSharingBans(pawns) + SRLTestPrep.ClearIntimacyBlockingPrecepts(pawns) + string.Concat(pawns.Select(SRLTestPrep.ClearIntimacyBlockingTraits));
             TraitDef asexual = DefDatabase<TraitDef>.GetNamed("Asexual");
             foreach (Trait trait in h.story.traits.allTraits.ToList())
                 if (trait.def.ConflictsWith(asexual) || trait.def == asexual) h.story.traits.RemoveTrait(trait);

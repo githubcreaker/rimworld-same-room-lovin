@@ -32,7 +32,7 @@ namespace SRLTest
 
         public SRLFixTestComponent(Game game)
         {
-            active = GenCommandLine.TryGetCommandLineArg("srltest", out string scenario) && scenario == "fixes";
+            active = GenCommandLine.TryGetCommandLineArg("srltest", out string scenario) && scenario == "fixes" && !SRLTestPrereq.Skipped;
         }
 
         // ---------- reflection into the mod ----------
@@ -109,12 +109,12 @@ namespace SRLTest
             throw new Exception("no clear land for a test room");
         }
 
-        private static Pawn MakePawn(Map map, IntVec3 at, Gender gender)
+        private static Pawn MakePawn(Map map, IntVec3 at, Gender gender, XenotypeDef xenotype = null)
         {
             if (!(at.GetEdifice(map) is Building_Bed) && !at.Standable(map)) at = CellFinder.RandomClosewalkCellNear(at, map, 10);
             PawnGenerationRequest req = new PawnGenerationRequest(PawnKindDefOf.Colonist, Faction.OfPlayer,
                 forceGenerateNewPawn: true, canGeneratePawnRelations: false, allowPregnant: false, allowAddictions: false,
-                fixedBiologicalAge: 30f, fixedChronologicalAge: 30f, fixedGender: gender);
+                fixedBiologicalAge: 30f, fixedChronologicalAge: 30f, fixedGender: gender, forcedXenotype: xenotype);
             Pawn p = PawnGenerator.GeneratePawn(req);
             GenSpawn.Spawn(p, at, map);
             if (p.needs.food != null) p.needs.food.CurLevel = p.needs.food.MaxLevel;
@@ -304,12 +304,31 @@ namespace SRLTest
             Outcome("bug6-cooldown", ratio > 0.45 && ratio < 0.55, "mean cooldown " + (without / 2500).ToString("0.00") + "h without pleasure pulse, " + (with / 2500).ToString("0.00") + "h with it (ratio " + ratio.ToString("0.000") + ", expected 0.5)");
         }
 
+        // A man and a woman who can conceive together. Random colonists can be infertile (a xenotype, a gene, an
+        // implant), so make baseliners and try again until the pair's pregnancy chance is above 0. Null if 10 tries fail.
+        private static (Pawn father, Pawn mother) MakeFertilePair(Map map)
+        {
+            for (int attempt = 0; attempt < 10; attempt++)
+            {
+                Pawn father = MakePawn(map, map.Center, Gender.Male, XenotypeDefOf.Baseliner), mother = MakePawn(map, map.Center, Gender.Female, XenotypeDefOf.Baseliner);
+                if (PregnancyUtility.PregnancyChanceForPartners(mother, father) > 0f) return (father, mother);
+                foreach (Pawn p in new[] { father, mother })
+                {
+                    stagePawns.Remove(p);
+                    p.Destroy(DestroyMode.Vanish);
+                }
+            }
+            return (null, null);
+        }
+
         private static void TestPregnancyRefusal(Map map)
         {
             if (!ModsConfig.BiotechActive) { Outcome("bug5-pregnancy", false, "Biotech not active"); return; }
             // Genes that each add metabolism, none conflicting, adding up past the +5 limit. Both parents get them all,
             // so every child gene set is over the limit and GetInheritedGeneSet reports failure.
-            Pawn father = MakePawn(map, map.Center, Gender.Male), mother = MakePawn(map, map.Center, Gender.Female);
+            (Pawn father, Pawn mother) = MakeFertilePair(map);
+            (Pawn father2, Pawn mother2) = MakeFertilePair(map);
+            if (father == null || father2 == null) { Outcome("bug5-pregnancy", false, "test setup: no fertile pair of baseliners in 10 tries"); return; }
             List<GeneDef> costly = new List<GeneDef>();
             int sum = 0;
             foreach (GeneDef g in DefDatabase<GeneDef>.AllDefs.Where(g => g.biostatMet > 0 && g.biostatArc <= 0 && g.prerequisite == null && g.endogeneCategory == EndogeneCategory.None && !g.sterilize
@@ -333,7 +352,6 @@ namespace SRLTest
             bool messageShown = live.Cast<Message>().Any(m => m.text != null && m.text.Contains(failText))
                 || Find.Archive.ArchivablesListForReading.OfType<Message>().Any(m => m.text != null && m.text.Contains(failText));
 
-            Pawn father2 = MakePawn(map, map.Center, Gender.Male), mother2 = MakePawn(map, map.Center, Gender.Female);
             for (int i = 0; i < 200 && !mother2.health.hediffSet.HasHediff(HediffDefOf.PregnantHuman); i++) CallStatic("SameRoomLovin.SRL_LovinUtility", "ApplyLovinOutcome", father2, mother2);
             bool controlPregnant = mother2.health.hediffSet.HasHediff(HediffDefOf.PregnantHuman);
             Outcome("bug5-pregnancy", !refusedPregnant && messageShown && controlPregnant,

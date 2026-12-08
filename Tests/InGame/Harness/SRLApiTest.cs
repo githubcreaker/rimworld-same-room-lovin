@@ -15,20 +15,26 @@ namespace SRLTest
     {
         public const string Owner = "srltest.api";
         public const string BrokenOwner = "srltest.api.broken";
-        // The harness's own package ID, so a loaded mod: asked before the owners above, though it registers last.
+        // Two loaded mods: the harness, and a test mod with no content that loads after it (TestMods/SRLApiOther). Both
+        // are asked before the owners above, which aren't loaded mods, and in load order: the harness first, though it
+        // registers last and its package ID sorts after the other's.
         public const string LoadedOwner = "srltest.harness";
+        public const string OtherOwner = "srltest.apiother";
         public const string StartReason = "blocked by the test's start check";
         public const string PartnerReason = "blocked by the test's partner check";
 
         public static readonly HashSet<Pawn> blockedStarters = new HashSet<Pawn>();
         public static readonly HashSet<Pawn> blockedPartners = new HashSet<Pawn>();
         public static readonly HashSet<Pawn> takePregnancyOf = new HashSet<Pawn>();
+        public static readonly HashSet<Pawn> otherTakesPregnancyOf = new HashSet<Pawn>();
         public static readonly Dictionary<Pawn, int> startCalls = new Dictionary<Pawn, int>();
         public static readonly List<(Pawn pawn, Pawn partner)> partnerCalls = new List<(Pawn, Pawn)>();
         public static readonly List<(Pawn pawn, List<Pawn> partners)> finishedCalls = new List<(Pawn, List<Pawn>)>();
         public static readonly List<(Pawn pawn, Pawn partner, bool taken)> pregnancyCalls = new List<(Pawn, Pawn, bool)>();
+        public static readonly List<(Pawn pawn, Pawn partner, bool taken)> otherPregnancyCalls = new List<(Pawn, Pawn, bool)>();
         public static readonly List<string> callOrder = new List<string>();
-        public static int brokenCalls;
+        // How often each of BrokenOwner's callbacks was called, by kind.
+        public static readonly Dictionary<string, int> brokenCalls = new Dictionary<string, int>();
         public static readonly string result;
 
         static ApiTestRegistration()
@@ -57,7 +63,13 @@ namespace SRLTest
                 Call("AddPartnerCheck", Owner, new Func<Pawn, Pawn, string>(PartnerCheck));
                 Call("AddLovinFinished", Owner, new Action<Pawn, IReadOnlyList<Pawn>>(Finished));
                 Call("AddPregnancyHandler", Owner, new Func<Pawn, Pawn, bool>(Pregnancy));
-                Call("AddStartCheck", BrokenOwner, new Func<Pawn, string>(Broken));
+                // One of each kind that throws, each asked after srltest.api's (by name, as neither is a loaded mod).
+                Call("AddStartCheck", BrokenOwner, new Func<Pawn, string>(BrokenStart));
+                Call("AddPartnerCheck", BrokenOwner, new Func<Pawn, Pawn, string>(BrokenPartner));
+                Call("AddLovinFinished", BrokenOwner, new Action<Pawn, IReadOnlyList<Pawn>>(BrokenFinished));
+                Call("AddPregnancyHandler", BrokenOwner, new Func<Pawn, Pawn, bool>(BrokenPregnancy));
+                Call("AddStartCheck", OtherOwner, new Func<Pawn, string>(OtherModCheck));
+                Call("AddPregnancyHandler", OtherOwner, new Func<Pawn, Pawn, bool>(OtherPregnancy));
                 Call("AddStartCheck", LoadedOwner, new Func<Pawn, string>(LoadedModCheck));
                 return "registered";
             }
@@ -80,6 +92,12 @@ namespace SRLTest
             return null;
         }
 
+        private static string OtherModCheck(Pawn pawn)
+        {
+            callOrder.Add(OtherOwner);
+            return null;
+        }
+
         private static string PartnerCheck(Pawn pawn, Pawn partner)
         {
             partnerCalls.Add((pawn, partner));
@@ -98,34 +116,59 @@ namespace SRLTest
             return take;
         }
 
-        private static string Broken(Pawn pawn)
+        // A second pregnancy handler, from a loaded mod, so asked before srltest.api's.
+        private static bool OtherPregnancy(Pawn pawn, Pawn partner)
         {
-            brokenCalls++;
-            throw new InvalidOperationException("the test's broken start check");
+            bool take = otherTakesPregnancyOf.Contains(pawn) && otherTakesPregnancyOf.Contains(partner);
+            otherPregnancyCalls.Add((pawn, partner, take));
+            return take;
         }
+
+        private static Exception Broken(string kind)
+        {
+            brokenCalls[kind] = brokenCalls.TryGetValue(kind, 0) + 1;
+            return new InvalidOperationException("the test's broken " + kind);
+        }
+
+        private static string BrokenStart(Pawn pawn) => throw Broken("start check");
+        private static string BrokenPartner(Pawn pawn, Pawn partner) => throw Broken("partner check");
+        private static void BrokenFinished(Pawn pawn, IReadOnlyList<Pawn> partners) => throw Broken("lovin'-finished callback");
+        private static bool BrokenPregnancy(Pawn pawn, Pawn partner) => throw Broken("pregnancy handler");
     }
 
-    // SameRoomLovinAPI, used by a stand-in mod (ApiTestRegistration): its start and partner checks rule pawns out of
-    // this mod's lovin' (a shared bed included), duplicates are ignored, a callback that throws is turned off with a
-    // warning, its lovin'-finished callback gets each pawn once with its partners, its pregnancy handler takes the roll
-    // when it says so, registrations are asked in load order, and the queries see who is in lovin', also right after
-    // one side's job ends. Needs diagnostic logging on in the scratch settings.
+    // SameRoomLovinAPI, used by stand-in mods (ApiTestRegistration): its start and partner checks rule pawns out of
+    // this mod's lovin' (a shared bed included), duplicates are ignored, a callback of any kind that throws is turned off
+    // with a warning while the others carry on, its lovin'-finished callback gets each pawn once with its partners, the
+    // first pregnancy handler to take a roll ends it, registrations are asked in load order (two loaded mods, then
+    // owners that aren't loaded mods), and the queries see who is in lovin', also right after one side's job ends. Then
+    // the game is saved and loaded, and the registrations still apply to the loaded game's pawns. Needs diagnostic
+    // logging on in the scratch settings, and the test mod srltest.apiother loaded after the harness.
     public class SRLApiTestComponent : GameComponent
     {
         private const string P = "[SRLTEST] ";
         private const string D = "[Same Room Lovin'] ";
+        private const string SaveName = "srltest-api";
         private const int Calls = 40;
+        private const string ApiHeader = "  Other mods using this mod's API (SameRoomLovinAPI v1):";
+        private const string BrokenKinds = "start check, partner check, lovin'-finished callback, pregnancy handler";
+        private static readonly string[] Kinds = BrokenKinds.Split(new[] { ", " }, StringSplitOptions.None);
 
-        private enum Stage { Start, Wait, Running, Again, Interrupt, Done }
+        private enum Stage { Start, Wait, Running, Again, Interrupt, BackToBed, Saving, Loading, AfterLoad, AfterLoadRunning, Done }
+
+        // Static, as loading the saved game makes the component anew.
+        private static Stage stage = Stage.Start;
+        private static int stageTick, runErrorBaseline, quitFrame;
+        private static bool anyFail, finished, quitRequested;
+        private static readonly List<string> outcomes = new List<string>();
+        private static readonly List<Pawn> pawns = new List<Pawn>();
+        private static Pawn a, b, c, d, e, f, g;
+        private static Building_Bed[] beds;
+        private static int[] pawnIds;
+        private static Game gameBeforeReload;
+        // The broken callbacks' warnings, collected as the run goes: the log keeps only its last 1000 messages.
+        private static readonly HashSet<LogMessage> brokenWarnings = new HashSet<LogMessage>();
 
         private readonly bool active;
-        private Stage stage = Stage.Start;
-        private int stageTick, runErrorBaseline, quitFrame;
-        private bool anyFail, finished, quitRequested;
-        private readonly List<string> outcomes = new List<string>();
-        private readonly List<Pawn> pawns = new List<Pawn>();
-        private Pawn a, b, c, d, e, f, g;
-        private Building_Bed[] beds;
 
         public SRLApiTestComponent(Game game)
         {
@@ -140,6 +183,92 @@ namespace SRLTest
         private static bool InLovin(Pawn p) => p.CurJobDef == JobDefOf.Lovin || (p.CurJobDef?.defName.StartsWith("SRL_Lovin") ?? false);
         private static string Names(IEnumerable<Pawn> ps) => string.Join("/", ps.Select(p => p.LabelShort));
         private static bool SameSet(IEnumerable<Pawn> x, params Pawn[] y) => x.Count() == y.Length && y.All(x.Contains);
+        private static int LoadIndex(string packageId) => LoadedModManager.RunningModsListForReading.FindIndex(m => m.PackageId == packageId);
+
+        // Exactly these rolls, each once: a duplicate, a missing direction or a stray pair fails.
+        private static bool SameRolls(List<(Pawn pawn, Pawn partner, bool taken)> got, List<(Pawn pawn, Pawn partner, bool taken)> expected) =>
+            got.Count == expected.Count && expected.All(x => got.Count(y => y == x) == 1);
+
+        private static string Rolls(List<(Pawn pawn, Pawn partner, bool taken)> rolls) =>
+            rolls.Count + " calls: " + string.Join(", ", rolls.Select(x => x.pawn.LabelShort + "+" + x.partner.LabelShort + "=" + (x.taken ? "taken" : "declined")));
+
+        private static string BrokenCounts() => string.Join(", ", Kinds.Select(k => k + " " + ApiTestRegistration.brokenCalls.TryGetValue(k, 0)));
+
+        private static void NoteBrokenWarnings()
+        {
+            foreach (LogMessage m in Log.Messages.ToList())
+                if (m.text.StartsWith(D + ApiTestRegistration.BrokenOwner + "'s ")) brokenWarnings.Add(m);
+        }
+
+        // Logs a fresh diagnostic report and returns its lines on the API, its header included.
+        private static List<string> ApiReportLines(out LogMessage report)
+        {
+            ModType("SameRoomLovin.SRL_Diagnostics").GetMethod("Report", BindingFlags.Public | BindingFlags.Static).Invoke(null, null);
+            report = DiagLines().LastOrDefault(m => m.text.StartsWith(D + "Diagnostic report"));
+            return report?.text.Split('\n').SkipWhile(l => l != ApiHeader).Take(5).ToList() ?? new List<string>();
+        }
+
+        private static List<string> ExpectedApiLines(string broken) => new List<string>
+        {
+            ApiHeader,
+            "    " + ApiTestRegistration.LoadedOwner + ": start check",
+            "    " + ApiTestRegistration.OtherOwner + ": start check, pregnancy handler",
+            "    " + ApiTestRegistration.Owner + ": start check, partner check, lovin'-finished callback, pregnancy handler",
+            "    " + ApiTestRegistration.BrokenOwner + ": " + broken,
+        };
+
+        // The rolls each pregnancy handler should see in one round: srltest.apiother is a loaded mod, so it is asked
+        // first, for every roll, and takes e and f's; srltest.api is asked for the rest and takes c and d's; the rolls
+        // both leave go on to the broken handler, if it still runs, and then to this mod.
+        private static List<(Pawn pawn, Pawn partner, bool taken)> ExpectedOtherRolls() => new List<(Pawn pawn, Pawn partner, bool taken)>
+        {
+            (c, d, false), (d, c, false), (e, f, true), (f, e, true), (e, g, false), (g, e, false), (f, g, false), (g, f, false),
+        };
+
+        private static List<(Pawn pawn, Pawn partner, bool taken)> ExpectedApiRolls() => new List<(Pawn pawn, Pawn partner, bool taken)>
+        {
+            (c, d, true), (d, c, true), (e, g, false), (g, e, false), (f, g, false), (g, f, false),
+        };
+
+        private static void SetCallbackPawns()
+        {
+            ApiTestRegistration.blockedStarters.Clear();
+            ApiTestRegistration.blockedPartners.Clear();
+            ApiTestRegistration.takePregnancyOf.Clear();
+            ApiTestRegistration.otherTakesPregnancyOf.Clear();
+            ApiTestRegistration.blockedStarters.Add(a);
+            ApiTestRegistration.blockedPartners.Add(d);
+            ApiTestRegistration.takePregnancyOf.UnionWith(new[] { c, d });
+            ApiTestRegistration.otherTakesPregnancyOf.UnionWith(new[] { e, f });
+        }
+
+        // Gives b (shared bed), d (separate beds, with c) and e (group, with f and g) a lovin' job and starts them.
+        private static bool StartLovin()
+        {
+            Job shared = Enumerable.Range(0, Calls).Select(_ => GiveLovinJob(b, 0)).FirstOrDefault(x => x != null);
+            Job separate = Enumerable.Range(0, Calls).Select(_ => GiveLovinJob(d, 0)).FirstOrDefault(x => x != null);
+            Job group = Enumerable.Range(0, Calls).Select(_ => GiveLovinJob(e, 100)).FirstOrDefault(x => x != null);
+            ModType("SameRoomLovin.SRL_Settings").GetField("groupChance", BindingFlags.Public | BindingFlags.Static).SetValue(null, 0);
+            if (shared == null || separate == null || group == null) return false;
+            ApiTestRegistration.finishedCalls.Clear();
+            ApiTestRegistration.pregnancyCalls.Clear();
+            ApiTestRegistration.otherPregnancyCalls.Clear();
+            b.jobs.StartJob(shared, JobCondition.InterruptForced);
+            d.jobs.StartJob(separate, JobCondition.InterruptForced);
+            e.jobs.StartJob(group, JobCondition.InterruptForced);
+            return true;
+        }
+
+        // Once per pawn of this mod's lovin', with its partners; nothing for vanilla's job in the shared bed.
+        private static bool FinishedRight(out string detail)
+        {
+            List<(Pawn pawn, List<Pawn> partners)> calls = ApiTestRegistration.finishedCalls;
+            bool Once(Pawn p, params Pawn[] with) => calls.Count(x => x.pawn == p) == 1 && SameSet(calls.First(x => x.pawn == p).partners, with);
+            detail = calls.Count + " calls: " + string.Join(", ", calls.Select(x => x.pawn.LabelShort + "[" + Names(x.partners) + "]")) + " (expected none for the shared bed's vanilla job)";
+            return calls.Count == 5 && Once(c, d) && Once(d, c) && Once(e, f, g) && Once(f, e, g) && Once(g, e, f);
+        }
+
+        private static Pawn FindPawn(int id) => Find.CurrentMap.mapPawns.AllPawns.FirstOrDefault(p => p.thingIDNumber == id);
 
         private static object Api(string method, params object[] args) => ApiTestRegistration.Api.GetMethod(method, BindingFlags.Public | BindingFlags.Static).Invoke(null, args);
         private static bool IsLovinJob(JobDef def) => (bool)Api("IsLovinJob", def);
@@ -222,6 +351,19 @@ namespace SRLTest
             try
             {
                 if (stage == Stage.Start) Start();
+                else if (stage == Stage.Saving)
+                {
+                    // Save now, load on a later frame: LoadGame disposes the current game at once.
+                    GameDataSaveLoader.SaveGame(SaveName);
+                    NextStage(Stage.Loading);
+                }
+                else if (stage == Stage.Loading)
+                {
+                    Log.Message(P + "saved '" + SaveName + "'; loading it");
+                    gameBeforeReload = Current.Game;
+                    stage = Stage.AfterLoad;
+                    GameDataSaveLoader.LoadGame(SaveName);
+                }
                 else if (Find.TickManager.CurTimeSpeed != TimeSpeed.Superfast) Find.TickManager.CurTimeSpeed = TimeSpeed.Superfast;
             }
             catch (Exception ex) { Finish("exception in stage " + stage + ": " + ex); }
@@ -256,12 +398,8 @@ namespace SRLTest
 
             bool diagOn = (bool)ModType("SameRoomLovin.SRL_Settings").GetField("diagnosticLogging").GetValue(null);
             LogMessage report = DiagLines().FirstOrDefault(m => m.text.StartsWith(D + "Diagnostic report"));
-            List<string> apiLines = report?.text.Split('\n').SkipWhile(l => !l.StartsWith("  Other mods using this mod's API")).Take(4).ToList() ?? new List<string>();
-            Outcome("diagnostics-report-lists", diagOn && report != null && report.type == LogMessageType.Message && apiLines.Count == 4
-                && apiLines[0] == "  Other mods using this mod's API (SameRoomLovinAPI v1):"
-                && apiLines[1] == "    srltest.harness: start check"
-                && apiLines[2] == "    srltest.api: start check, partner check, lovin'-finished callback, pregnancy handler"
-                && apiLines[3] == "    srltest.api.broken: start check",
+            List<string> apiLines = report?.text.Split('\n').SkipWhile(l => l != ApiHeader).Take(5).ToList() ?? new List<string>();
+            Outcome("diagnostics-report-lists", diagOn && report != null && report.type == LogMessageType.Message && apiLines.SequenceEqual(ExpectedApiLines(BrokenKinds)),
                 "diagnosticLogging=" + diagOn + "; startup report " + (report == null ? "missing" : "logged as " + report.type) + "; " + string.Join(" | ", apiLines));
 
             string[] lovinJobs = { "Lovin", "SRL_Lovin_Standard", "SRL_Lovin_Group_Primary", "SRL_Lovin_Group_Secondary" };
@@ -303,6 +441,7 @@ namespace SRLTest
             e.relations.AddDirectRelation(PawnRelationDefOf.Lover, g);
             string bedBans = SRLTestIdeo.ClearBedSharingBans(pawns);
             beds = new[] { doubleBed, doubleBed }.Concat(singles).ToArray();
+            pawnIds = pawns.Select(p => p.thingIDNumber).ToArray();
             for (int k = 0; k < pawns.Count; k++) pawns[k].ownership.ClaimBedIfNonMedical(beds[k]);
             foreach (Pawn p in pawns) p.jobs.StopAll();
             for (int k = 0; k < pawns.Count; k++) pawns[k].jobs.StartJob(JobMaker.MakeJob(JobDefOf.LayDown, beds[k]), JobCondition.InterruptForced);
@@ -321,10 +460,7 @@ namespace SRLTest
                     {
                         if (pawns.Any(p => p.CurrentBed() == null)) { Finish("pawns not in bed: " + string.Join(", ", pawns.Select(p => p.LabelShort + "=" + (p.CurrentBed() != null)))); return; }
                         foreach (Pawn p in pawns) p.mindState.canLovinTick = -1;
-                        ApiTestRegistration.blockedStarters.Add(a);
-                        ApiTestRegistration.blockedPartners.Add(d);
-                        ApiTestRegistration.takePregnancyOf.Add(c);
-                        ApiTestRegistration.takePregnancyOf.Add(d);
+                        SetCallbackPawns();
                         ApiTestRegistration.startCalls.Clear();
                         ApiTestRegistration.partnerCalls.Clear();
 
@@ -346,38 +482,36 @@ namespace SRLTest
                         int cStartCalls = ApiTestRegistration.startCalls.TryGetValue(c, 0);
                         Outcome("duplicate-ignored", cStartCalls == Calls, "start check called " + cStartCalls + " times for " + Calls + " calls for " + c.LabelShort);
 
-                        // A loaded mod's check comes before owners that aren't loaded mods, though it registered last.
+                        // Loaded mods' checks come first, in load order: the harness, then srltest.apiother, which loads
+                        // after it, though they registered in the other order and their names sort the other way. Then
+                        // owners that aren't loaded mods.
                         ApiTestRegistration.callOrder.Clear();
                         GiveLovinJob(c, 0);
                         string order = string.Join(", ", ApiTestRegistration.callOrder);
-                        Outcome("load-order", order == ApiTestRegistration.LoadedOwner + ", " + ApiTestRegistration.Owner,
-                            "start checks asked for one call, in this order: " + order + " (" + ApiTestRegistration.LoadedOwner + " registered last)");
+                        string expectedOrder = ApiTestRegistration.LoadedOwner + ", " + ApiTestRegistration.OtherOwner + ", " + ApiTestRegistration.Owner;
+                        int harnessAt = LoadIndex(ApiTestRegistration.LoadedOwner), otherAt = LoadIndex(ApiTestRegistration.OtherOwner);
+                        Outcome("load-order", order == expectedOrder && harnessAt >= 0 && otherAt > harnessAt,
+                            "start checks asked for one call, in this order: " + order + " (expected " + expectedOrder + "); load order "
+                            + ApiTestRegistration.LoadedOwner + "=" + harnessAt + ", " + ApiTestRegistration.OtherOwner + "=" + otherAt + " (-1: not loaded)");
 
-                        // The broken check threw once, was turned off with a warning, and the rest carried on.
-                        LogMessage warning = Log.Messages.ToList().LastOrDefault(m => m.text.StartsWith(D + "srltest.api.broken's start check failed and is turned off."));
-                        MethodInfo reportMethod = ModType("SameRoomLovin.SRL_Diagnostics").GetMethod("Report", BindingFlags.Public | BindingFlags.Static);
-                        reportMethod.Invoke(null, null);
-                        LogMessage report = DiagLines().LastOrDefault(m => m.text.StartsWith(D + "Diagnostic report"));
-                        string brokenLine = report?.text.Split('\n').FirstOrDefault(l => l.StartsWith("    srltest.api.broken:")) ?? "(missing)";
-                        Outcome("failing-callback-turned-off", ApiTestRegistration.brokenCalls == 1 && warning?.type == LogMessageType.Warning
-                                                               && brokenLine == "    srltest.api.broken: start check (failed, turned off)" && report?.type == LogMessageType.Warning,
-                            "broken check called " + ApiTestRegistration.brokenCalls + " time(s); warning " + (warning == null ? "missing" : "logged as " + warning.type)
-                            + "; report again, logged as " + report?.type + ": " + brokenLine);
+                        // The broken start check threw once, was turned off with a warning, and the rest carried on.
+                        NoteBrokenWarnings();
+                        LogMessage warning = brokenWarnings.LastOrDefault(m => m.text.StartsWith(D + "srltest.api.broken's start check failed and is turned off."));
+                        List<string> apiLines = ApiReportLines(out LogMessage report);
+                        string expectedLine = ExpectedApiLines("start check (failed, turned off), partner check, lovin'-finished callback, pregnancy handler")[4];
+                        int brokenStarts = ApiTestRegistration.brokenCalls.TryGetValue("start check", 0);
+                        Outcome("failing-callback-turned-off", brokenStarts == 1 && warning?.type == LogMessageType.Warning
+                                                               && apiLines.Count == 5 && apiLines[4] == expectedLine && report?.type == LogMessageType.Warning,
+                            "broken start check called " + brokenStarts + " time(s); warning " + (warning == null ? "missing" : "logged as " + warning.type)
+                            + "; report again, logged as " + report?.type + ": " + (apiLines.Count == 5 ? apiLines[4] : "(missing)"));
 
-                        Job shared = Enumerable.Range(0, Calls).Select(_ => GiveLovinJob(b, 0)).FirstOrDefault(x => x != null);
-                        Job separate = Enumerable.Range(0, Calls).Select(_ => GiveLovinJob(d, 0)).FirstOrDefault(x => x != null);
-                        Job group = Enumerable.Range(0, Calls).Select(_ => GiveLovinJob(e, 100)).FirstOrDefault(x => x != null);
-                        ModType("SameRoomLovin.SRL_Settings").GetField("groupChance", BindingFlags.Public | BindingFlags.Static).SetValue(null, 0);
-                        Outcome("jobs-given", shared?.def == JobDefOf.Lovin && shared.targetA.Thing == a && separate?.def.defName == "SRL_Lovin_Standard" && separate.targetA.Thing == c
-                                              && group?.def.defName == "SRL_Lovin_Group_Primary",
+                        bool started = StartLovin();
+                        Job shared = b.CurJob, separate = d.CurJob, group = e.CurJob;
+                        Outcome("jobs-given", started && shared?.def == JobDefOf.Lovin && shared.targetA.Thing == a && separate?.def.defName == "SRL_Lovin_Standard"
+                                              && separate.targetA.Thing == c && group?.def.defName == "SRL_Lovin_Group_Primary",
                             b.LabelShort + " " + shared?.def.defName + " with " + shared?.targetA.Thing?.LabelShort + "; " + d.LabelShort + " " + separate?.def.defName + " with "
                             + separate?.targetA.Thing?.LabelShort + "; " + e.LabelShort + " " + group?.def.defName);
-                        if (shared == null || separate == null || group == null) { Finish("the giver gave no job to start"); return; }
-                        ApiTestRegistration.finishedCalls.Clear();
-                        ApiTestRegistration.pregnancyCalls.Clear();
-                        b.jobs.StartJob(shared, JobCondition.InterruptForced);
-                        d.jobs.StartJob(separate, JobCondition.InterruptForced);
-                        e.jobs.StartJob(group, JobCondition.InterruptForced);
+                        if (!started) { Finish("the giver gave no job to start"); return; }
                     }
                     NextStage(Stage.Running);
                     return;
@@ -399,22 +533,32 @@ namespace SRLTest
                     if (t <= 30 || (pawns.Any(InLovin) && t < 6000)) return;
                     {
                         if (pawns.Any(InLovin)) { Finish("lovin' still running after 6000 ticks: " + string.Join(", ", pawns.Select(p => p.LabelShort + "=" + p.CurJobDef?.defName))); return; }
-                        // Once per pawn of this mod's lovin', with its partners; nothing for vanilla's job.
-                        List<(Pawn pawn, List<Pawn> partners)> calls = ApiTestRegistration.finishedCalls;
-                        bool Once(Pawn p, params Pawn[] with) => calls.Count(x => x.pawn == p) == 1 && SameSet(calls.First(x => x.pawn == p).partners, with);
-                        Outcome("lovin-finished", calls.Count == 5 && Once(c, d) && Once(d, c) && Once(e, f, g) && Once(f, e, g) && Once(g, e, f),
-                            calls.Count + " calls: " + string.Join(", ", calls.Select(x => x.pawn.LabelShort + "[" + Names(x.partners) + "]")) + " (expected none for the shared bed's vanilla job)");
+                        Outcome("lovin-finished", FinishedRight(out string finishedDetail), finishedDetail);
 
-                        // Asked in each pawn's outcome: taken for c and d, left to this mod for the group.
-                        List<(Pawn pawn, Pawn partner, bool taken)> rolls = ApiTestRegistration.pregnancyCalls;
-                        bool rollsRight = rolls.Count == 8 && rolls.Count(x => x.taken) == 2 && rolls.Where(x => x.taken).All(x => (x.pawn == c && x.partner == d) || (x.pawn == d && x.partner == c))
-                                          && rolls.Count(x => !x.taken && new[] { e, f, g }.Contains(x.pawn) && new[] { e, f, g }.Contains(x.partner)) == 6;
+                        // Each handler is asked once in each pawn's outcome with each partner, until one takes the roll.
                         string cOutcome = LastDiag(D + c.LabelShort + " gets lovin' with " + d.LabelShort + ": ");
                         string eOutcome = LastDiag(D + e.LabelShort + "'s group lovin' outcomes.");
-                        Outcome("pregnancy-handler", rollsRight && cOutcome.Contains("pregnancy left to srltest.api") && eOutcome.Contains("the full outcome; pregnancy") && !eOutcome.Contains("left to srltest.api"),
-                            rolls.Count + " calls: " + string.Join(", ", rolls.Select(x => x.pawn.LabelShort + "+" + x.partner.LabelShort + "=" + (x.taken ? "taken" : "declined"))) + "; " + cOutcome + " || " + eOutcome);
-                        Outcome("diagnostics-outcome-lines", cOutcome.Contains("end-of-lovin' callbacks of srltest.api") && eOutcome.Contains("end-of-lovin' callbacks of srltest.api"),
-                            "outcome messages name the callback's owner: " + cOutcome + " || " + eOutcome);
+                        string toOther = "With " + f.LabelShort + ": the full outcome; pregnancy left to srltest.apiother.";
+                        string withG = "With " + g.LabelShort + ": the full outcome; pregnancy ";
+                        Outcome("pregnancy-handler", SameRolls(ApiTestRegistration.pregnancyCalls, ExpectedApiRolls()) && cOutcome.Contains("; pregnancy left to srltest.api;"),
+                            "srltest.api's handler: " + Rolls(ApiTestRegistration.pregnancyCalls) + " (expected c and d's taken, and the four with g declined); " + cOutcome);
+                        Outcome("competing-pregnancy-handlers", SameRolls(ApiTestRegistration.otherPregnancyCalls, ExpectedOtherRolls()) && eOutcome.Contains(toOther)
+                                                                && eOutcome.Contains(withG) && !eOutcome.Contains(withG + "left to"),
+                            "srltest.apiother's handler, asked first: " + Rolls(ApiTestRegistration.otherPregnancyCalls) + " (expected all 8, e and f's taken); " + eOutcome);
+                        Outcome("diagnostics-outcome-lines", cOutcome.Contains("end-of-lovin' callbacks of srltest.api") && eOutcome.Contains("end-of-lovin' callbacks of srltest.api")
+                                                             && !cOutcome.Contains("srltest.api.broken") && !eOutcome.Contains("srltest.api.broken"),
+                            "outcome messages name the callback's owner, and not the broken one: " + cOutcome + " || " + eOutcome);
+
+                        // Each kind of broken callback threw once, was turned off with a warning naming its owner and
+                        // kind, and the callbacks around it carried on (the checks above).
+                        NoteBrokenWarnings();
+                        List<string> apiLines = ApiReportLines(out LogMessage report);
+                        List<string> expectedLines = ExpectedApiLines(string.Join(", ", Kinds.Select(k => k + " (failed, turned off)")));
+                        bool eachOnce = Kinds.All(k => ApiTestRegistration.brokenCalls.TryGetValue(k, 0) == 1
+                                                       && brokenWarnings.Count(m => m.type == LogMessageType.Warning && m.text.StartsWith(D + "srltest.api.broken's " + k + " failed and is turned off.")) == 1);
+                        Outcome("failing-callbacks-each-kind", eachOnce && brokenWarnings.Count == Kinds.Length && apiLines.SequenceEqual(expectedLines),
+                            "broken calls: " + BrokenCounts() + "; " + brokenWarnings.Count + " warning(s): " + string.Join(" | ", brokenWarnings.Select(m => m.type + " " + m.text.Substring(D.Length).Split(new[] { " failed" }, StringSplitOptions.None)[0]))
+                            + "; report: " + (apiLines.Count == 5 ? apiLines[4] : "(missing)"));
                     }
                     // A second round, to end one side of each lovin' and ask the other side straight away.
                     for (int k = 0; k < pawns.Count; k++)
@@ -430,14 +574,7 @@ namespace SRLTest
                     {
                         if (pawns.Any(p => p.CurrentBed() == null)) { Finish("pawns not back in bed: " + string.Join(", ", pawns.Select(p => p.LabelShort + "=" + (p.CurrentBed() != null)))); return; }
                         foreach (Pawn p in pawns) p.mindState.canLovinTick = -1;
-                        Job shared = Enumerable.Range(0, Calls).Select(_ => GiveLovinJob(b, 0)).FirstOrDefault(x => x != null);
-                        Job separate = Enumerable.Range(0, Calls).Select(_ => GiveLovinJob(d, 0)).FirstOrDefault(x => x != null);
-                        Job group = Enumerable.Range(0, Calls).Select(_ => GiveLovinJob(e, 100)).FirstOrDefault(x => x != null);
-                        ModType("SameRoomLovin.SRL_Settings").GetField("groupChance", BindingFlags.Public | BindingFlags.Static).SetValue(null, 0);
-                        if (shared == null || separate == null || group == null) { Finish("the giver gave no job for the second round"); return; }
-                        b.jobs.StartJob(shared, JobCondition.InterruptForced);
-                        d.jobs.StartJob(separate, JobCondition.InterruptForced);
-                        e.jobs.StartJob(group, JobCondition.InterruptForced);
+                        if (!StartLovin()) { Finish("the giver gave no job for the second round"); return; }
                     }
                     NextStage(Stage.Interrupt);
                     return;
@@ -464,7 +601,64 @@ namespace SRLTest
                             + g.LabelShort + " and " + e.LabelShort + ", nobody)");
                     }
                     if (t < 120) return;
+                    // Back to bed, held on cooldown, then saved and loaded.
+                    for (int k = 0; k < pawns.Count; k++)
                     {
+                        pawns[k].mindState.canLovinTick = Now + 1000000;
+                        pawns[k].jobs.StartJob(JobMaker.MakeJob(JobDefOf.LayDown, beds[k]), JobCondition.InterruptForced);
+                    }
+                    NextStage(Stage.BackToBed);
+                    return;
+
+                case Stage.BackToBed:
+                    if (t < 60 || (pawns.Any(p => p.CurrentBed() == null) && t < 600)) return;
+                    if (pawns.Any(p => p.CurrentBed() == null)) { Finish("pawns not back in bed before saving: " + string.Join(", ", pawns.Select(p => p.LabelShort + "=" + (p.CurrentBed() != null)))); return; }
+                    stage = Stage.Saving; // GameComponentUpdate saves and loads
+                    return;
+
+                case Stage.AfterLoad:
+                    if (Current.Game == gameBeforeReload) return; // the old game can still tick before the load replaces it
+                    {
+                        List<Pawn> loaded = pawnIds.Select(FindPawn).ToList();
+                        if (loaded.Any(p => p == null)) { Finish("test pawns not found after loading"); return; }
+                        pawns.Clear();
+                        pawns.AddRange(loaded);
+                        a = pawns[0]; b = pawns[1]; c = pawns[2]; d = pawns[3]; e = pawns[4]; f = pawns[5]; g = pawns[6];
+                        if (pawns.Any(p => p.CurrentBed() == null)) { Finish("pawns not in bed after loading: " + string.Join(", ", pawns.Select(p => p.LabelShort + "=" + (p.CurrentBed() != null)))); return; }
+                        foreach (Pawn p in pawns) p.mindState.canLovinTick = -1;
+                        // The registrations belong to the API, not to the game: they apply to the loaded game's pawns,
+                        // and the broken callbacks stay off.
+                        SetCallbackPawns();
+                        string brokenBefore = BrokenCounts();
+                        int aJobs = Enumerable.Range(0, Calls).Count(_ => GiveLovinJob(a, 0) != null);
+                        int cJobs = Enumerable.Range(0, Calls).Count(_ => GiveLovinJob(c, 0) != null);
+                        string aLine = LastDiag(D + a.LabelShort + " starts no lovin'");
+                        string cLine = LastDiag(D + c.LabelShort + " starts no lovin' with " + d.LabelShort);
+                        ApiTestRegistration.callOrder.Clear();
+                        GiveLovinJob(c, 0);
+                        string order = string.Join(", ", ApiTestRegistration.callOrder);
+                        string expectedOrder = ApiTestRegistration.LoadedOwner + ", " + ApiTestRegistration.OtherOwner + ", " + ApiTestRegistration.Owner;
+                        List<string> apiLines = ApiReportLines(out _);
+                        List<string> expectedLines = ExpectedApiLines(string.Join(", ", Kinds.Select(k => k + " (failed, turned off)")));
+                        Outcome("registrations-after-reload", aJobs == 0 && aLine.Contains(ApiTestRegistration.StartReason) && cJobs == 0 && cLine.Contains(ApiTestRegistration.PartnerReason)
+                                                              && order == expectedOrder && BrokenCounts() == brokenBefore && apiLines.SequenceEqual(expectedLines),
+                            a.LabelShort + " got " + aJobs + " and " + c.LabelShort + " " + cJobs + " lovin' jobs in " + Calls + " calls each; start checks asked in this order: " + order
+                            + "; broken calls " + BrokenCounts() + " (before: " + brokenBefore + "); report: " + string.Join(" | ", apiLines.Skip(1)));
+                        if (!StartLovin()) { Finish("the giver gave no job after loading"); return; }
+                    }
+                    NextStage(Stage.AfterLoadRunning);
+                    return;
+
+                case Stage.AfterLoadRunning:
+                    if (t <= 30 || (pawns.Any(InLovin) && t < 6000)) return;
+                    {
+                        if (pawns.Any(InLovin)) { Finish("lovin' after loading still running after 6000 ticks: " + string.Join(", ", pawns.Select(p => p.LabelShort + "=" + p.CurJobDef?.defName))); return; }
+                        bool finishedRight = FinishedRight(out string finishedDetail);
+                        bool rollsRight = SameRolls(ApiTestRegistration.pregnancyCalls, ExpectedApiRolls()) && SameRolls(ApiTestRegistration.otherPregnancyCalls, ExpectedOtherRolls());
+                        bool brokenStayedOff = Kinds.All(k => ApiTestRegistration.brokenCalls.TryGetValue(k, 0) == 1);
+                        Outcome("callbacks-after-reload", finishedRight && rollsRight && brokenStayedOff,
+                            "lovin'-finished: " + finishedDetail + "; srltest.apiother's handler " + Rolls(ApiTestRegistration.otherPregnancyCalls) + "; srltest.api's handler "
+                            + Rolls(ApiTestRegistration.pregnancyCalls) + "; broken calls " + BrokenCounts());
                         List<string> runErrors = Errors().Skip(runErrorBaseline).Select(m => m.text.Split('\n')[0]).ToList();
                         Outcome("no-errors", runErrors.Count == 0, runErrors.Count + " error(s) logged during the run" + (runErrors.Count == 0 ? "" : ": " + string.Join(" | ", runErrors.Take(5))));
                     }

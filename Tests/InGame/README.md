@@ -9,7 +9,8 @@ Requirements:
 - macOS, with RimWorld 1.7 from Steam in its default place (or set `RIMWORLD_DIR`).
 - The .NET 10 SDK, as for building the mod.
 - A Steam subscription to [Harmony](https://steamcommunity.com/sharedfiles/filedetails/?id=2009463077): the harness is built against its `0Harmony.dll`.
-- For the `rotr`, `intimacy` and `wbr` scenarios, subscriptions to [Romance On The Rim](https://steamcommunity.com/sharedfiles/filedetails/?id=2654432921), [Intimacy - Friends n' Lovers](https://steamcommunity.com/sharedfiles/filedetails/?id=3498422643) and [Way Better Romance](https://steamcommunity.com/sharedfiles/filedetails/?id=2877731755). Without them, those scenarios are skipped.
+- For the scenarios with other lovin' mods, subscriptions to them: [Romance On The Rim](https://steamcommunity.com/sharedfiles/filedetails/?id=2654432921) (`rotr`, `reload-rotr`), [Intimacy - Friends n' Lovers](https://steamcommunity.com/sharedfiles/filedetails/?id=3498422643) (`intimacy`, `reload-intimacy`), [Way Better Romance](https://steamcommunity.com/sharedfiles/filedetails/?id=2877731755) (`wbr`, `reload-wbr`), and [Vanilla Races Expanded - Highmate](https://steamcommunity.com/sharedfiles/filedetails/?id=2995385834) with the [Vanilla Expanded Framework](https://steamcommunity.com/sharedfiles/filedetails/?id=2023507013) (`highmate`). Without them, those scenarios are skipped.
+- Some scenarios need a DLC: `fixes` needs Biotech and Anomaly (pregnancy, the pleasure pulse), and `intimacy`, `reload-intimacy` and `highmate` need Biotech (both mods require it). Without it, those scenarios are skipped. The others need no DLC.
 
 From the repository root, run all scenarios:
 
@@ -23,7 +24,17 @@ Or only some:
 Tests/InGame/run.sh intimacy rotr
 ```
 
-Each scenario takes about 20 to 40 seconds. The script prints every check, then a summary, and exits with 1 if any scenario failed. The game's log from each scenario is kept in `$TMPDIR/srl-ingame-tests/results/player-<scenario>.log`.
+Each scenario takes about 20 to 60 seconds. The script prints every check, then a summary, and exits with 1 if any scenario failed. A scenario passes only when the game's log is from that launch (the script tags each launch on the command line, which the log records), the game quit by itself with status 0, the scenario logged `RESULT PASS`, and the log has no `ERROR` record from any source. The scenarios' deliberate failures are logged as warnings, so a passing run has none. The game's log from each scenario is kept in `$TMPDIR/srl-ingame-tests/results/player-<scenario>.log`.
+
+A skipped scenario is listed as `SKIPPED` with what it needs, apart from passes and failures, and doesn't make the script exit with 1. The script skips a scenario before starting the game when a Workshop mod isn't subscribed or a DLC isn't installed. The harness checks the DLCs again in the game: when one isn't active, it logs `RESULT SKIP` with the reason instead of running the scenario.
+
+To test as a player who doesn't own a DLC would, leave it out (`Royalty`, `Ideology`, `Biotech`, `Anomaly` or `Odyssey`; repeat the option for more than one):
+
+```bash
+Tests/InGame/run.sh --without-dlc Biotech single group api reload
+```
+
+The mods then go in the throwaway `ModsConfig.xml` instead of on the command line, as `-mod=` always loads every installed DLC.
 
 To show that a new check catches a bug, run it on the build from before the fix first:
 
@@ -38,7 +49,8 @@ Tests/InGame/run.sh --dll /tmp/old.dll intimacy
 ### What it changes, and puts back
 
 - It builds the mod with `-p:DeployToRimWorld=true`, which updates `1.7/Assemblies/SameRoomLovin.dll` here and replaces `Mods/SameRoomLovin-Continued`. Your copy of that folder is backed up first and put back afterwards (or removed, if there was none).
-- It adds the harness, three test mods and copies of the Workshop mods it needs to `Mods/`, in folders named `SRLTest_*`, and removes them afterwards. Copies are needed because `-mod=` loads only mods in the `Mods` folder.
+- It adds the harness, four test mods and copies of the Workshop mods it needs to `Mods/`, in folders named `SRLTest_*`, and removes them afterwards. Copies are needed because `-mod=` loads only mods in the `Mods` folder.
+- For the `german` scenario, it puts a test-only German translation (`Languages/German` here) into `Mods/SameRoomLovin-Continued/Languages/German`, and removes it after that scenario.
 - Every launch of the game rotates `Player.log` into `Player-prev.log`. Both are backed up first and put back afterwards.
 - The game runs with a throwaway save-data folder (`-savedatafolder=$TMPDIR/srl-ingame-tests/savedata`), so your saves, mod list, settings and options aren't touched.
 
@@ -52,28 +64,30 @@ Environment variables: `RIMWORLD_DIR`, `WORKSHOP_DIR` and `LOG_DIR` for other in
 | --- | --- | --- | --- |
 | `single` | A pair in separate beds has this mod's lovin', and both get the lovin' memory | | off |
 | `group` | Group lovin' of three pawns, each getting the lovin' memory | | off |
-| `fixes` | 18 checks for the fixes from the 1.7 review, including saving and loading during group lovin' | | off |
+| `fixes` | 18 checks for the fixes from the 1.7 review, including saving and loading during group lovin'. Needs Biotech and Anomaly | | off |
 | `settings` | 28 checks: defaults, the settings page, saving settings, translations, the group and outdoor settings, diagnostic logging | | off |
+| `german` | The `settings` scenario with the game in German and a test-only translation of one key: the translated label is used, and the others fall back to English | | off |
 | `compat` | 13 checks: vanilla's job for lovers sharing a bed, and stand-ins for other mods' Harmony patches on vanilla's lovin' | Harmony | on |
 | `brokentree`, `tagtree`, `subtree` | The diagnostic report's check that colonists can reach this mod's lovin' in the think tree | A test mod from `TestMods/` that rearranges the tree | on |
-| `api` | 17 checks for `SameRoomLovinAPI`, registered by reflection from a stand-in mod: start and partner checks (a shared bed included), duplicates, load order, a failing callback turned off, lovin'-finished callbacks, pregnancy handlers, `IsLovinJob`, `CurrentLovinPartners` (also right after one side leaves) and the diagnostic report | | on |
+| `api` | 21 checks for `SameRoomLovinAPI`, registered by reflection as other mods would: start and partner checks (a shared bed included), duplicates, load order (two loaded mods, then owners that aren't loaded mods), a failing callback of each kind turned off while the others carry on, lovin'-finished callbacks, two pregnancy handlers competing for the same rolls, `IsLovinJob`, `CurrentLovinPartners` (also right after one side leaves), the diagnostic report, and the registrations still working after a save and reload | `srltest.apiother`, a test mod from `TestMods/` that loads after the harness | on |
 | `rotr` | 10 checks for the Romance On The Rim hook | Harmony, Romance On The Rim | on |
 | `intimacy` | 15 checks for the Intimacy hooks | Harmony, Intimacy | on |
 | `wbr` | 15 checks for the Way Better Romance hooks, and its patches on vanilla's lovin' reaching this mod's | Harmony, Way Better Romance | on |
+| `reload` | 7 checks: a save and reload during lovin' in a shared bed, in separate beds and in a group. The same jobs carry on with the same partners and end with the full outcome, lovin' started after loading does too, and the diagnostic report reads as at startup | | on |
+| `reload-rotr`, `reload-intimacy`, `reload-wbr` | `reload` with another mod: in both rounds, its gains from lovin' (Romance On The Rim's Romance need; Intimacy's need and pregnancy roll), named in each outcome message. With Intimacy or Way Better Romance, also that an asexual pawn still starts no lovin' after loading (8 checks) | Harmony and that mod | on |
+| `highmate` | `reload` with Highmate: every lover's Lovin' need refills in both rounds | Harmony, Vanilla Expanded Framework, Highmate | on |
 
 Each scenario's checks are described at the top of its file in `Harness/`.
-
-Known flake: in `fixes`, the pregnancy check (`bug5-pregnancy`) fails when the random control couple is generated with fertility 0. Rerun it before suspecting the mod.
 
 ### Not run by the script
 
 - **Intimacy loaded before this mod:** remove `<loadAfter>` from the deployed `About.xml` (RimWorld reorders `-mod=` by it) and load `githubcreaker.SameRoomLovin` before `LovelyDovey.Sex.WithEuterpe`. Only `startup-no-patch-errors` should fail, on Intimacy's own patch error.
 - **Way Better Romance with Intimacy:** add `LovelyDovey.Sex.WithEuterpe` before `divineDerivative.Romance` in `plan()`'s `wbr` line. Only the first checks mean anything there: `diagnostics-report-hook` expects the report to say that lovers sharing a bed get this mod's job; the checks after `wbr-rules` fail by design, as Intimacy gives asexual pawns no lovin' at all.
-- **A real save** (`-srltest=save`, `Harness/SRLSaveTest.cs`): it loads a save and records every lovin' job through two nights and one night with every couple trying lovin', up to 25 minutes. Make a save-data folder with a copy of your `Config` folder, add `srltest.harness` to its `ModsConfig.xml` after this mod, set `devMode` to True in its `Prefs.xml`, and copy the save there as `Saves/autostart.rws`. Install the harness in `Mods/` (as `run.sh` does) and start the game with `-savedatafolder=<that folder> -srltest=save`, without `-quicktest`: with it, the game ignores the save and fails to make a map.
+- **A real save** (`-srltest=save`, `Harness/SRLSaveTest.cs`): it loads a save and records every lovin' job through two nights and one night with every couple trying lovin', up to 45 minutes. It passes when all three parts ran, no error mentioned this mod, and every lovin' had the job its beds call for: vanilla's in a shared bed (this mod's when Intimacy is active), this mod's in separate beds. Make a save-data folder with a copy of your `Config` folder, add `srltest.harness` to its `ModsConfig.xml` after this mod, set `devMode` to True in its `Prefs.xml`, and copy the save there as `Saves/autostart.rws`. Install the harness in `Mods/` (as `run.sh` does) and start the game with `-savedatafolder=<that folder> -srltest=save`, without `-quicktest`: with it, the game ignores the save and fails to make a map.
 
 ## Writing a scenario
 
-A scenario is a `GameComponent` in `Harness/` that stays inert unless the game was started with `-srltest=<name>`. Once the map is ready (`ProgramState.Playing`, no long event running), it sets up its pawns, logs each check as `[SRLTEST] TEST <check> PASS|FAIL: <details>`, and finishes with `[SRLTEST] RESULT PASS|FAIL scenario=<name> ...`. About 30 frames later it calls `Root.Shutdown()`. Add it to `plan()` in `run.sh`, with the mods it needs.
+A scenario is a `GameComponent` in `Harness/` that stays inert unless the game was started with `-srltest=<name>`. If it needs a DLC, add that to `SRLTestPrereq` (in `Harness/SRLTestPrep.cs`) and to its line in `plan()`, and keep the scenario inert while `SRLTestPrereq.Skipped`. Once the map is ready (`ProgramState.Playing`, no long event running), it sets up its pawns, logs each check as `[SRLTEST] TEST <check> PASS|FAIL: <details>`, and finishes with `[SRLTEST] RESULT PASS|FAIL scenario=<name> ...`. About 30 frames later it calls `Root.Shutdown()`. Anything the scenario provokes on purpose must be logged as a warning, not an error: the script fails a run with any error in the log. Add it to `plan()` in `run.sh`, with the mods it needs.
 
 Things that have caught the tests out before:
 
@@ -84,4 +98,5 @@ Things that have caught the tests out before:
 - Never write a lambda over a Harmony type in the harness: the compiler caches it in a static field, and every run without Harmony then logs a `TypeLoadException` at startup.
 - `Log.Messages` keeps the last 1000 entries and folds repeats into one (`repeats`). Take a `ToList()` before logging while you read it.
 - Vanilla remembers only the last 20 of each history event; raise `maxRemembered` when counting them.
-- Saving and loading: save synchronously with `GameDataSaveLoader.SaveGame`, and load on a later frame.
+- Saving and loading: save synchronously with `GameDataSaveLoader.SaveGame`, and load on a later frame. Loading makes every `GameComponent` anew, so keep the scenario's state in static fields, and find its pawns again by `thingIDNumber`.
+- RimWorld logs an error for a mod that loads no content, so a test mod needs at least a file under `Languages/`.

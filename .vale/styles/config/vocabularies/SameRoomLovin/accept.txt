@@ -1,12 +1,15 @@
-[Ll]ovin
 [A-Za-z]'s
+[Bb]aseliners?
 [Dd]efs?
 [Hh]ediffs?
 [Hh]umanlike
 [Ii]deoligions?
+[Ll]ovin
 [Tt]ranspilers?
+[Xx]enotypes?
 Charmweavers
 decompiled
+DLCs?
 DLLs
 GitHub
 hemogen

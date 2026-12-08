@@ -12,15 +12,19 @@ namespace SRLTest
     //   phase 0: the first 3000 ticks after loading (lets lovin' jobs that were saved mid-way finish)
     //   phase 1: two natural nights (no debug settings, the player's own mod settings)
     //   phase 2: one stress night with DebugSettings.alwaysDoLovin, so every couple in bed tries lovin'
+    // It passes when all three phases ran, no error mentioned this mod, every lovin' start had the job its beds call
+    // for (vanilla's in a shared bed, unless Intimacy is active; this mod's in separate beds) and, if any couple sleeps
+    // in separate beds in one room, this mod's lovin' started at least once.
     public class SRLSaveTestComponent : GameComponent
     {
         private const string P = "[SRLTEST] ";
         private const int PostLoadTicks = 3000;
         private const int NaturalNights = 2;
-        private static readonly TimeSpan RealTimeLimit = TimeSpan.FromMinutes(25);
+        // An 81-colonist colony needed about 27 minutes for all three phases at 50-80 ticks/s.
+        private static readonly TimeSpan RealTimeLimit = TimeSpan.FromMinutes(45);
         private static readonly string[] PhaseNames = { "post-load", "natural", "stress" };
 
-        private bool active, started, finished, quitRequested;
+        private bool active, started, finished, quitRequested, intimacyActive;
         private int quitFrame, phase, phaseStartTick, nightsInPhase, lastHour = -1, startTick;
         private DateTime realStart, phaseRealStart;
         private Map map;
@@ -28,7 +32,8 @@ namespace SRLTest
         private readonly Dictionary<Pawn, JobDef> lastJob = new Dictionary<Pawn, JobDef>();
         private readonly Dictionary<Pawn, int> jobStart = new Dictionary<Pawn, int>();
         private readonly Dictionary<string, int>[] starts = { new Dictionary<string, int>(), new Dictionary<string, int>(), new Dictionary<string, int>() };
-        private readonly int[] separateBedStarts = new int[3], sameBedStarts = new int[3], completed = new int[3], interrupted = new int[3];
+        private readonly int[] separateBedStarts = new int[3], sameBedStarts = new int[3], completed = new int[3], interrupted = new int[3], wrongJob = new int[3];
+        private int separateBedCouples;
         private readonly HashSet<Pawn>[] lovinPawns = { new HashSet<Pawn>(), new HashSet<Pawn>(), new HashSet<Pawn>() };
         private readonly int[] phaseTicks = new int[3];
         private readonly double[] phaseSeconds = new double[3];
@@ -58,12 +63,12 @@ namespace SRLTest
                 if (Current.ProgramState != ProgramState.Playing || Find.Maps.Count == 0 || LongEventHandler.ShouldWaitForEvent) return;
                 started = true;
                 try { Start(); }
-                catch (Exception e) { Log.Error(P + "start failed: " + e); Finish("start exception"); }
+                catch (Exception e) { Log.Error(P + "start failed: " + e); Finish("start exception", allPhasesRan: false); }
                 return;
             }
             DebugViewSettings.neverForceNormalSpeed = true;
             if (Find.TickManager.CurTimeSpeed != TimeSpeed.Ultrafast) Find.TickManager.CurTimeSpeed = TimeSpeed.Ultrafast;
-            if (DateTime.UtcNow - realStart > RealTimeLimit) Finish("real-time limit reached");
+            if (DateTime.UtcNow - realStart > RealTimeLimit) Finish("real-time limit reached in phase " + PhaseNames[phase], allPhasesRan: false);
         }
 
         private void Start()
@@ -72,7 +77,7 @@ namespace SRLTest
             map = Find.Maps.OrderByDescending(m => m.mapPawns.FreeColonistsSpawnedCount).First();
 
             // Errors logged while loading: count the ones that mention this mod.
-            foreach (LogMessage m in Log.Messages.Where(m => m.type == LogMessageType.Error))
+            foreach (LogMessage m in Log.Messages.Where(m => m.type == LogMessageType.Error).ToList())
             {
                 seenErrors.Add(m);
                 if (MentionsMod(m)) { loadModErrors++; modErrors.Add("[load] " + FirstLine(m.text)); }
@@ -85,8 +90,11 @@ namespace SRLTest
             foreach (Assembly a in mcp?.assemblies.loadedAssemblies ?? new List<Assembly>())
                 Log.Message(P + "assembly " + a.GetName().Name + " mvid=" + a.ManifestModule.ModuleVersionId);
             Type settings = GenTypes.GetTypeInAnyAssembly("SameRoomLovin.SRL_Settings");
+            // The mod's own answer, so the test expects what the mod decides: with Intimacy, shared beds get its job too.
+            intimacyActive = (bool)(GenTypes.GetTypeInAnyAssembly("SameRoomLovin.SRL_ModHooks")?.GetField("IntimacyActive", BindingFlags.Public | BindingFlags.Static)?.GetValue(null) ?? false);
             Log.Message(P + "groupChance setting=" + settings?.GetField("groupChance", BindingFlags.Public | BindingFlags.Static)?.GetValue(null)
-                + " running mods=" + LoadedModManager.RunningModsListForReading.Count + " errors during load=" + loadErrorsTotal + " (mentioning this mod: " + loadModErrors + ")");
+                + " running mods=" + LoadedModManager.RunningModsListForReading.Count + " errors during load=" + loadErrorsTotal + " (mentioning this mod: " + loadModErrors + ")"
+                + " Intimacy active=" + intimacyActive);
 
             Census();
 
@@ -124,6 +132,7 @@ namespace SRLTest
                 else { apart++; where = "different rooms"; }
                 Log.Message(P + "couple " + a.LabelShort + " + " + b.LabelShort + ": " + where);
             }
+            separateBedCouples = sameRoom;
             Log.Message(P + "census: colonists=" + colonists.Count + " (on " + Find.Maps.Count(m => m.mapPawns.FreeColonistsSpawnedCount > 0) + " map(s))"
                 + " couples=" + pairs.Count + " sameBed=" + sameBed + " separateBedsSameRoom=" + sameRoom + " differentRooms=" + apart + " noBed=" + noBed);
         }
@@ -173,6 +182,13 @@ namespace SRLTest
                         bool same = p.CurrentBed() != null && p.CurrentBed() == partner.CurrentBed();
                         if (same) sameBedStarts[phase]++; else separateBedStarts[phase]++;
                         beds = same ? ", same bed" : ", separate beds";
+                        // Group jobs fit any beds; a pair's job must fit its beds.
+                        bool expectVanilla = same && !intimacyActive;
+                        if ((jd == JobDefOf.Lovin) != expectVanilla)
+                        {
+                            wrongJob[phase]++;
+                            beds += " (WRONG JOB: expected " + (expectVanilla ? "vanilla's Lovin" : "this mod's job") + ")";
+                        }
                     }
                     Log.Message(P + "[" + PhaseNames[phase] + "] " + GenLocalDate.HourFloat(map).ToString("00.0") + "h " + p.LabelShort + " started " + jd.defName
                         + (partner != null ? " with " + partner.LabelShort : "") + beds);
@@ -198,7 +214,7 @@ namespace SRLTest
             }
             else if (phase == 2 && morning)
             {
-                Finish("completed " + NaturalNights + " natural nights and 1 stress night");
+                Finish("completed " + NaturalNights + " natural nights and 1 stress night", allPhasesRan: true);
             }
         }
 
@@ -237,7 +253,8 @@ namespace SRLTest
 
         private void ScanErrors()
         {
-            foreach (LogMessage m in Log.Messages.Where(m => m.type == LogMessageType.Error))
+            // A snapshot: Log.Messages is the live queue, and logging below adds to it.
+            foreach (LogMessage m in Log.Messages.Where(m => m.type == LogMessageType.Error).ToList())
             {
                 if (!seenErrors.Add(m)) continue;
                 if (MentionsMod(m)) { modErrors.Add("[" + PhaseNames[phase] + "] " + FirstLine(m.text)); Log.Message(P + "MOD ERROR: " + FirstLine(m.text)); }
@@ -245,7 +262,7 @@ namespace SRLTest
             }
         }
 
-        private void Finish(string reason)
+        private void Finish(string reason, bool allPhasesRan)
         {
             finished = true;
             ScanErrors();
@@ -256,14 +273,16 @@ namespace SRLTest
                 Log.Message(P + "SUMMARY " + PhaseNames[i] + ": ticks=" + phaseTicks[i] + " (" + (phaseSeconds[i] > 0 ? (phaseTicks[i] / phaseSeconds[i]).ToString("0") : "-") + " ticks/s)"
                     + " starts={" + string.Join(", ", starts[i].Select(kv => kv.Key + ":" + kv.Value)) + "}"
                     + " separateBeds=" + separateBedStarts[i] + " sameBed=" + sameBedStarts[i]
-                    + " completed=" + completed[i] + " endedEarly=" + interrupted[i] + " pawnsInvolved=" + lovinPawns[i].Count);
+                    + " completed=" + completed[i] + " endedEarly=" + interrupted[i] + " wrongJob=" + wrongJob[i] + " pawnsInvolved=" + lovinPawns[i].Count);
             }
             foreach (string e in modErrors.Distinct().Take(10)) Log.Message(P + "mod error: " + e);
             int vanilla = starts.Sum(d => d.TryGetValue("Lovin", out int v) ? v : 0);
             int srl = starts.Sum(d => d.Where(kv => kv.Key.StartsWith("SRL_")).Sum(kv => kv.Value));
-            bool pass = modErrors.Count == 0 && srl > 0 && vanilla == 0;
-            Log.Message(P + "RESULT " + (pass ? "PASS" : "FAIL") + " scenario=save srlJobStarts=" + srl + " vanillaLovinStarts=" + vanilla
-                + " modErrors=" + modErrors.Count + " otherErrorsDuringRun=" + otherErrors + " : " + reason);
+            int wrong = wrongJob.Sum();
+            bool srlExpected = separateBedCouples > 0;
+            bool pass = allPhasesRan && modErrors.Count == 0 && wrong == 0 && srl + vanilla > 0 && (!srlExpected || srl > 0);
+            Log.Message(P + "RESULT " + (pass ? "PASS" : "FAIL") + " scenario=save allPhasesRan=" + allPhasesRan + " srlJobStarts=" + srl + " vanillaLovinStarts=" + vanilla
+                + " wrongJobStarts=" + wrong + " separateBedCouples=" + separateBedCouples + " modErrors=" + modErrors.Count + " otherErrorsDuringRun=" + otherErrors + " : " + reason);
             quitRequested = true;
         }
     }

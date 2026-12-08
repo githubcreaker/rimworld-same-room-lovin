@@ -1,0 +1,163 @@
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using RimWorld;
+using Verse;
+
+namespace SRLTest
+{
+    // Getting random `-quicktest` pawns ready for the scenarios that load other lovin' mods. Everything here goes
+    // through reflection or def names, so it is safe to call without those mods.
+    public static class SRLTestPrep
+    {
+        public const string IntimacyId = "LovelyDovey.Sex.WithEuterpe";
+        public const string RotRId = "telardo.RomanceOnTheRim";
+        public const string WbrId = "divineDerivative.Romance";
+        public const string HighmateId = "vanillaracesexpanded.highmate";
+
+        public static Need NeedNamed(Pawn p, string defName) => p.needs?.AllNeeds.Find(n => n.def.defName == defName);
+
+        private static bool RemovesNeed(List<DefModExtension> extensions)
+        {
+            foreach (DefModExtension ext in extensions ?? new List<DefModExtension>())
+                if (ext.GetType().Name == "IntimacyModExtension" && ext.GetType().GetField("preceptRemovesIntimacyNeed")?.GetValue(ext) is bool removes && removes)
+                    return true;
+            return false;
+        }
+
+        private static bool PreventsLovin(List<DefModExtension> extensions)
+        {
+            foreach (DefModExtension ext in extensions ?? new List<DefModExtension>())
+                if (ext.GetType().Name == "IntimacyModExtension" && ext.GetType().GetField("preventsLovin")?.GetValue(ext) is bool prevents && prevents)
+                    return true;
+            return false;
+        }
+
+        // Random traits that Intimacy says rule out lovin' (asexual and the like), or that remove its need (solitary,
+        // and through its patches psychopath, recluse), would spoil the pairs meant to have lovin'. So would genes that
+        // remove the need.
+        public static string ClearIntimacyBlockingTraits(Pawn p)
+        {
+            List<string> removed = new List<string>();
+            foreach (Trait trait in p.story.traits.allTraits.ToList())
+            {
+                List<NeedDef> disables = trait.CurrentData?.disablesNeeds;
+                if (PreventsLovin(trait.def.modExtensions) || disables != null && disables.Any(n => n.defName == "SEX_Intimacy"))
+                {
+                    p.story.traits.RemoveTrait(trait);
+                    removed.Add(trait.def.defName);
+                }
+            }
+            if (p.genes != null)
+                foreach (Gene gene in p.genes.GenesListForReading.ToList())
+                    if (gene.def.disablesNeeds != null && gene.def.disablesNeeds.Any(n => n.defName == "SEX_Intimacy"))
+                    {
+                        p.genes.RemoveGene(gene);
+                        removed.Add("gene " + gene.def.defName);
+                    }
+            p.needs.AddOrRemoveNeedsAsAppropriate();
+            return removed.Count == 0 ? "" : p.LabelShort + " lost " + string.Join("/", removed) + "; ";
+        }
+
+        // The `-quicktest` colony's random ideoligion may have one of Intimacy's precepts against lovin'
+        // (`Lovin_Prohibited`, `Lovin_Horrible`), which rule it out for every pawn, or one that removes its need.
+        public static string ClearIntimacyBlockingPrecepts(IEnumerable<Pawn> pawns)
+        {
+            List<string> removed = new List<string>();
+            foreach (Ideo ideo in pawns.Select(p => p.Ideo).Where(x => x != null).Distinct())
+                foreach (Precept precept in ideo.PreceptsListForReading.ToList())
+                    if (PreventsLovin(precept.def.modExtensions) || RemovesNeed(precept.def.modExtensions))
+                    {
+                        ideo.RemovePrecept(precept);
+                        removed.Add(ideo.name + ": " + precept.def.defName);
+                    }
+            return removed.Count == 0 ? "" : "removed precepts " + string.Join(", ", removed) + "; ";
+        }
+
+        // Way Better Romance's asexual traits (vanilla's Asexual and its own), which would keep a pawn from starting lovin'.
+        public static string ClearWbrAsexualTraits(Pawn p)
+        {
+            FieldInfo field = GenTypes.GetTypeInAnyAssembly("BetterRomance.SexualityUtility")?.GetField("asexualTraits", BindingFlags.Public | BindingFlags.Static);
+            if (!(field?.GetValue(null) is List<TraitDef> aceTraits)) return "";
+            List<string> removed = new List<string>();
+            foreach (Trait trait in p.story.traits.allTraits.ToList())
+                if (aceTraits.Contains(trait.def))
+                {
+                    p.story.traits.RemoveTrait(trait);
+                    removed.Add(trait.def.defName);
+                }
+            return removed.Count == 0 ? "" : p.LabelShort + " lost " + string.Join("/", removed) + "; ";
+        }
+
+        // Makes a pawn asexual, removing traits that can't go with it.
+        public static void MakeAsexual(Pawn p)
+        {
+            TraitDef asexual = DefDatabase<TraitDef>.GetNamed("Asexual");
+            foreach (Trait trait in p.story.traits.allTraits.ToList())
+                if (trait.def.ConflictsWith(asexual) || trait.def == asexual) p.story.traits.RemoveTrait(trait);
+            p.story.traits.GainTrait(new Trait(asexual));
+            p.needs.AddOrRemoveNeedsAsAppropriate();
+        }
+    }
+
+    // What a scenario needs from the game, other than mods: some need a DLC. A scenario whose DLC isn't active is
+    // skipped, not failed: SRLTestPrereqComponent logs `[SRLTEST] RESULT SKIP scenario=<name> : <why>` and quits, and
+    // the scenarios that need one stay inert (they check Skipped). run.sh's plan() lists the same needs, so it can skip
+    // a scenario without starting the game when a DLC isn't installed.
+    public static class SRLTestPrereq
+    {
+        private static bool found;
+        private static string missing;
+
+        // What this launch's scenario needs and doesn't have, or null.
+        public static string Missing
+        {
+            get
+            {
+                if (!found)
+                {
+                    found = true;
+                    missing = Find();
+                }
+                return missing;
+            }
+        }
+
+        public static bool Skipped => Missing != null;
+
+        private static string Find()
+        {
+            if (!GenCommandLine.TryGetCommandLineArg("srltest", out string scenario)) return null;
+            List<string> needs = new List<string>();
+            // Pregnancy and genes; Intimacy and Highmate require Biotech themselves.
+            if ((scenario == "fixes" || ModsConfig.IsActive(SRLTestPrep.IntimacyId) || ModsConfig.IsActive(SRLTestPrep.HighmateId)) && !ModsConfig.BiotechActive) needs.Add("Biotech");
+            // The pleasure pulse.
+            if (scenario == "fixes" && !ModsConfig.AnomalyActive) needs.Add("Anomaly");
+            return needs.Count == 0 ? null : "needs the " + string.Join(" and ", needs) + " DLC" + (needs.Count > 1 ? "s" : "") + ", which isn't active";
+        }
+    }
+
+    public class SRLTestPrereqComponent : GameComponent
+    {
+        private bool logged;
+        private int quitFrame;
+
+        public SRLTestPrereqComponent(Game game)
+        {
+        }
+
+        public override void GameComponentUpdate()
+        {
+            if (!SRLTestPrereq.Skipped) return;
+            if (logged)
+            {
+                if (++quitFrame == 30) Root.Shutdown();
+                return;
+            }
+            if (Current.ProgramState != ProgramState.Playing || LongEventHandler.ShouldWaitForEvent) return;
+            logged = true;
+            GenCommandLine.TryGetCommandLineArg("srltest", out string scenario);
+            Log.Message("[SRLTEST] RESULT SKIP scenario=" + scenario + " : " + SRLTestPrereq.Missing);
+        }
+    }
+}
