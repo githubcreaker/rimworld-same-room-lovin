@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.2.0 - Works with Intimacy - Friends n' Lovers
+
+- works with Intimacy - Friends n' Lovers (`LovelyDovey.Sex.WithEuterpe`), which replaces vanilla's lovin' with its own. While it is active:
+  - lovers sharing a bed get this mod's own lovin' job instead of vanilla's, which would give them nothing of Intimacy's
+  - every lovin' from this mod follows Intimacy's rules for who can never have lovin', such as asexual pawns
+  - every lovin' raises each pawn's Intimacy need once, by what Intimacy's own lovin' gives (20%)
+  - pregnancy is left to Intimacy's own roll, once per pair, so its contraceptives and pregnancy chance setting apply
+  - this mod calls Intimacy's own methods by reflection, so it needs no dependency and does nothing while Intimacy isn't active; a method that is missing or fails is turned off with a warning
+- loads after Intimacy (About.xml `loadAfter`). Loaded before it, Intimacy's patch can't find vanilla's lovin' job giver to remove, because this mod has already replaced it, and logs an error at startup
+- diagnostic logging: the report lists each hook into other lovin' mods and whether it works; outcome messages give Intimacy's need before and after, and the result of its pregnancy roll
+
 ## v1.1.1 - Romance On The Rim's Romance need for every lovin'
 
 - lovin' between separate beds and group lovin' now raise Romance On The Rim's Romance need, by 0.5 once per lovin' for each pawn, as Romance On The Rim's own patch does for vanilla's lovin'; lovers sharing a bed still get it from Romance On The Rim itself. This mod calls Romance On The Rim's own method by reflection, so it needs no dependency and does nothing while that mod isn't active; if the method is missing or fails, it logs a warning and turns the hook off. Tested in-game with Romance On The Rim 1.6.1.0

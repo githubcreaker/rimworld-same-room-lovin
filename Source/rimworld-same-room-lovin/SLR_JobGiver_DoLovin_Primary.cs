@@ -9,7 +9,8 @@ namespace SameRoomLovin
     class SRL_JobGiver_DoLovin_Primary : ThinkNode_JobGiver
     {
         /// <summary>
-        /// Vanilla's own lovin' job giver. Lovers sharing a bed get their job from it, so mods that patch it apply.
+        /// Vanilla's own lovin' job giver. Lovers sharing a bed get their job from it, so mods that patch it apply,
+        /// except while Intimacy, which replaces vanilla's lovin', is active (see <see cref="SRL_ModHooks"/>).
         /// </summary>
         private static readonly JobGiver_DoLovin vanillaDoLovin = new JobGiver_DoLovin();
 
@@ -31,6 +32,15 @@ namespace SameRoomLovin
                 if (SRL_Diagnostics.Enabled)
                 {
                     SRL_Diagnostics.Write(Name(pawn) + " starts no lovin': " + (pawn.CurrentBed() == null ? "not in a bed" : pawn.CurrentBed().Medical ? "in a hospital bed" : "can't be awake") + ".");
+                }
+                return null;
+            }
+            string ruledOut = SRL_ModHooks.WhyModsRuleOutLovin(pawn);
+            if (ruledOut != null)
+            {
+                if (SRL_Diagnostics.Enabled)
+                {
+                    SRL_Diagnostics.Write(Name(pawn) + " starts no lovin': " + ruledOut + ".");
                 }
                 return null;
             }
@@ -58,13 +68,16 @@ namespace SameRoomLovin
                     }
                     return null;
                 }
-                if (chosen.Value == pawn.CurrentBed())
+                bool sharedBed = chosen.Value == pawn.CurrentBed();
+                // Intimacy replaces vanilla's lovin', so vanilla's job would give these lovers nothing of Intimacy's.
+                if (sharedBed && !SRL_ModHooks.IntimacyActive)
                 {
                     return VanillaLovinJob(pawn, partnerInMyRoom);
                 }
                 if (SRL_Diagnostics.Enabled)
                 {
-                    SRL_Diagnostics.Write(Name(pawn) + " gets this mod's lovin' job with " + Name(partnerInMyRoom) + ", in separate beds.");
+                    SRL_Diagnostics.Write(Name(pawn) + " gets this mod's lovin' job with " + Name(partnerInMyRoom)
+                        + (sharedBed ? ", in a shared bed: Intimacy is active, and it replaces vanilla's lovin'." : ", in separate beds."));
                 }
                 return JobMaker.MakeJob(SRL_JobDefOf.SRL_Lovin_Standard, partnerInMyRoom, pawn.CurrentBed());
             }
@@ -117,6 +130,11 @@ namespace SameRoomLovin
             if (Find.TickManager.TicksGame < partner.mindState.canLovinTick)
             {
                 return SRL_Diagnostics.Enabled ? "they are on lovin' cooldown for another " + SRL_Diagnostics.CooldownLeft(partner) : "cooldown";
+            }
+            string ruledOut = SRL_ModHooks.WhyModsRuleOutLovin(partner);
+            if (ruledOut != null)
+            {
+                return ruledOut;
             }
             if (!pawn.CanReserve(partner))
             {

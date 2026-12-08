@@ -109,7 +109,7 @@ namespace SameRoomLovin
         /// <summary>
         /// What happens to <paramref name="pawn"/> when its lovin' with <paramref name="partner"/> ends:
         /// the mood memory, history events, the cooldown, (with Biotech) a pregnancy roll, and what other mods add to
-        /// the end of vanilla's lovin' (see <see cref="SRL_ModHooks"/>).
+        /// the end of lovin' (see <see cref="SRL_ModHooks"/>).
         /// </summary>
         public static void ApplyLovinOutcome(Pawn pawn, Pawn partner)
         {
@@ -135,6 +135,11 @@ namespace SameRoomLovin
             Find.HistoryEventsManager.RecordEvent(new HistoryEvent(def, pawn.Named(HistoryEventArgsNames.Doer)));
             int cooldownTicks = GenerateRandomMinTicksToNextLovin(pawn);
             pawn.mindState.canLovinTick = Find.TickManager.TicksGame + cooldownTicks;
+            // A mod that does pregnancy its own way (Intimacy) rolls instead of this mod.
+            if (SRL_ModHooks.TryModPregnancy(pawn, partner, out string modPregnancy))
+            {
+                return modPregnancy;
+            }
             // For diagnostic logging: the pregnancy chance (negative when there is no roll) and what came of it.
             float pregnancyChance = -1f;
             string pregnancy = "no roll: Biotech isn't active";

@@ -6,7 +6,7 @@
         <li>MarximusMaximus</li>
         <li>Unreal</li>
     </authors>
-    <modVersion>v1.1.1</modVersion>
+    <modVersion>v1.2.0</modVersion>
     <url>https://github.com/githubcreaker/rimworld-same-room-lovin</url>
     <supportedVersions>
         <li>1.7</li>
@@ -16,6 +16,10 @@
         <!-- MarximusMaximus's version: the same jobs and AI patch, so only one can run. -->
         <li>marximus.SameRoomLovin</li>
     </incompatibleWith>
+    <loadAfter>
+        <!-- Intimacy removes vanilla's lovin' job giver, which this mod's patch replaces; loaded first, its removal still finds it. -->
+        <li>LovelyDovey.Sex.WithEuterpe</li>
+    </loadAfter>
     <description>
 Allows pawns to initiate lovin' with any (or every) lover they share a bedroom with.
 Also lovin' with single beds.
@@ -35,6 +39,7 @@ How it works:
 - Lovers in separate beds, and groups, get this mod's own lovin' instead. They get only what this mod gives them (the usual mood thought, cooldown and pregnancy chance), not other mods' changes to vanilla's lovin', such as lovin' animations
 - Every lovin' ends with vanilla's own cooldown calculation, so mods that hook it apply to all lovin': the Lovin' need from Vanilla Races Expanded - Highmate is refilled by lovin' of every kind
 - Romance On The Rim's Romance need is raised by lovin' of every kind: this mod gives it to lovers in separate beds and groups
+- Intimacy - Friends n' Lovers replaces vanilla's lovin' with its own. With it, every lovin' from this mod, shared beds included, follows Intimacy's rules for who can never have lovin' (such as asexual pawns), raises its Intimacy need, and leaves pregnancy to Intimacy (its contraceptives and chance setting). Load this mod after Intimacy
 
 Source: https://github.com/githubcreaker/rimworld-same-room-lovin
 

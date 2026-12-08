@@ -4,10 +4,10 @@ The mods this mod keeps working with, or has been checked against, how each was 
 
 How this mod meets other lovin' mods, in short:
 
-- Lovers sharing a bed get vanilla's own lovin' job, from vanilla's own job giver, so mods that change either work for them as they do without this mod.
+- Lovers sharing a bed get vanilla's own lovin' job, from vanilla's own job giver, so mods that change either work for them as they do without this mod. The exception is Intimacy, which replaces vanilla's lovin' with its own: while it is active, lovers sharing a bed get this mod's own job as well.
 - Lovin' between separate beds and group lovin' use this mod's own jobs (`SRL_Lovin_Standard`, `SRL_Lovin_Group_Primary`, `SRL_Lovin_Group_Secondary`). Mods that change vanilla's lovin' job don't see those.
 - Every lovin' ends with vanilla's own cooldown calculation (`JobDriver_Lovin.GenerateRandomMinTicksToNextLovin`), so mods that hook that apply to all of it.
-- Where another mod adds something at the end of vanilla's lovin' through a method this mod can call, this mod calls it at the end of its own lovin' too (`SRL_ModHooks`, by reflection, with no dependency), so lovers in separate beds and groups get it as well. So far that is Romance On The Rim's Romance need.
+- Where another mod adds something at the end of vanilla's lovin' through a method this mod can call, this mod calls it at the end of its own lovin' too (`SRL_ModHooks`, by reflection, with no dependency), so lovers in separate beds and groups get it as well. So far that is Romance On The Rim's Romance need, and, for every lovin' from this mod, Intimacy's rules for who can never have lovin', its Intimacy need and its pregnancy roll.
 
 ## Summary
 
@@ -19,6 +19,7 @@ How this mod meets other lovin' mods, in short:
 | ReSplice: Charmweavers | `ReSplice.XOTR.Charmweavers` | Yes | Checked from source, not tested; shared beds only | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3131996691) | [GitHub](https://github.com/Helixien/ReSplice-Charmweavers) |
 | Yayo's Animation (Continued) | `com.yayo.yayoAni.continued` | No (1.6 at most) | Checked from source, not tested; shared beds only | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=2877292196) | [GitHub](https://github.com/DRA-Mods/Yayos-Animation) |
 | Romance On The Rim | `telardo.RomanceOnTheRim` | No (1.6 at most) | Tested in-game; Romance need from lovin' of every kind, separate beds and groups through this mod's hook | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=2654432921) | None public |
+| Intimacy - Friends n' Lovers | `LovelyDovey.Sex.WithEuterpe` | Yes (1.7 only) | Tested in-game; all of this mod's lovin', shared beds included, follows its rules, need and pregnancy roll through this mod's hooks; load this mod after it | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3498422643) | None public |
 | Same Room Lovin' (1.5, 1.6) | `marximus.SameRoomLovin` | No | Incompatible: this mod replaces it | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3235762925) | [GitHub](https://github.com/MarximusMaximus/rimworld-same-room-lovin) |
 
 ## Tested in-game
@@ -63,6 +64,39 @@ Tested on 2026-12-07, with diagnostic logging on, using Same Room Lovin' with th
 - Each pawn's need rose by 0.5 exactly once: the shared-bed pair's from Romance On The Rim's own patch on vanilla's lovin' (and not from this mod as well), the separate-bed pair's and every group member's, the starter included, from this mod's hook.
 - The diagnostic report says the hook is in use, and each outcome message gives the pawn's need before and after.
 - The same test on the build without the hook fails those four checks; the regression scenarios without Romance On The Rim still pass, and their report says the hook is not active.
+
+### Intimacy - Friends n' Lovers
+
+- Steam Workshop: <https://steamcommunity.com/sharedfiles/filedetails/?id=3498422643>
+- Source: not public; read from its decompiled DLL (`LoveyDoveySexWithEuterpe.dll`, Workshop update of 2026-12-05)
+- Requires Harmony and Biotech.
+
+Intimacy replaces vanilla's lovin' rather than changing it. Its `Patches/Jobs.xml` removes vanilla's `JobGiver_DoLovin` from every think tree and adds its own `JobGiver_GetIntimacy`, which runs while pawns are awake, outside work hours, when its Intimacy need (`SEX_Intimacy`) is low. Its lovin' jobs (`SEX_SexLead`, `SEX_Sex`) walk the pair to a bed. At the end, each pawn gets the "got some lovin'" memory (`SexUtilities.ApplyLovinThoughts`), 20% Intimacy need (`CommonChecks.TryGainIntimacy` with `CommonChecks.intimacyFromLovin`), a psychic bond chance and its lovin' cooldown; the initiator rolls pregnancy once for the pair (`SexUtilities.DoPregnancy`), which first uses up a contraceptive carried by either pawn and multiplies the chance by its pregnancy chance setting. It doesn't patch vanilla's `JobDriver_Lovin` at all, so vanilla's lovin' job gives nothing of Intimacy's.
+
+This mod's patch replaces the whole lying-down branch of the Humanlike think tree, vanilla's lovin' job giver included, so its lovin' between lovers in bed stays whichever mod loads first. While Intimacy is active (`SRL_ModHooks`, by reflection, with no dependency):
+
+- Lovers sharing a bed get this mod's own lovin' job instead of vanilla's, as vanilla's would give them nothing of Intimacy's.
+- A pawn for whom Intimacy's `SexUtilities.CanEverDoLovin` is false (asexual and similar traits, hediffs such as inhumanized, an ideoligion against lovin', or too young) starts no lovin', and no one starts lovin' with it. Vanilla, and this mod without Intimacy, let asexual pawns have lovin' with their partners.
+- At the end of every lovin', each pawn's Intimacy need rises once by `CommonChecks.intimacyFromLovin`, read when the lovin' ends.
+- Pregnancy is left to `SexUtilities.DoPregnancy`, called once per pair, from the outcome of the pawn with the lower ID; this mod's own pregnancy roll isn't used.
+- Each hook that can't be found, or fails, is turned off with a warning, and the diagnostic report says which.
+
+Both mods use vanilla's lovin' cooldown (`mindState.canLovinTick`), so lovin' from one makes the other wait. This mod sets it with vanilla's own calculation, so Intimacy's lovin' frequency setting and stat don't apply to this mod's lovin', and neither does its recreation gain during lovin'.
+
+Load order: Intimacy's removal of `JobGiver_DoLovin` fails if this mod's patch has already replaced it, and RimWorld then logs an error at startup. This mod's About.xml asks to load after Intimacy, which RimWorld's mod list and sorting tools follow.
+
+Tested on 2026-12-08, with diagnostic logging on, using Same Room Lovin' v1.2.0 (built before its version number was raised from 1.1.1), Intimacy from its Workshop update of 2026-12-05 and Harmony mod 3.0.4.0 (library 3.0.0.0). One scenario, 15 checks, all passed with no errors logged:
+
+- A shared double bed, a pair in separate beds (one of them carrying a contraceptive), a group of three, and an asexual pawn with its lover, each pawn's Intimacy need set to 35% first.
+- Humanlike's think tree holds both lovin' givers: this mod's and Intimacy's `JobGiver_GetIntimacy`.
+- Lovers sharing a bed get this mod's own lovin' job. The asexual pawn and its lover get no lovin' job in 40 tries each.
+- Each pawn's Intimacy need rose by 0.2 exactly once, from this mod.
+- `SexUtilities.DoPregnancy` ran once for each pair, group pairs included. The contraceptive was used up and its carrier's partner didn't get pregnant. With Intimacy's pregnancy chance setting raised, the other pairs did.
+- After lovin', Intimacy's own check sees every pawn on cooldown.
+- The diagnostic report says the hook is in use, and each outcome message gives the need before and after and the result of Intimacy's pregnancy roll.
+- The same test on the v1.1.1 build fails 4 of the first 8 checks (no hook in the report; shared beds get vanilla's job; the asexual pawn gets lovin') and stops there, as lovin' doesn't run as expected.
+- With this mod loaded before Intimacy (its `loadAfter` removed for the test), Intimacy's patch error appears at startup; the other 14 checks still pass, as Intimacy's own giver is still added.
+- The regression scenarios without Intimacy still pass: Romance On The Rim 10 checks, settings 28 and compat 13.
 
 ## Loaded in tests
 

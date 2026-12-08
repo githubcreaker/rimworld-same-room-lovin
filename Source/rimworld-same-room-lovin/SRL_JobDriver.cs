@@ -74,7 +74,8 @@ namespace SameRoomLovin
                     ticksLeft = SRL_LovinUtility.RandomLovinDurationTicks();
                     if (SRL_Diagnostics.Enabled)
                     {
-                        SRL_Diagnostics.Write(SRL_Diagnostics.Name(pawn) + " starts lovin' with " + SRL_Diagnostics.Name(Partner) + ", in separate beds, for " + SRL_Diagnostics.Hours(ticksLeft) + ".");
+                        SRL_Diagnostics.Write(SRL_Diagnostics.Name(pawn) + " starts lovin' with " + SRL_Diagnostics.Name(Partner) + (partnerBed == Bed ? ", in a shared bed" : ", in separate beds")
+                            + ", for " + SRL_Diagnostics.Hours(ticksLeft) + ".");
                     }
                     Find.HistoryEventsManager.RecordEvent(new HistoryEvent(HistoryEventDefOf.InitiatedLovin, pawn.Named(HistoryEventArgsNames.Doer)));
                     SRL_LovinUtility.TryCreatePsychicBond(pawn, Partner);
