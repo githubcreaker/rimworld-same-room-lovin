@@ -45,6 +45,8 @@ namespace SRLTest
         private static string startupHooks;
         private static readonly Dictionary<int, string> jobsBeforeSave = new Dictionary<int, string>();
         private static readonly Dictionary<int, float[]> levelsBefore = new Dictionary<int, float[]>();
+        // Where the log stood when the round's lovin' started: the round's outcome messages must come after it.
+        private static SRLLogMark roundMark;
 
         private readonly bool active;
 
@@ -57,7 +59,6 @@ namespace SRLTest
         private static Type ModType(string name) => GenTypes.GetTypeInAnyAssembly(name) ?? throw new Exception("type not found: " + name);
         private static List<LogMessage> Errors() => Log.Messages.ToList().Where(m => m.type == LogMessageType.Error).ToList();
         private static List<LogMessage> DiagLines() => Log.Messages.ToList().Where(m => m.text.StartsWith(D)).ToList();
-        private static string LastDiag(string contains) => DiagLines().LastOrDefault(m => m.text.Contains(contains))?.text ?? "(none)";
         private static bool InLovin(Pawn p) => p.CurJobDef == JobDefOf.Lovin || (p.CurJobDef?.defName.StartsWith("SRL_Lovin") ?? false);
         private static Pawn[] Lovers => new[] { a, b, c, d, e, f, g };
         private static string SharedJob => intimacy ? "SRL_Lovin_Standard" : "Lovin";
@@ -159,6 +160,7 @@ namespace SRLTest
                          && group?.def.defName == "SRL_Lovin_Group_Primary";
             if (!right) return given;
             roundStart = Now;
+            roundMark = new SRLLogMark();
             b.jobs.StartJob(shared, JobCondition.InterruptForced);
             d.jobs.StartJob(separate, JobCondition.InterruptForced);
             e.jobs.StartJob(group, JobCondition.InterruptForced);
@@ -172,7 +174,7 @@ namespace SRLTest
         }
 
         // Each lover has a fresh lovin' memory and every loaded mod's gain from lovin', and each outcome message of this
-        // mod's lovin' names the hooks for the loaded mods, none of them failed.
+        // mod's lovin', logged during the round, names the hooks for the loaded mods, none of them failed.
         private void CheckRound(string test)
         {
             List<string> problems = new List<string>();
@@ -192,27 +194,27 @@ namespace SRLTest
             }
             List<(string who, string line)> lines = new List<(string, string)>
             {
-                (c.LabelShort, LastDiag(D + c.LabelShort + " gets lovin' with " + d.LabelShort + ": ")),
-                (d.LabelShort, LastDiag(D + d.LabelShort + " gets lovin' with " + c.LabelShort + ": ")),
-                (e.LabelShort, LastDiag(D + e.LabelShort + "'s group lovin' outcomes.")),
-                (f.LabelShort, LastDiag(D + f.LabelShort + "'s group lovin' outcomes.")),
-                (g.LabelShort, LastDiag(D + g.LabelShort + "'s group lovin' outcomes.")),
+                (c.LabelShort, roundMark.Last(D, c.LabelShort + " gets lovin' with " + d.LabelShort + ": ")),
+                (d.LabelShort, roundMark.Last(D, d.LabelShort + " gets lovin' with " + c.LabelShort + ": ")),
+                (e.LabelShort, roundMark.Last(D, e.LabelShort + "'s group lovin' outcomes.")),
+                (f.LabelShort, roundMark.Last(D, f.LabelShort + "'s group lovin' outcomes.")),
+                (g.LabelShort, roundMark.Last(D, g.LabelShort + "'s group lovin' outcomes.")),
             };
             if (intimacy)
             {
-                lines.Add((a.LabelShort, LastDiag(D + a.LabelShort + " gets lovin' with " + b.LabelShort + ": ")));
-                lines.Add((b.LabelShort, LastDiag(D + b.LabelShort + " gets lovin' with " + a.LabelShort + ": ")));
+                lines.Add((a.LabelShort, roundMark.Last(D, a.LabelShort + " gets lovin' with " + b.LabelShort + ": ")));
+                lines.Add((b.LabelShort, roundMark.Last(D, b.LabelShort + " gets lovin' with " + a.LabelShort + ": ")));
             }
             foreach ((string who, string line) in lines)
             {
-                if (line == "(none)") problems.Add("no outcome message for " + who);
+                if (line == "(none)") problems.Add("no outcome message for " + who + " from this round");
                 if (rotr && !GainNamed(line, RotRLabel)) problems.Add(who + "'s outcome doesn't give the Romance need's gain: " + line);
                 if (intimacy && (!GainNamed(line, IntimacyLabel) || !line.Contains("pregnancy left to Intimacy"))) problems.Add(who + "'s outcome doesn't give Intimacy's gain and roll: " + line);
                 if (line.Contains("failed")) problems.Add(who + "'s outcome says a hook failed: " + line);
             }
             Outcome(test, problems.Count == 0,
                 (problems.Count == 0 ? "every lover has a lovin' memory from this round" + (levels.Count > 0 ? ", and the needs rose: " + string.Join("; ", levels) : "")
-                                       + "; " + lines.Count + " outcome messages" + (rotr || intimacy ? ", each naming the hooks" : "")
+                                       + "; " + lines.Count + " outcome messages from this round" + (rotr || intimacy ? ", each naming the hooks" : "")
                     : string.Join(" | ", problems)));
         }
 
@@ -419,8 +421,9 @@ namespace SRLTest
                             // lover is off cooldown too, so without the rule it would get a job.
                             h.mindState.canLovinTick = -1;
                             i.mindState.canLovinTick = -1;
+                            SRLLogMark mark = new SRLLogMark();
                             int hJobs = Enumerable.Range(0, Calls).Count(_ => GiveLovinJob(h, 0) != null);
-                            string hLine = LastDiag(D + h.LabelShort + " starts no lovin'");
+                            string hLine = mark.Last(D, h.LabelShort + " starts no lovin'");
                             string rule = wbr ? "Way Better Romance" : "Intimacy";
                             Outcome("asexual-after-load", hJobs == 0 && hLine.Contains(rule),
                                 "asexual " + h.LabelShort + " got " + hJobs + " lovin' jobs in " + Calls + " calls; " + hLine + " (expected " + rule + "'s rule)");
@@ -446,8 +449,9 @@ namespace SRLTest
                         if (Lovers.Any(InLovin)) { Finish("lovin' started after loading still running after 6000 ticks: " + string.Join(", ", Lovers.Select(Describe))); return; }
                         CheckRound("outcomes-of-lovin-started-after-load");
                         // The report after loading says the same of the hooks as at startup: none was turned off.
+                        SRLLogMark beforeReport = new SRLLogMark();
                         ModType("SameRoomLovin.SRL_Diagnostics").GetMethod("Report", BindingFlags.Public | BindingFlags.Static).Invoke(null, null);
-                        LogMessage report = DiagLines().LastOrDefault(m => m.text.StartsWith(D + "Diagnostic report"));
+                        LogMessage report = beforeReport.Since().LastOrDefault(m => m.text.StartsWith(D + "Diagnostic report"));
                         string hooks = Hooks();
                         bool diagOn = (bool)ModType("SameRoomLovin.SRL_Settings").GetField("diagnosticLogging").GetValue(null);
                         Outcome("report-after-load", diagOn && hooks == startupHooks && report != null && report.type == LogMessageType.Message && hooks.Split('\n').All(l => report.text.Contains(l)),

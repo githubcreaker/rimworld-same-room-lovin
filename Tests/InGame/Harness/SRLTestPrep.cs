@@ -6,6 +6,25 @@ using Verse;
 
 namespace SRLTest
 {
+    // A place in the game's log, to find what was logged after it, so that a check can't be met by an older message
+    // with the same text. Log.Messages keeps only the last 1000 entries and folds a message identical to the one before
+    // it into that entry (repeats + 1), so the mark holds each entry with its count: a message logged since is an entry
+    // the mark doesn't hold, or one repeated since.
+    public sealed class SRLLogMark
+    {
+        private readonly Dictionary<LogMessage, int> seen = new Dictionary<LogMessage, int>(ReferenceEqualityComparer.Instance);
+
+        public SRLLogMark()
+        {
+            foreach (LogMessage m in Log.Messages.ToList()) seen[m] = m.repeats;
+        }
+
+        public List<LogMessage> Since() => Log.Messages.ToList().Where(m => !seen.TryGetValue(m, out int repeats) || m.repeats > repeats).ToList();
+
+        // The last message logged since the mark that starts with prefix and contains text, or "(none)".
+        public string Last(string prefix, string text) => Since().LastOrDefault(m => m.text.StartsWith(prefix) && m.text.Contains(text))?.text ?? "(none)";
+    }
+
     // Getting random `-quicktest` pawns ready for the scenarios that load other lovin' mods. Everything here goes
     // through reflection or def names, so it is safe to call without those mods.
     public static class SRLTestPrep
