@@ -33,7 +33,7 @@ GERMAN_DIR="$MODS_DIR/$SRL_FOLDER/Languages/German"
 
 usage() {
   cat <<EOF
-usage: Tests/InGame/run.sh [--dll FILE] [--without-dlc NAME ...] [scenario ...]
+usage: Tests/InGame/run.sh [--dll FILE] [--without-dlc NAME ...] [--headless] [scenario ...]
 
 Scenarios (all of them when none is given):
   single, group    one lovin' between separate beds; group lovin'
@@ -59,6 +59,9 @@ Options:
   --without-dlc NAME
                    run without this DLC (Royalty, Ideology, Biotech, Anomaly or Odyssey), as a player who
                    doesn't own it would; scenarios that need it are skipped. Repeat for more than one.
+  --headless       start the game with no window (-Headless), so nothing pops up during a run. It isn't
+                   faster: loading takes most of each run either way. A headless game draws no UI, so
+                   settings and german, which check the settings page, still run in a window.
 
 Scenarios that need a Workshop mod you aren't subscribed to, or a DLC that isn't installed, are skipped. The
 game's logs from each run are kept in $RESULTS.
@@ -116,6 +119,7 @@ lower() { tr '[:upper:]' '[:lower:]' <<<"$1"; }
 
 dll=""
 without=""
+headless=""
 scenarios=""
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -126,6 +130,7 @@ while [ $# -gt 0 ]; do
     --without-dlc)
       case " $DLCS " in *" ${2:-} "*) ;; *) echo "--without-dlc needs one of: $DLCS" >&2; exit 2 ;; esac
       without="$without $2"; shift 2 ;;
+    --headless) headless=yes; shift ;;
     -*) echo "unknown option $1" >&2; usage >&2; exit 2 ;;
     *)
       plan "$1" >/dev/null || { echo "unknown scenario $1" >&2; usage >&2; exit 2; }
@@ -257,8 +262,14 @@ ERROR_RECORD='^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:.]+ +(ERROR|FATAL|CRITICAL) \['
 # 3 when the harness skipped the scenario (RESULT SKIP, for a missing DLC), with the reason in $skip_reason; else 1.
 run_scenario() {
   local scenario=$1 harness diag lang mods start run_id outcome status killed="" problems="" errors
-  local result="$RESULTS/player-$scenario.log" mod_arg=()
+  local result="$RESULTS/player-$scenario.log" mod_arg=() window_arg=()
   read -r harness diag lang _ mods <<<"$(plan "$scenario")"
+  if [ -n "$headless" ]; then
+    # A headless game never runs the UI's drawing code (OnGUI), and the settings scenario draws the settings page.
+    if [ "$harness" = settings ]; then echo "  in a window: it draws the settings page"
+    else window_arg=(-Headless)
+    fi
+  fi
   rm -f "$SETTINGS_FILE" "$result" "$MODS_CONFIG"
   if [ "$diag" = on ]; then
     printf '<?xml version="1.0" encoding="utf-8"?>\n<SettingsBlock>\n\t<ModSettings Class="SameRoomLovin.SRL_Settings">\n\t\t<SRL_diagnostic_logging>True</SRL_diagnostic_logging>\n\t</ModSettings>\n</SettingsBlock>\n' >"$SETTINGS_FILE"
@@ -273,7 +284,9 @@ run_scenario() {
   # A tag for this launch. The game writes its command line at the top of its log, so a log without the tag is an
   # earlier run's and never counts. The game ignores the argument.
   run_id="$scenario-$$-$start"
-  "$GAME" -quicktest -savedatafolder="$WORK/savedata" ${mod_arg[@]+"${mod_arg[@]}"} -srltest="$harness" -srltestrun="$run_id" >"$RESULTS/stdout-$scenario.txt" 2>&1 &
+  # -NoCrashDialog: a crash ends the game instead of waiting for someone to close a dialog.
+  "$GAME" -quicktest -NoCrashDialog ${window_arg[@]+"${window_arg[@]}"} -savedatafolder="$WORK/savedata" ${mod_arg[@]+"${mod_arg[@]}"} \
+    -srltest="$harness" -srltestrun="$run_id" >"$RESULTS/stdout-$scenario.txt" 2>&1 &
   GAME_PID=$!
   outcome="timed out"
   while [ $(($(date +%s) - start)) -lt "$TIMEOUT" ]; do

@@ -168,6 +168,8 @@ namespace SRLTest
             throw new Exception("no clear land for a " + w + "x" + h + " test room");
         }
 
+        // Random colonists can be infertile (a gene, a xenotype, an implant), which would spoil the pregnancy checks, so
+        // each pawn is made again until its fertility is above 0, up to 10 tries.
         private Pawn MakePawn(Map map, IntVec3 at, Gender gender)
         {
             PawnGenerationRequest req = new PawnGenerationRequest(PawnKindDefOf.Colonist, Faction.OfPlayer,
@@ -175,6 +177,12 @@ namespace SRLTest
                 fixedBiologicalAge: 30f, fixedChronologicalAge: 30f, fixedGender: gender);
             Pawn p = PawnGenerator.GeneratePawn(req);
             GenSpawn.Spawn(p, at, map);
+            for (int attempt = 1; attempt < 10 && p.GetStatValue(StatDefOf.Fertility) <= 0f; attempt++)
+            {
+                p.Destroy(DestroyMode.Vanish);
+                p = PawnGenerator.GeneratePawn(req);
+                GenSpawn.Spawn(p, at, map);
+            }
             if (p.needs.food != null) p.needs.food.CurLevel = p.needs.food.MaxLevel;
             if (p.needs.rest != null) p.needs.rest.CurLevel = 0.05f;
             // Held on cooldown until the harness starts lovin' itself, so neither mod's own lovin' gets in first.
@@ -195,7 +203,7 @@ namespace SRLTest
             try
             {
                 if (stage == Stage.Start) Start();
-                else if (Find.TickManager.CurTimeSpeed != TimeSpeed.Superfast) Find.TickManager.CurTimeSpeed = TimeSpeed.Superfast;
+                else SRLTestSpeed.RunFast();
             }
             catch (Exception ex) { Finish("exception in stage " + stage + ": " + ex); }
         }

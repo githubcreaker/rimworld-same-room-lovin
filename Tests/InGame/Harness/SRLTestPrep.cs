@@ -27,6 +27,35 @@ namespace SRLTest
         public string Last(string prefix, string text) => Since().LastOrDefault(m => m.text.StartsWith(prefix + text, StringComparison.Ordinal))?.text ?? "(none)";
     }
 
+    // The game speed for the `-quicktest` scenarios. Ultrafast with the game's own UltraSpeedBoost tweak value (a
+    // private static, set by reflection) lifts the cap from 15 to 20,000 ticks per frame, so only the frame's time
+    // budget (about 45 ms) limits it, and hundreds of ticks pass between two frames. The scenarios act in
+    // GameComponentTick, so that doesn't change what they see. A stage that GameComponentUpdate handles (saving, then
+    // loading) must Hold() first, or the rest of the frame's ticks run before it. A check that samples drawing once
+    // per frame, such as an animation, would see only scattered ticks at this speed.
+    public static class SRLTestSpeed
+    {
+        private static readonly FieldInfo boost = typeof(TickManager).GetField("UltraSpeedBoost", BindingFlags.NonPublic | BindingFlags.Static);
+        private static bool reported;
+
+        public static void RunFast()
+        {
+            if (boost == null)
+            {
+                if (!reported) Log.Warning("[SRLTEST] TickManager.UltraSpeedBoost not found; running at plain Ultrafast");
+                reported = true;
+            }
+            else if (!(bool)boost.GetValue(null)) boost.SetValue(null, true);
+            // A raid or a similar event would otherwise force normal speed for a while.
+            DebugViewSettings.neverForceNormalSpeed = true;
+            if (Find.TickManager.CurTimeSpeed != TimeSpeed.Ultrafast) Find.TickManager.CurTimeSpeed = TimeSpeed.Ultrafast;
+        }
+
+        // Stops ticking straight after this tick: the game checks for a pause after each tick of a frame. Call it from
+        // GameComponentTick before handing over to a stage that GameComponentUpdate handles.
+        public static void Hold() => Find.TickManager.CurTimeSpeed = TimeSpeed.Paused;
+    }
+
     // Getting random `-quicktest` pawns ready for the scenarios that load other lovin' mods. Everything here goes
     // through reflection or def names, so it is safe to call without those mods.
     public static class SRLTestPrep
@@ -98,6 +127,9 @@ namespace SRLTest
         }
 
         // Way Better Romance's asexual traits (vanilla's Asexual and its own), which would keep a pawn from starting lovin'.
+        // They are also its orientation traits, and a pawn left with none gets a random one again the next time Way
+        // Better Romance looks (`EnsureTraits`), which can be asexual. So the pawn gets Way Better Romance's Straight
+        // instead: the test couples are a man and a woman.
         public static string ClearWbrAsexualTraits(Pawn p)
         {
             FieldInfo field = GenTypes.GetTypeInAnyAssembly("BetterRomance.SexualityUtility")?.GetField("asexualTraits", BindingFlags.Public | BindingFlags.Static);
@@ -109,7 +141,9 @@ namespace SRLTest
                     p.story.traits.RemoveTrait(trait);
                     removed.Add(trait.def.defName);
                 }
-            return removed.Count == 0 ? "" : p.LabelShort + " lost " + string.Join("/", removed) + "; ";
+            if (removed.Count == 0) return "";
+            p.story.traits.GainTrait(new Trait(DefDatabase<TraitDef>.GetNamed("Straight")));
+            return p.LabelShort + " lost " + string.Join("/", removed) + " for Straight; ";
         }
 
         // Makes a pawn asexual, removing traits that can't go with it.

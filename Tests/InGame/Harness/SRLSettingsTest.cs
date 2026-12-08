@@ -32,7 +32,7 @@ namespace SRLTest
         private Stage stage = Stage.Start;
         private int stageTick, uiFrames, uiErrorBaseline, runErrorBaseline, groupModeIndex, lovinBefore, nonSpouseBefore, quitFrame;
         private bool anyFail, finished, quitRequested;
-        private Window dialog;
+        private CountingSettingsDialog dialog;
         private readonly List<string> outcomes = new List<string>();
         private readonly List<Pawn> stagePawns = new List<Pawn>();
         private readonly List<CellRect> usedRects = new List<CellRect>();
@@ -224,7 +224,7 @@ namespace SRLTest
             {
                 if (stage == Stage.Start) Start();
                 else if (stage == Stage.Ui) UiStep();
-                else if (Find.TickManager.CurTimeSpeed != TimeSpeed.Superfast) Find.TickManager.CurTimeSpeed = TimeSpeed.Superfast;
+                else SRLTestSpeed.RunFast();
             }
             catch (Exception e) { Finish("exception in stage " + stage + ": " + e); }
         }
@@ -265,14 +265,30 @@ namespace SRLTest
             stage = Stage.Ui;
         }
 
-        // The settings page: open it, take a screenshot, close it, and check nothing was logged as an error.
+        // The settings page, counting how often its contents are drawn. Started with -Headless, the game draws no UI at
+        // all, and a page that is never drawn logs no errors either.
+        private sealed class CountingSettingsDialog : Dialog_ModSettings
+        {
+            public int Drawn;
+
+            public CountingSettingsDialog(Mod mod) : base(mod) { }
+
+            public override void DoWindowContents(UnityEngine.Rect inRect)
+            {
+                Drawn++;
+                base.DoWindowContents(inRect);
+            }
+        }
+
+        // The settings page: open it, take a screenshot, close it, and check it was drawn with nothing logged as an
+        // error.
         private void UiStep()
         {
             uiFrames++;
             if (uiFrames == 1)
             {
                 uiErrorBaseline = ErrorCount();
-                dialog = new Dialog_ModSettings(SrlMod());
+                dialog = new CountingSettingsDialog(SrlMod());
                 Find.WindowStack.Add(dialog);
             }
             else if (uiFrames == 90)
@@ -285,7 +301,8 @@ namespace SRLTest
                 bool open = Find.WindowStack.IsOpen(dialog);
                 Find.WindowStack.TryRemove(dialog, doCloseSound: false);
                 int errors = ErrorCount() - uiErrorBaseline;
-                Outcome("settings-page", open && errors == 0, "settings dialog " + (open ? "was open" : "was NOT open") + " for 150 frames; errors while drawing it=" + errors);
+                Outcome("settings-page", open && dialog.Drawn > 0 && errors == 0, "settings dialog " + (open ? "was open" : "was NOT open")
+                    + " for 150 frames; its contents were drawn " + dialog.Drawn + " time(s); errors while drawing it=" + errors);
                 SetupOutdoor();
                 NextStage(Stage.OutdoorWait);
             }

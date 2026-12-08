@@ -46,7 +46,7 @@ namespace SRLTest
                 catch (Exception e) { Finish(false, "setup exception: " + e); }
                 return;
             }
-            if (Find.TickManager.CurTimeSpeed != TimeSpeed.Superfast) Find.TickManager.CurTimeSpeed = TimeSpeed.Superfast;
+            SRLTestSpeed.RunFast();
         }
 
         private void Setup()
@@ -131,7 +131,7 @@ namespace SRLTest
 
             errorsBefore = ErrorCount();
             setupTick = Find.TickManager.TicksGame;
-            Find.TickManager.CurTimeSpeed = TimeSpeed.Superfast;
+            SRLTestSpeed.RunFast();
         }
 
         private static CellRect FindRoomRect(Map map, int w, int h)

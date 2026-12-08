@@ -168,7 +168,7 @@ namespace SRLTest
             try
             {
                 if (stage == Stage.Start) Start();
-                else if (Find.TickManager.CurTimeSpeed != TimeSpeed.Superfast) Find.TickManager.CurTimeSpeed = TimeSpeed.Superfast;
+                else SRLTestSpeed.RunFast();
             }
             catch (Exception ex) { Finish("exception in stage " + stage + ": " + ex); }
         }

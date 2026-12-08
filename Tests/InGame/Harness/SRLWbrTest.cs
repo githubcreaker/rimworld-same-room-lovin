@@ -52,7 +52,6 @@ namespace SRLTest
         private static float Rating(Pawn p) => (float)Wbr("SexualityUtility").GetMethod("AsexualRating", new[] { typeof(Pawn) }).Invoke(null, new object[] { p });
         private static string Availability(Pawn p) => Wbr("PawnAvailabilityExtensions").GetMethod("Availability", new[] { typeof(Pawn) }).Invoke(null, new object[] { p })?.ToString();
         private static List<JobDef> CantInterruptJobs() => (List<JobDef>)Wbr("PawnAvailabilityExtensions").GetField("CantInterruptJobs", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
-        private static List<TraitDef> AsexualTraits() => (List<TraitDef>)Wbr("SexualityUtility").GetField("asexualTraits", BindingFlags.Public | BindingFlags.Static).GetValue(null);
 
         private static void SetRating(Pawn p, float rating)
         {
@@ -145,7 +144,7 @@ namespace SRLTest
             try
             {
                 if (stage == Stage.Start) Start();
-                else if (Find.TickManager.CurTimeSpeed != TimeSpeed.Superfast) Find.TickManager.CurTimeSpeed = TimeSpeed.Superfast;
+                else SRLTestSpeed.RunFast();
             }
             catch (Exception ex) { Finish("exception in stage " + stage + ": " + ex); }
         }
@@ -246,15 +245,7 @@ namespace SRLTest
             foreach (Pawn lover in new[] { h, i, j }) g.relations.AddDirectRelation(PawnRelationDefOf.Lover, lover);
 
             // Random asexual traits (Way Better Romance's ace traits included) would spoil the pairs meant to have lovin'.
-            List<TraitDef> aceTraits = AsexualTraits();
-            List<string> cleared = new List<string>();
-            foreach (Pawn p in pawns)
-                foreach (Trait trait in p.story.traits.allTraits.ToList())
-                    if (aceTraits.Contains(trait.def))
-                    {
-                        p.story.traits.RemoveTrait(trait);
-                        cleared.Add(p.LabelShort + " lost " + trait.def.defName);
-                    }
+            List<string> cleared = pawns.Select(SRLTestPrep.ClearWbrAsexualTraits).Where(s => s != "").Select(s => s.TrimEnd(';', ' ')).ToList();
             TraitDef asexual = DefDatabase<TraitDef>.GetNamed("Asexual");
             foreach ((Pawn p, float rating) in new[] { (c, AceRating), (f, RepulsedRating), (i, RepulsedRating) })
             {

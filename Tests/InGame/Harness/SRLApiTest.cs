@@ -415,7 +415,7 @@ namespace SRLTest
                     stage = Stage.AfterLoad;
                     GameDataSaveLoader.LoadGame(SaveName);
                 }
-                else if (Find.TickManager.CurTimeSpeed != TimeSpeed.Superfast) Find.TickManager.CurTimeSpeed = TimeSpeed.Superfast;
+                else SRLTestSpeed.RunFast();
             }
             catch (Exception ex) { Finish("exception in stage " + stage + ": " + ex); }
         }
@@ -682,7 +682,8 @@ namespace SRLTest
                 case Stage.BackToBed:
                     if (t < 60 || (pawns.Any(p => p.CurrentBed() == null) && t < 600)) return;
                     if (pawns.Any(p => p.CurrentBed() == null)) { Finish("pawns not back in bed before saving: " + string.Join(", ", pawns.Select(p => p.LabelShort + "=" + (p.CurrentBed() != null)))); return; }
-                    stage = Stage.Saving; // GameComponentUpdate saves and loads
+                    SRLTestSpeed.Hold();
+                    stage = Stage.Saving; // GameComponentUpdate saves and loads, before any further tick
                     return;
 
                 case Stage.AfterLoad:

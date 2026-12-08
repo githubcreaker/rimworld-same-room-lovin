@@ -190,7 +190,7 @@ namespace SRLTest
                     GameDataSaveLoader.LoadGame(SaveName);
                     return;
                 }
-                if (Find.TickManager.CurTimeSpeed != TimeSpeed.Superfast) Find.TickManager.CurTimeSpeed = TimeSpeed.Superfast;
+                SRLTestSpeed.RunFast();
             }
             catch (Exception e) { Finish("exception in stage " + stage + ": " + e); }
         }
@@ -484,7 +484,8 @@ namespace SRLTest
                         sleeperId = stagePawns[2].ThingID;
                         Log.Message(P + "group running before save: " + state);
                     }
-                    stage = Stage.GroupSaving;
+                    SRLTestSpeed.Hold();
+                    stage = Stage.GroupSaving; // GameComponentUpdate saves and loads, before any further tick
                     return;
 
                 case Stage.GroupAfterLoad:

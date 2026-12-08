@@ -24,7 +24,7 @@ Or only some:
 Tests/InGame/run.sh intimacy rotr
 ```
 
-Each scenario takes about 20 to 60 seconds. The script prints every check, then a summary, and exits with 1 if any scenario failed. A scenario passes only when the game's log is from that launch (the script tags each launch on the command line, which the log records), the game quit by itself with status 0, the scenario logged `RESULT PASS`, and the log has no `ERROR` record from any source. The scenarios' deliberate failures are logged as warnings, so a passing run has none. The game's log from each scenario is kept in `$TMPDIR/srl-ingame-tests/results/player-<scenario>.log`.
+Each scenario takes about 15 to 30 seconds, most of it loading the game, and all of them about 7 minutes. The script prints every check, then a summary, and exits with 1 if any scenario failed. A scenario passes only when the game's log is from that launch (the script tags each launch on the command line, which the log records), the game quit by itself with status 0, the scenario logged `RESULT PASS`, and the log has no `ERROR` record from any source. The scenarios' deliberate failures are logged as warnings, so a passing run has none. The game's log from each scenario is kept in `$TMPDIR/srl-ingame-tests/results/player-<scenario>.log`.
 
 A skipped scenario is listed as `SKIPPED` with what it needs, apart from passes and failures, and doesn't make the script exit with 1. The script skips a scenario before starting the game when a Workshop mod isn't subscribed or a DLC isn't installed. The harness checks the DLCs again in the game: when one isn't active, it logs `RESULT SKIP` with the reason instead of running the scenario.
 
@@ -45,6 +45,14 @@ git show HEAD:1.7/Assemblies/SameRoomLovin.dll > /tmp/old.dll
 ```bash
 Tests/InGame/run.sh --dll /tmp/old.dll intimacy
 ```
+
+To keep the game's window from coming up during a run, add `--headless`:
+
+```bash
+Tests/InGame/run.sh --headless
+```
+
+The game then starts with `-Headless`: no window, no graphics device and no sound. It isn't faster, as loading takes most of each run either way. A headless game never runs its UI drawing code, so `settings` and `german`, which draw the settings page, still run in a window. Every launch also gets `-NoCrashDialog`, so a crash ends the game instead of leaving a dialog open until the timeout.
 
 ### What it changes, and puts back
 
@@ -76,7 +84,7 @@ Environment variables: `RIMWORLD_DIR`, `WORKSHOP_DIR` and `LOG_DIR` for other in
 | `reload` | 7 checks: a save and reload during lovin' in a shared bed, in separate beds and in a group. The same jobs carry on with the same partners and end with the full outcome, lovin' started after loading does too (each round's outcome messages must be logged during that round), and the diagnostic report reads as at startup | | on |
 | `reload-rotr`, `reload-intimacy`, `reload-wbr` | `reload` with another mod: in both rounds, its gains from lovin' (Romance On The Rim's Romance need; Intimacy's need and pregnancy roll), named in each outcome message. With Intimacy or Way Better Romance, also that an asexual pawn still starts no lovin' after loading (8 checks) | Harmony and that mod | on |
 | `highmate` | `reload` with Highmate: every lover's Lovin' need refills in both rounds | Harmony, Vanilla Expanded Framework, Highmate | on |
-| `charmweavers` | 15 checks: Charmweavers' no-libido gene stops lovin' in a shared bed, in separate beds and in groups. Lovin' for hemogen, in a shared bed, in separate beds, in group lovin' and between two partners who join a group: the charmweaver feeds on the partner set to it, lovin' lasts longer (checked against a fixed base duration), the feeding effect is added to the lovin' toil (but not aimed at a group's starter), and the lower pregnancy chance reaches this mod's pregnancy roll. A lovin' approach that always fails is turned off on its own, and lovin' for hemogen keeps working. The diagnostic report says the framework hook is in use. Needs Biotech | Harmony, Vanilla Expanded Framework, Charmweavers | on |
+| `charmweavers` | 16 checks: Charmweavers' no-libido gene stops lovin' in a shared bed, in separate beds and in groups. Lovin' for hemogen, in a shared bed, in separate beds, in group lovin' and between two partners who join a group: the charmweaver feeds on the partner set to it, lovin' lasts longer (checked against a fixed base duration), the feeding effect is added to the lovin' toil (but not aimed at a group's starter), and the lower pregnancy chance reaches this mod's pregnancy roll. A lovin' approach that always fails is turned off on its own, and lovin' for hemogen keeps working, also for the next partner in the same group's outcomes. The diagnostic report says the framework hook is in use. Needs Biotech | Harmony, Vanilla Expanded Framework, Charmweavers | on |
 
 Each scenario's checks are described at the top of its file in `Harness/`.
 
@@ -93,6 +101,8 @@ A scenario is a `GameComponent` in `Harness/` that stays inert unless the game w
 Things that have caught the tests out before:
 
 - `-quicktest` maps, colonists and ideoligions are random. Pick a clear area (a steam geyser can't be destroyed), make test couples spouses (an ideoligion may forbid unmarried lovers a shared bed), and remove traits, genes and precepts that get in the way. Before claiming a shared bed, call `SRLTestIdeo.ClearBedSharingBans`: vanilla's `Lovin_Prohibited` forbids even spouses to share one, and the couple then leaves it.
+- Way Better Romance's asexual traits are also its orientation traits, and it gives a pawn left with none a random orientation again, which can be asexual. `SRLTestPrep.ClearWbrAsexualTraits` replaces them with its `Straight`.
+- Random colonists can be infertile. For a pregnancy check, make the pawns again until their fertility, or the pair's pregnancy chance, is above 0.
 - To get pawns into their own beds: spawn each on its bed, claim the beds, call `jobs.StopAll()`, then start `LayDown`.
 - A pawn's own hourly lovin' roll can start lovin' before the test does. Hold pawns on cooldown (`mindState.canLovinTick`) until the test starts lovin' itself.
 - The single lovin' job giver picks one partner at random, so judge it over many calls (40), not one.
@@ -100,5 +110,7 @@ Things that have caught the tests out before:
 - `Log.Messages` keeps the last 1000 entries and folds repeats into one (`repeats`). Take a `ToList()` before logging while you read it.
 - To check a message the mod should log now, take an `SRLLogMark` first and look only at what was logged after it (`mark.Last(prefix, text)`): an earlier message with the same text would otherwise pass the check.
 - Vanilla remembers only the last 20 of each history event; raise `maxRemembered` when counting them.
-- Saving and loading: save synchronously with `GameDataSaveLoader.SaveGame`, and load on a later frame. Loading makes every `GameComponent` anew, so keep the scenario's state in static fields, and find its pawns again by `thingIDNumber`.
+- The scenarios run at Ultrafast with the game's own `UltraSpeedBoost` tweak value on (`SRLTestSpeed.RunFast()`, called every frame), which lifts the cap of 15 ticks per frame; only the frame's time budget of about 45 ms limits it. Hundreds of ticks can pass between two frames, so do the work in `GameComponentTick`. To hand over to a stage that `GameComponentUpdate` handles, call `SRLTestSpeed.Hold()` first, which pauses the game straight after that tick. Check anything drawn once per frame, such as an animation, at a lower speed.
+- A headless game (`--headless`) never draws UI, and UI that isn't drawn logs no errors either. A check on something drawn must confirm it was drawn: the `settings` scenario counts how often its page's contents are drawn.
+- Saving and loading: save synchronously with `GameDataSaveLoader.SaveGame`, and load on a later frame (with `SRLTestSpeed.Hold()` before the handover). Loading makes every `GameComponent` anew, so keep the scenario's state in static fields, and find its pawns again by `thingIDNumber`.
 - RimWorld logs an error for a mod that loads no content, so a test mod needs at least a file under `Languages/`.
