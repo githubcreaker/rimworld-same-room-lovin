@@ -17,7 +17,7 @@ How this mod meets other lovin' mods, in short:
 | Harmony | `brrainz.harmony` | Yes | Not needed by this mod; loaded in every compatibility test | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=2009463077) | [GitHub](https://github.com/pardeike/HarmonyRimWorld) |
 | ReSplice: Charmweavers | `ReSplice.XOTR.Charmweavers` | Yes | Checked from source, not tested; shared beds only | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3131996691) | [GitHub](https://github.com/Helixien/ReSplice-Charmweavers) |
 | Yayo's Animation (Continued) | `com.yayo.yayoAni.continued` | No (1.6 at most) | Checked from source, not tested; shared beds only | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=2877292196) | [GitHub](https://github.com/DRA-Mods/Yayos-Animation) |
-| Romance On The Rim | | No (1.6 at most) | Not checked: closed source | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=2654432921) | None public |
+| Romance On The Rim | `telardo.RomanceOnTheRim` | No (1.6 at most) | Not checked: closed source | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=2654432921) | None public |
 | Same Room Lovin' (1.5, 1.6) | `marximus.SameRoomLovin` | No | Incompatible: this mod replaces it | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3235762925) | [GitHub](https://github.com/MarximusMaximus/rimworld-same-room-lovin) |
 
 ## Tested in-game
@@ -82,6 +82,7 @@ Picks the lovin' animation by the job's name, vanilla's `Lovin`, so only lovers 
 
 - Steam Workshop: <https://steamcommunity.com/sharedfiles/filedetails/?id=2654432921>
 - Source: not public
+- Package ID: `telardo.RomanceOnTheRim`, as other mods and mod lists refer to it (for example the Korean translation project's mod list, and Way Better Romance's and Date Night's compatibility code); its own files weren't read. RimWorld compares package IDs ignoring case, so `telardo.romanceontherim` is the same ID.
 
 Closed source, so not checked, and not updated for 1.7 (its Workshop tags stop at 1.6; last updated 2025-09-24).
 
