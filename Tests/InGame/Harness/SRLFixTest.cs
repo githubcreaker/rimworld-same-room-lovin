@@ -123,8 +123,16 @@ namespace SRLTest
             return p;
         }
 
+        private static void Release(IEnumerable<Pawn> pawns)
+        {
+            foreach (Pawn p in pawns) p.mindState.canLovinTick = -1;
+        }
+
+        // Also holds the pawns on lovin' cooldown until the harness calls the giver (Release): otherwise a pawn's own
+        // hourly roll can start lovin' first and reserve the partners the harness expects.
         private static void LieDownAll(IList<Pawn> pawns, IList<Building_Bed> beds)
         {
+            foreach (Pawn p in pawns) p.mindState.canLovinTick = Find.TickManager.TicksGame + 1000000;
             for (int i = 0; i < pawns.Count; i++)
                 if (!beds[i].Medical) pawns[i].ownership.ClaimBedIfNonMedical(beds[i]);
             foreach (Pawn p in pawns) p.jobs.StopAll();
@@ -342,6 +350,7 @@ namespace SRLTest
                 case Stage.Eligibility:
                     if (t < 30 || (!AllInBed(stagePawns) && t < 600)) return;
                     {
+                        Release(stagePawns);
                         Pawn a = stagePawns[stagePawns.Count - 5];
                         List<Pawn> partners = stagePawns.Skip(stagePawns.Count - 4).ToList();
                         Pawn e = partners[3];
@@ -377,6 +386,7 @@ namespace SRLTest
                 case Stage.SuspendSetup:
                     if (t < 30 || (!AllInBed(stagePawns) && t < 600)) return;
                     {
+                        Release(stagePawns);
                         Pawn x = stagePawns[0];
                         Job job = GiveLovinJob(x, 0);
                         if (job == null) { Outcome("bug2-suspend", false, "the giver offered no lovin' job (in bed: " + string.Join(", ", stagePawns.Select(p => p.LabelShort + "=" + (p.CurrentBed() != null))) + ")"); suspendErrorBaseline = ErrorCount(); NextStage(Stage.SuspendAfter); return; }
@@ -421,6 +431,7 @@ namespace SRLTest
                 case Stage.GroupSetup:
                     if (t < 30 || (!AllInBed(stagePawns) && t < 600)) return;
                     {
+                        Release(stagePawns);
                         Pawn g = stagePawns[0];
                         Job job = GiveLovinJob(g, 100);
                         if (job == null || job.def.defName != "SRL_Lovin_Group_Primary" || job.targetQueueA?.Count != 3)
