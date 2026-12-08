@@ -1,10 +1,11 @@
 """Run Vale over this repository: the Markdown docs, the prose in the XML, and the comments in the C# code.
 
-Usage, from anywhere in the repository (Python 3, no packages):
+Usage, from the repository root (Python 3, no packages):
 
     python3 .vale/lint.py [file ...]
 
-With no files it checks every tracked Markdown, XML and C# file. It prints one alert per line,
+From a subfolder, give the script's path instead (python3 ../../.vale/lint.py); file names are relative to the
+current folder. With no files it checks every tracked Markdown, XML and C# file. It prints one alert per line,
 file:line:column: level: rule: message, with paths relative to the current folder, and exits 1 when any alert is
 an error (spelling or a term's case), 2 when a file is missing or Vale fails.
 
@@ -68,19 +69,30 @@ def end_of_literal(source, i):
 
     Knows "...", @"..." and C# 11's raw strings (three or more quotes), each with or without $ for interpolation.
     Verbatim and raw strings can span lines; a regular string or char literal that isn't closed ends with its line.
+    An interpolated string's holes ({...}) are skipped as code, so the literals inside them don't end it.
     """
     j = i
     while source.startswith(("$", "@"), j):
         j += 1
     if source.startswith('"', j):
-        verbatim = "@" in source[i:j]
+        prefix = source[i:j]
+        verbatim, dollars = "@" in prefix, prefix.count("$")
         k = j
         while source.startswith('"', k):
             k += 1
         quotes = k - j
         if quotes >= 3 and not verbatim:
-            end = source.find('"' * quotes, j + quotes)
-            return len(source) if end < 0 else end + quotes
+            close = '"' * quotes
+            k = j + quotes
+            while k < len(source) and not source.startswith(close, k):
+                if dollars and source.startswith("{" * dollars, k):
+                    # In a run of braces the last `dollars` open the hole; any before them are text.
+                    while source.startswith("{", k + dollars):
+                        k += 1
+                    k = end_of_hole(source, k + dollars, dollars)
+                else:
+                    k += 1
+            return min(k + quotes, len(source))
         k = j + 1
         while k < len(source):
             ch = source[k]
@@ -89,6 +101,13 @@ def end_of_literal(source, i):
                     k += 2
                     continue
                 return k + 1
+            if ch == "{" and dollars:
+                k = (
+                    k + 2
+                    if source.startswith("{{", k)
+                    else end_of_hole(source, k + 1, 1)
+                )
+                continue
             if ch == "\n" and not verbatim:
                 return k
             k += 2 if ch == "\\" and not verbatim else 1
@@ -99,6 +118,41 @@ def end_of_literal(source, i):
             k += 2 if source[k] == "\\" else 1
         return k + 1 if source.startswith("'", k) else min(k, len(source))
     return None
+
+
+def end_of_hole(source, k, braces):
+    """Where the interpolation hole whose code starts at k ends: just past its `braces` closing braces.
+
+    Brackets are counted and literals skipped, so only the hole's own closing braces end it. A format specifier
+    (after a ':' outside brackets) is text up to them. Comments inside a hole are skipped, not checked.
+    """
+    close = "}" * braces
+    depth = 0
+    while k < len(source):
+        if depth == 0 and source.startswith(close, k):
+            return k + braces
+        ch = source[k]
+        if ch == ":" and depth == 0:
+            end = source.find(close, k)
+            return len(source) if end < 0 else end + braces
+        if source.startswith("//", k):
+            end = source.find("\n", k)
+            k = len(source) if end < 0 else end
+            continue
+        if source.startswith("/*", k):
+            end = source.find("*/", k + 2)
+            k = len(source) if end < 0 else end + 2
+            continue
+        end = end_of_literal(source, k)
+        if end is not None:
+            k = end
+            continue
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth = max(depth - 1, 0)
+        k += 1
+    return len(source)
 
 
 def comment_text(source):
