@@ -5,7 +5,7 @@ Also lovin' with single beds.
 
 This is an update of Same Room Lovin' for RimWorld 1.7. The previous version, "Same Room Lovin' (1.5, 1.6)" by MarximusMaximus (`marximus.SameRoomLovin`, last released as v1.0.3), hasn't been updated for 1.7. Version 1.1.0 carries it on with bug fixes and new settings. The new settings default to the old behavior.
 
-- Version: 1.2.0, for RimWorld 1.7
+- Version: 1.3.0, for RimWorld 1.7
 - Package ID: `githubcreaker.SameRoomLovin`
 - Source: <https://github.com/githubcreaker/rimworld-same-room-lovin>
 - Steam Workshop: <https://steamcommunity.com/sharedfiles/filedetails/?id=3852634194>
@@ -130,15 +130,19 @@ The methods of `SameRoomLovinAPI`:
 | `AddLovinFinished(string owner, Action<Pawn, IReadOnlyList<Pawn>> finished)` | Called when one of this mod's lovin' jobs ends, once for each pawn that got the full outcome (the mood memory, the cooldown and a pregnancy roll), after it, with the pawns it got it with. |
 | `AddPregnancyHandler(string owner, Func<Pawn, Pawn, bool> handled)` | Called where this mod would roll pregnancy, with the pawn and its partner. Return true when you have dealt with pregnancy, so this mod doesn't roll, or false to leave it the roll. |
 | `bool IsLovinJob(JobDef def)` | True for vanilla's lovin' job and this mod's three. |
-| `IReadOnlyList<Pawn> CurrentLovinPartners(Pawn pawn)` | Who is in lovin' with the pawn right now, in vanilla's job or this mod's: its partner, or everyone else still in its group (not all of whom need be its lovers). Empty when it isn't in lovin'. |
+| `IReadOnlyList<Pawn> CurrentLovinPartners(Pawn pawn)` | Who is in lovin' with the pawn right now, in vanilla's job or this mod's: its partner, or everyone else still in its group (not all of whom need be its lovers). Empty when it isn't in lovin', and once its partner's side of the lovin' has ended, even before its own job ends at its next tick. |
 
 Things to know:
 
 - **Owner:** your package ID. Warnings and the diagnostic report use it. Registering the same callback twice under the same owner adds it once.
 - **Lovers sharing a bed:** this mod's job giver, which replaces vanilla's in the Humanlike think tree, decides who starts lovin', so start and partner checks apply to lovers sharing a bed too. They then get vanilla's lovin' job, which calls neither the lovin'-finished callbacks nor the pregnancy handlers: give them what you want by patching vanilla's lovin' (`JobDriver_Lovin`), as you would without this mod. While Intimacy is active, they get this mod's job instead, and both apply.
-- **Pregnancy is asked twice per pair**, once in each pawn's outcome, as vanilla's lovin' rolls in each. To roll once per pair, roll only when `pawn.thingIDNumber < partner.thingIDNumber`, and return true from both calls. The first handler that returns true takes the roll. While Intimacy is active, its own handler comes first.
-- **Group lovin':** the starter gets the full outcome with every member. Members who aren't lovers get it from each other only when the group-outcome setting says so, and a member who leaves early gets nothing.
-- **Failures:** a callback that throws is turned off for the rest of the game, with a warning naming its owner. The others carry on.
+- **Order:** this mod's own hooks are asked first, then other mods' in the mods' load order (RimWorld runs mods' startup code in no set order, so registering earlier doesn't put you first). A check that rules a pawn out stops the later checks, and the first pregnancy handler that returns true takes the roll.
+- **Pregnancy is asked twice per pair**, once in each pawn's outcome, as vanilla's lovin' rolls in each. To roll once per pair, roll only when `pawn.thingIDNumber < partner.thingIDNumber`, and return true from both calls. While Intimacy is active, its own handler comes first.
+- **Outcomes, not start and end:** `AddLovinFinished` reports the outcome. Lovin' between two pawns gives it however it ends, interrupted or not, as vanilla's does. In group lovin', the starter gets the full outcome with every member; members who aren't lovers get it from each other only when the group-outcome setting says so, and a member who leaves early gets nothing and no call.
+- **Threads and timing:** callbacks run on the main thread. Most come during the game's ticks, but not all: lovin' that is interrupted, for example by drafting a pawn, ends and gives its outcome at once, which can be outside a tick. Checks are asked often, each time a pawn in bed could start lovin' and for each lover it could start with, so keep them cheap and free of side effects.
+- **Lifetime:** registrations last until the game closes, through every save loaded and colony started, so read what you need from the pawns rather than keeping a map or game.
+- **Failures:** a callback that throws is turned off, with a warning naming its owner, until the game restarts. The others carry on.
+- **Later versions** add methods under new names and raise `Version`; these names will not get overloads, so `GetMethod(name)` keeps finding them.
 - **Diagnostic logging** (see [Reporting a problem](#reporting-a-problem)): the report lists each mod registered and what it registered, with any callback turned off. A check that rules a pawn out is named with its reason and owner, and the outcome messages name the mods whose callbacks ran.
 
 ## Reporting a problem

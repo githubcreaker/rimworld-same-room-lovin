@@ -127,7 +127,7 @@ With Intimacy active as well, Intimacy's rule comes first: asexual pawns get no 
 
 Its own casual hookups (`DoLovinCasual`) are separate jobs that this mod doesn't touch. Both mods use vanilla's lovin' cooldown, so lovin' from one makes the other wait.
 
-Tested on 2026-12-08, with diagnostic logging on, using this mod's build with the hooks (after v1.2.0), Way Better Romance from the Workshop (its 1.6 build, which RimWorld 1.7 loads) and Harmony mod 3.0.4.0 (library 3.0.0.0). One scenario (`wbr`), 15 checks, all passed with no errors logged:
+Tested on 2026-12-08, with diagnostic logging on, using Same Room Lovin' v1.3.0 (built before its version number was raised from 1.2.0), Way Better Romance from the Workshop (its 1.6 build, which RimWorld 1.7 loads) and Harmony mod 3.0.4.0 (library 3.0.0.0). One scenario (`wbr`), 15 checks, all passed with no errors logged:
 
 - Way Better Romance loaded with no errors, and its patches on `JobGiver_DoLovin.TryGiveJob` (prefix and transpiler), `JobDriver_Lovin.GenerateRandomMinTicksToNextLovin`, `MemoryThoughtHandler.TryGainMemory` and `LovePartnerRelationExists` were in place.
 - In one room: a married pair in a double bed; an asexual pawn (asexual rating 0.9) and its lover; a pawn and its sex-repulsed lover (rating 0.1); and a pawn with three lovers, one of them sex-repulsed. Ace traits that the random pawns came with were removed first.

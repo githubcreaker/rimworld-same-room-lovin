@@ -21,10 +21,20 @@ namespace SameRoomLovin
     /// </list>
     /// Every method takes and returns only .NET and RimWorld types, so a mod can call them by reflection, with no
     /// reference to this mod's assembly and no dependency on it. Register once, at startup (from a
-    /// [StaticConstructorOnStartup] class), when ModsConfig.IsActive("githubcreaker.SameRoomLovin"). A callback that
-    /// throws is turned off with a warning naming its owner. The diagnostic report lists every registration. This
-    /// mod's own hooks into Intimacy, Romance On The Rim and Way Better Romance (<see cref="SRL_ModHooks"/>) use the
-    /// same lists, ahead of other mods' registrations.
+    /// [StaticConstructorOnStartup] class), when ModsConfig.IsActive("githubcreaker.SameRoomLovin"). The diagnostic
+    /// report lists every registration. This mod's own hooks into Intimacy, Romance On The Rim and Way Better Romance
+    /// (<see cref="SRL_ModHooks"/>) use the same lists, ahead of other mods' registrations, which are asked in the
+    /// mods' load order.
+    /// <para>
+    /// The contract: callbacks are called on the main thread. Most come during the game's ticks, but not all: lovin'
+    /// that is interrupted, for example by drafting a pawn, ends and gives its outcome at once, which can be outside a
+    /// tick. Checks are asked often, each time a pawn in bed could start lovin' and for each lover it could start with,
+    /// so keep them cheap and free of side effects. Registrations last until the game closes, through every save loaded
+    /// and colony started, so read what you need from the pawns rather than keeping a map or game. A callback that
+    /// throws is turned off, with a warning naming its owner, until the game restarts; the others carry on. These
+    /// method names will not get overloads: later versions add methods under new names and raise <see cref="Version"/>,
+    /// so GetMethod(name) keeps finding them.
+    /// </para>
     /// </summary>
     public static class SameRoomLovinAPI
     {
@@ -39,6 +49,8 @@ namespace SameRoomLovin
             public readonly T callback;
             public readonly object original;
             public readonly bool ownHook;
+            /// <summary>The owner's place in the mod list, or int.MaxValue for an owner that isn't a loaded mod.</summary>
+            private readonly int loadOrder;
             public bool failed;
 
             public Registration(string owner, string kind, T callback, object original, bool ownHook)
@@ -48,6 +60,21 @@ namespace SameRoomLovin
                 this.callback = callback;
                 this.original = original;
                 this.ownHook = ownHook;
+                loadOrder = ownHook ? -1 : LoadOrder(owner);
+            }
+
+            /// <summary>
+            /// Whether this registration is asked after <paramref name="other"/>: this mod's own hooks first, then
+            /// other mods' in the mods' load order, then owners that aren't loaded mods, by name.
+            /// </summary>
+            public bool ComesAfter(Registration<T> other)
+            {
+                if (loadOrder != other.loadOrder)
+                {
+                    return loadOrder > other.loadOrder;
+                }
+                // This mod's own hooks keep the order SRL_ModHooks adds them in.
+                return !ownHook && string.CompareOrdinal(owner, other.owner) > 0;
             }
         }
 
@@ -84,10 +111,11 @@ namespace SameRoomLovin
         }
 
         /// <summary>
-        /// Adds a callback for the end of this mod's lovin'. It is called once for each pawn whose lovin' ends with the
-        /// full outcome (the mood memory, the cooldown and a pregnancy roll), after that outcome, with the pawns it got
-        /// it with: its partner, or the members of its group it got the full outcome with. Members who leave group
-        /// lovin' early get no call. It isn't called for vanilla's lovin' job, which lovers sharing a bed get unless
+        /// Adds a callback for the outcome of this mod's lovin'. It is called once for each pawn whose lovin' ends with
+        /// the full outcome (the mood memory, the cooldown and a pregnancy roll), after that outcome, with the pawns it
+        /// got it with: its partner, or the members of its group it got the full outcome with. Lovin' between two
+        /// pawns gives the outcome however it ends, interrupted or not, as vanilla's does; members who leave group
+        /// lovin' early get no outcome and no call. It reports outcomes, not when lovin' starts or ends. It isn't called for vanilla's lovin' job, which lovers sharing a bed get unless
         /// Intimacy is active: a patch on vanilla's JobDriver_Lovin still covers those. <paramref name="owner"/> is your
         /// mod's package ID.
         /// </summary>
@@ -107,7 +135,7 @@ namespace SameRoomLovin
         /// pair, as vanilla's lovin' rolls in each. Return true when you have dealt with pregnancy for that call, and
         /// this mod doesn't roll; return false to leave it to the next handler or to this mod. To roll once per pair,
         /// roll only when pawn.thingIDNumber &lt; partner.thingIDNumber, and return true from both calls. Handlers are
-        /// asked in the order they were added, after this mod's own (Intimacy's roll, while Intimacy is active).
+        /// asked after this mod's own (Intimacy's roll, while Intimacy is active), in the mods' load order.
         /// <paramref name="owner"/> is your mod's package ID.
         /// </summary>
         public static void AddPregnancyHandler(string owner, Func<Pawn, Pawn, bool> handled)
@@ -128,7 +156,7 @@ namespace SameRoomLovin
         /// <summary>
         /// Who is in lovin' with <paramref name="pawn"/> right now, in vanilla's lovin' job or one of this mod's: its
         /// partner, or everyone else still in its group lovin' (not all of whom need be its lovers). Empty when it
-        /// isn't in lovin'.
+        /// isn't in lovin', and once its partner's side has ended, even before its own job ends at its next tick.
         /// </summary>
         public static IReadOnlyList<Pawn> CurrentLovinPartners(Pawn pawn)
         {
@@ -138,9 +166,10 @@ namespace SameRoomLovin
             {
                 return partners;
             }
+            // Only pawns still in the same lovin': when one side's job ends, the other's ends only at its next tick.
             if (job.def == JobDefOf.Lovin || job.def == SRL_JobDefOf.SRL_Lovin_Standard)
             {
-                if (job.targetA.Thing is Pawn partner)
+                if (job.targetA.Thing is Pawn partner && partner.CurJob != null && partner.CurJob.def == job.def && partner.CurJob.targetA.Thing == pawn)
                 {
                     partners.Add(partner);
                 }
@@ -149,15 +178,30 @@ namespace SameRoomLovin
             {
                 AddGroupMembers(pawn, pawn, partners);
             }
-            else if (job.def == SRL_JobDefOf.SRL_Lovin_Group_Secondary && job.targetA.Thing is Pawn starter)
+            else if (job.def == SRL_JobDefOf.SRL_Lovin_Group_Secondary && job.targetA.Thing is Pawn starter && LeadsGroupWith(starter, pawn))
             {
                 partners.Add(starter);
-                if (starter.CurJob != null && starter.CurJob.def == SRL_JobDefOf.SRL_Lovin_Group_Primary)
-                {
-                    AddGroupMembers(starter, pawn, partners);
-                }
+                AddGroupMembers(starter, pawn, partners);
             }
             return partners;
+        }
+
+        /// <summary>Whether <paramref name="starter"/> still leads group lovin' that <paramref name="member"/> is part of.</summary>
+        private static bool LeadsGroupWith(Pawn starter, Pawn member)
+        {
+            Job job = starter.CurJob;
+            if (job == null || job.def != SRL_JobDefOf.SRL_Lovin_Group_Primary || job.targetQueueA == null)
+            {
+                return false;
+            }
+            foreach (LocalTargetInfo target in job.targetQueueA)
+            {
+                if (target.Pawn == member)
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         /// <summary>Adds the partners still in <paramref name="starter"/>'s group lovin', other than <paramref name="except"/>.</summary>
@@ -224,18 +268,27 @@ namespace SameRoomLovin
                     return;
                 }
             }
-            // This mod's own hooks come first, whatever order the mods' startup code runs in, so a mod's rules that
-            // this mod follows for it (such as Intimacy's pregnancy roll) apply before other mods' callbacks.
-            int at = list.Count;
-            if (ownHook)
+            // Kept in a set order, whatever order the mods' startup code runs in (RimWorld runs it in no set order):
+            // this mod's own hooks first, so a mod's rules that this mod follows for it (such as Intimacy's pregnancy
+            // roll) apply before other mods' callbacks; then other mods' in load order; each owner's in the order it
+            // added them.
+            Registration<T> registration = new Registration<T>(owner, kind, callback, original, ownHook);
+            int at = list.FindIndex(existing => existing.ComesAfter(registration));
+            list.Insert(at < 0 ? list.Count : at, registration);
+        }
+
+        private static int LoadOrder(string owner)
+        {
+            List<ModContentPack> mods = LoadedModManager.RunningModsListForReading;
+            for (int i = 0; i < mods.Count; i++)
             {
-                at = list.FindIndex(registration => !registration.ownHook);
-                if (at < 0)
+                if (string.Equals(mods[i].PackageIdPlayerFacing, owner, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(mods[i].PackageId, owner, StringComparison.OrdinalIgnoreCase))
                 {
-                    at = list.Count;
+                    return i;
                 }
             }
-            list.Insert(at, new Registration<T>(owner, kind, callback, original, ownHook));
+            return int.MaxValue;
         }
 
         private static void Fail<T>(Registration<T> registration, Exception e) where T : class

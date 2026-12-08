@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased - Works with Way Better Romance, and an API for other mods
+## v1.3.0 - Works with Way Better Romance, and an API for other mods
 
 - works with Way Better Romance (`divineDerivative.Romance`). Its patches on vanilla's lovin' job giver keep asexual pawns from starting lovin' and leave sex-repulsed partners out; while it is active, this mod's own lovin' (separate beds and groups) follows the same rules:
   - asexual pawns don't start lovin'; an asexual lover who isn't sex-repulsed can still be asked
@@ -15,7 +15,7 @@
   - pregnancy handlers, which can take over this mod's pregnancy roll
   - `IsLovinJob` and `CurrentLovinPartners`, to tell lovin' jobs apart and see who is in lovin' with whom
   - a callback that throws is turned off with a warning naming its owner
-- this mod's own hooks into Romance On The Rim, Intimacy and Way Better Romance now use the API, ahead of other mods' registrations
+- this mod's own hooks into Romance On The Rim, Intimacy and Way Better Romance now use the API, ahead of other mods' registrations, which are asked in the mods' load order (RimWorld runs mods' startup code in no set order)
 - diagnostic logging: the report lists the mods using the API and what each registered, with any callback turned off (the report is then a warning); messages name the owner of a check that rules a pawn out, and the mods whose end-of-lovin' callbacks ran or that took the pregnancy roll
 
 ## v1.2.0 - Works with Intimacy - Friends n' Lovers
