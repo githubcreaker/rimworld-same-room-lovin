@@ -136,6 +136,15 @@ namespace SameRoomLovin
         /// <summary>PregnancyApproachWorker.ModifyLovinToil(Toil, Pawn, Pawn), the approach's change to the lovin' toil.</summary>
         private static MethodInfo approachModifyLovinToil;
 
+        /// <summary>
+        /// Lovin' approaches (PregnancyApproachDefs) whose effect at the end of lovin' failed. Each is turned off on its
+        /// own, as its worker belongs to whichever mod added it; the other approaches still apply.
+        /// </summary>
+        private static readonly HashSet<Def> failedApproachEffects = new HashSet<Def>();
+
+        /// <summary>Lovin' approaches whose change to the lovin' toil failed, each turned off on its own in the same way.</summary>
+        private static readonly HashSet<Def> failedApproachToils = new HashSet<Def>();
+
         private static string approachStatus = FindApproachHooks();
 
         /// <summary>Set last, once every hook above is set up; only its initializer matters.</summary>
@@ -295,7 +304,7 @@ namespace SameRoomLovin
                 }
                 if (approachWorker != null && approachModifyLovinToil != null)
                 {
-                    parts.Add("their change to the lovin' toil (not for a group's starter, whose job's first target is its bed)");
+                    parts.Add("their change to the lovin' toil (not for a group's starter, whose job's first target is its bed, nor between two partners who join a group, where it is the starter)");
                 }
             }
             string loaded;
@@ -423,7 +432,8 @@ namespace SameRoomLovin
         public static bool HasProblem => (romanceOnTheRimGain == null && ModsConfig.IsActive(RomanceOnTheRimPackageId))
             || (IntimacyActive && (intimacyGain == null || intimacyCanEverDoLovin == null || intimacyPregnancy == null))
             || (WayBetterRomanceActive && (wayBetterRomanceIsAsexual == null || wayBetterRomanceSexRepulsed == null || !wayBetterRomanceLeavesLovinAlone))
-            || (VanillaExpandedFrameworkActive && (approachData == null || approachDuration == null || approachWorker == null || approachPostLovinEffect == null || approachModifyLovinToil == null));
+            || (VanillaExpandedFrameworkActive && (approachData == null || approachDuration == null || approachWorker == null || approachPostLovinEffect == null || approachModifyLovinToil == null
+                || failedApproachEffects.Count > 0 || failedApproachToils.Count > 0));
 
         /// <summary>
         /// Why Intimacy never lets <paramref name="pawn"/> have lovin', or null if it does. The pawn is named only while
@@ -696,8 +706,9 @@ namespace SameRoomLovin
 
         /// <summary>
         /// Lets the framework's lovin' approach between <paramref name="pawn"/> and <paramref name="partner"/> change
-        /// <paramref name="pawn"/>'s lovin' toil, as its patch on vanilla's lovin' job does. Approaches expect the job's
-        /// target A to be the partner, as in vanilla's job, so only jobs where it is call this.
+        /// <paramref name="pawn"/>'s lovin' toil, as its patch on vanilla's lovin' job does. Approaches aim their change
+        /// at the job's target A, which is the partner in vanilla's job, so only call this with the partner that is
+        /// target A.
         /// </summary>
         internal static void ModifyLovinToil(Toil toil, Pawn pawn, Pawn partner)
         {
@@ -708,7 +719,7 @@ namespace SameRoomLovin
                 return;
             }
             Def approach = ApproachFor(pawn, partner);
-            if (approach == null)
+            if (approach == null || failedApproachToils.Contains(approach))
             {
                 return;
             }
@@ -718,9 +729,9 @@ namespace SameRoomLovin
             }
             catch (Exception e)
             {
-                approachModifyLovinToil = null;
-                approachStatus += ". Their change to the lovin' toil failed and was turned off (see the warning earlier in the log)";
-                Log.Warning("[Same Room Lovin'] The Vanilla Expanded Framework's lovin' approach " + approach.defName + " failed to change this mod's lovin' toil; approaches won't change it from now on. " + Unwrap(e));
+                failedApproachToils.Add(approach);
+                approachStatus += ". " + approach.defName + "'s change to the lovin' toil failed and was turned off (see the warning earlier in the log)";
+                Log.Warning("[Same Room Lovin'] The Vanilla Expanded Framework's lovin' approach " + approach.defName + " failed to change this mod's lovin' toil, so it won't change it from now on; other approaches still do. " + Unwrap(e));
             }
         }
 
@@ -745,20 +756,29 @@ namespace SameRoomLovin
                 {
                     continue;
                 }
-                try
+                string result = "";
+                if (failedApproachEffects.Contains(approach))
                 {
-                    effect.Invoke(worker.GetValue(approach), new object[] { pawn, partner });
+                    result = " (turned off after it failed)";
                 }
-                catch (Exception e)
+                else
                 {
-                    approachPostLovinEffect = null;
-                    approachStatus += ". Their effect at the end of lovin' failed and was turned off (see the warning earlier in the log)";
-                    Log.Warning("[Same Room Lovin'] The Vanilla Expanded Framework's lovin' approach " + approach.defName + " failed at the end of this mod's lovin'; approaches' effects at the end of lovin' are turned off from now on. " + Unwrap(e));
-                    return SRL_Diagnostics.Enabled ? "Vanilla Expanded Framework's lovin' approach effect: the hook failed" : null;
+                    try
+                    {
+                        effect.Invoke(worker.GetValue(approach), new object[] { pawn, partner });
+                    }
+                    catch (Exception e)
+                    {
+                        // Only this approach is turned off: the other partners' approaches still apply, now and later.
+                        failedApproachEffects.Add(approach);
+                        approachStatus += ". " + approach.defName + "'s effect at the end of lovin' failed and was turned off (see the warning earlier in the log)";
+                        Log.Warning("[Same Room Lovin'] The Vanilla Expanded Framework's lovin' approach " + approach.defName + " failed at the end of this mod's lovin', so its effect there is turned off from now on; other approaches still apply. " + Unwrap(e));
+                        result = " failed, so it's turned off";
+                    }
                 }
                 if (SRL_Diagnostics.Enabled)
                 {
-                    (given ??= new List<string>()).Add(approach.label + " with " + SRL_Diagnostics.Name(partner));
+                    (given ??= new List<string>()).Add(approach.label + " with " + SRL_Diagnostics.Name(partner) + result);
                 }
             }
             return given == null ? null : "Vanilla Expanded Framework's lovin' approach effect: " + string.Join(", ", given);

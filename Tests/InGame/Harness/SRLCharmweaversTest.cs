@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using HarmonyLib;
 using RimWorld;
 using Verse;
 using Verse.AI;
@@ -16,7 +17,10 @@ namespace SRLTest
     // Vanilla Expanded Framework pregnancy approach) halves the pregnancy chance, which reaches this mod's roll through
     // vanilla code; its feeding at the end of lovin', longer lovin' and feeding effect on the lovin' toil come from the
     // framework's patches on vanilla's lovin' job, and from this mod's hook (SRL_ModHooks) in its own jobs. Checked in a
-    // shared bed, in separate beds and in group lovin' that a charmweaver starts. `-srltest=charmweavers`.
+    // shared bed, in separate beds, in group lovin' that a charmweaver starts and between two partners who join a group.
+    // Lovin' in this mod's jobs gets a fixed base duration (a Harmony patch), so the check can see what the approach
+    // makes of it. A lovin' approach whose worker always throws runs first: it must be turned off on its own, leaving
+    // lovin' for hemogen working. `-srltest=charmweavers`.
     public class SRLCharmweaversTestComponent : GameComponent
     {
         private const string P = "[SRLTEST] ";
@@ -27,6 +31,12 @@ namespace SRLTest
         private const float HemogenGainAtLeast = 0.05f;
         // How this mod's outcome messages name the approach's effect at the end of lovin'.
         private const string ApproachEffect = "Vanilla Expanded Framework's lovin' approach effect: Lovin' for hemogen (pregnancy chance ×50%)";
+        // The base duration, in ticks, of lovin' for hemogen in this mod's jobs, and of the failing approach's lovin',
+        // which is shorter so that it ends (and fails) first.
+        private const int BaseTicks = 1000, FailingBaseTicks = 200;
+        // Lovin' for hemogen makes lovin' 110% as long, as the framework works it out.
+        private const int LongerTicks = (int)(BaseTicks * 1.1f);
+        private const string FailingName = "SRLTest_FailingApproach", FailingLabel = "srltest failing approach";
 
         private enum Stage { Start, Wait, Running, Done }
 
@@ -38,11 +48,13 @@ namespace SRLTest
         // a (no libido) and b share a double bed; h (no libido) and i are lovers in separate beds; e is the lover of f (no
         // libido) and g; charmweaver c and d share a double bed and charmweaver c2 and d2 are lovers in separate beds,
         // both pairs set to lovin' for hemogen; charmweaver e2 is the lover of f2 (set to lovin' for hemogen) and g2 (not
-        // set), in separate beds.
-        private Pawn a, b, h, i, e, f, g, c, d, c2, d2, e2, f2, g2;
+        // set), in separate beds; s3 is the lover of charmweaver e3 and of f3, who are lovers set to lovin' for hemogen,
+        // in separate beds. After the no-libido checks, e and g (lovers in separate beds) are set to the failing approach.
+        private Pawn a, b, h, i, e, f, g, c, d, c2, d2, e2, f2, g2, s3, e3, f3;
         private GeneDef noLibido;
-        private float cHemogenBefore, c2HemogenBefore, e2HemogenBefore;
-        private bool toilChecked;
+        private float cHemogenBefore, c2HemogenBefore, e2HemogenBefore, e3HemogenBefore;
+        private bool toilChecked, toilEffectRight;
+        private int e3ToilActions = -1, f3ToilActions = -1;
         private SRLLogMark lovinMark;
         private readonly bool active;
 
@@ -154,6 +166,28 @@ namespace SRLTest
             return p;
         }
 
+        // A charmweaver woman and a baseliner man for the pregnancy-factor check, which needs their chance above 0 without
+        // the approach. Random adults can be infertile (a sterilizing hediff, a gene), so make the pair again until it is.
+        // Null if 10 tries fail.
+        private (Pawn woman, Pawn man) MakeFertilePair(Map map, IntVec3 womanAt, IntVec3 manAt, XenotypeDef womanXenotype)
+        {
+            for (int attempt = 0; attempt < 10; attempt++)
+            {
+                Pawn woman = MakePawn(map, womanAt, Gender.Female, womanXenotype), man = MakePawn(map, manAt, Gender.Male);
+                if (PregnancyUtility.PregnancyChanceForPartners(woman, man) > 0f) return (woman, man);
+                foreach (Pawn p in new[] { woman, man })
+                {
+                    pawns.Remove(p);
+                    p.Destroy(DestroyMode.Vanish);
+                }
+            }
+            return (null, null);
+        }
+
+        // The lovin' ticks left in the pawn's job, from this mod's job drivers, or -1.
+        private static int TicksLeft(Pawn p) =>
+            p.jobs.curDriver?.GetType().GetField("ticksLeft", BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(p.jobs.curDriver) is int ticks ? ticks : -1;
+
         private static void Hold(IEnumerable<Pawn> ps)
         {
             foreach (Pawn p in ps) p.mindState.canLovinTick = Now + 1000000;
@@ -201,6 +235,12 @@ namespace SRLTest
                 "Charmweavers and the framework active=" + loaded + "; RS_Libido_None=" + (noLibido != null) + ", RS_Charmweaver=" + (charmweaver != null)
                 + ", RS_LovinForHemogen=" + (forHemogen != null) + "; errors while loading: " + runErrorBaseline);
             if (noLibido == null || charmweaver == null || forHemogen == null) { Finish("Charmweavers' defs are missing"); return; }
+            // A lovin' approach of the scenario's own whose worker always throws (CharmweaversPatches).
+            Def failingApproach = (Def)Activator.CreateInstance(approachType);
+            failingApproach.defName = FailingName;
+            failingApproach.label = FailingLabel;
+            CharmweaversPatches.failing = failingApproach;
+            CharmweaversPatches.Apply();
             bool diagOn = (bool)ModType("SameRoomLovin.SRL_Settings").GetField("diagnosticLogging").GetValue(null);
             LogMessage report = Log.Messages.ToList().FirstOrDefault(m => m.text.StartsWith(D + "Diagnostic report"));
             string hookLine = report?.text.Split('\n').FirstOrDefault(l => l.Contains("Vanilla Expanded Framework [" + SRLTestPrep.VefId + "]:"))?.Trim() ?? "(missing)";
@@ -209,7 +249,7 @@ namespace SRLTest
                 "diagnosticLogging=" + diagOn + "; startup report " + (report == null ? "missing" : "logged as " + report.type + "; hook line: " + hookLine));
 
             Map map = Find.CurrentMap;
-            CellRect rect = FindClearRect(map, 29, 6);
+            CellRect rect = FindClearRect(map, 33, 6);
             foreach (IntVec3 cell in rect)
                 foreach (Thing t in cell.GetThingList(map).ToList())
                     if (!(t is Pawn)) t.Destroy(DestroyMode.Vanish);
@@ -230,7 +270,7 @@ namespace SRLTest
             }
             ThingDef doubleDef = DefDatabase<ThingDef>.GetNamed("DoubleBed");
             Building_Bed shared = Spawn(doubleDef, 1), charmShared = Spawn(doubleDef, 4);
-            List<Building_Bed> singles = Enumerable.Range(0, 10).Select(k => Spawn(ThingDefOf.Bed, 7 + 2 * k)).ToList();
+            List<Building_Bed> singles = Enumerable.Range(0, 13).Select(k => Spawn(ThingDefOf.Bed, 7 + 2 * k)).ToList();
             a = MakePawn(map, shared.GetSleepingSlotPos(0), Gender.Male);
             b = MakePawn(map, shared.GetSleepingSlotPos(1), Gender.Female);
             a.relations.AddDirectRelation(PawnRelationDefOf.Spouse, b);
@@ -245,26 +285,34 @@ namespace SRLTest
             g = MakePawn(map, singles[4].Position, Gender.Female);
             e.relations.AddDirectRelation(PawnRelationDefOf.Lover, f);
             e.relations.AddDirectRelation(PawnRelationDefOf.Lover, g);
-            c2 = MakePawn(map, singles[5].Position, Gender.Female, charmweaver);
-            d2 = MakePawn(map, singles[6].Position, Gender.Male);
+            (c2, d2) = MakeFertilePair(map, singles[5].Position, singles[6].Position, charmweaver);
+            if (c2 == null) { Finish("no fertile pair of a charmweaver and a baseliner in 10 tries"); return; }
             c2.relations.AddDirectRelation(PawnRelationDefOf.Lover, d2);
             e2 = MakePawn(map, singles[7].Position, Gender.Female, charmweaver);
             f2 = MakePawn(map, singles[8].Position, Gender.Male);
             g2 = MakePawn(map, singles[9].Position, Gender.Male);
             e2.relations.AddDirectRelation(PawnRelationDefOf.Lover, f2);
             e2.relations.AddDirectRelation(PawnRelationDefOf.Lover, g2);
+            s3 = MakePawn(map, singles[10].Position, Gender.Male);
+            e3 = MakePawn(map, singles[11].Position, Gender.Female, charmweaver);
+            f3 = MakePawn(map, singles[12].Position, Gender.Female);
+            s3.relations.AddDirectRelation(PawnRelationDefOf.Lover, e3);
+            s3.relations.AddDirectRelation(PawnRelationDefOf.Lover, f3);
+            e3.relations.AddDirectRelation(PawnRelationDefOf.Lover, f3);
             foreach (Pawn p in new[] { a, h, f }) p.genes.AddGene(noLibido, xenogene: true);
             string cleared = SRLTestIdeo.ClearBedSharingBans(pawns);
             SetApproach(forHemogen, c, d);
             SetApproach(forHemogen, c2, d2);
             SetApproach(forHemogen, e2, f2);
-            foreach (Pawn p in new[] { c, c2, e2 })
+            SetApproach(forHemogen, e3, f3);
+            SetApproach(failingApproach, e, g);
+            foreach (Pawn p in new[] { c, c2, e2, e3 })
             {
                 Gene_Hemogen hemogen = Hemogen(p);
                 if (hemogen == null) { Finish(p.LabelShort + ", a charmweaver, has no hemogen gene"); return; }
                 hemogen.Value = HemogenStart;
             }
-            Building_Bed[] beds = { shared, shared, charmShared, charmShared, singles[0], singles[1], singles[2], singles[3], singles[4], singles[5], singles[6], singles[7], singles[8], singles[9] };
+            Building_Bed[] beds = { shared, shared, charmShared, charmShared, singles[0], singles[1], singles[2], singles[3], singles[4], singles[5], singles[6], singles[7], singles[8], singles[9], singles[10], singles[11], singles[12] };
             for (int k = 0; k < pawns.Count; k++) pawns[k].ownership.ClaimBedIfNonMedical(beds[k]);
             foreach (Pawn p in pawns) p.jobs.StopAll();
             for (int k = 0; k < pawns.Count; k++) pawns[k].jobs.StartJob(JobMaker.MakeJob(JobDefOf.LayDown, beds[k]), JobCondition.InterruptForced);
@@ -272,7 +320,8 @@ namespace SRLTest
                 + i.LabelShort + " and " + e.LabelShort + " with lovers " + f.LabelShort + " (no libido) and " + g.LabelShort + " in single beds; charmweaver "
                 + c.LabelShort + " + " + d.LabelShort + " share a double bed and charmweaver " + c2.LabelShort + " + " + d2.LabelShort
                 + " are in single beds, both pairs set to lovin' for hemogen; charmweaver " + e2.LabelShort + " and lovers " + f2.LabelShort + " (lovin' for hemogen) and "
-                + g2.LabelShort + " are in single beds. " + cleared);
+                + g2.LabelShort + " are in single beds; " + s3.LabelShort + "'s lovers charmweaver " + e3.LabelShort + " and " + f3.LabelShort + ", lovers too and set to lovin' for hemogen, are with " + s3.LabelShort + " in single beds; "
+                + e.LabelShort + " and " + g.LabelShort + " are set to a lovin' approach that always fails. " + cleared);
             NextStage(Stage.Wait);
         }
 
@@ -310,40 +359,73 @@ namespace SRLTest
                             e.LabelShort + "'s group lovin' " + (group == null ? "not given" : "with " + string.Join("/", joined.Select(p => p.LabelShort))) + " (expected "
                             + g.LabelShort + " only, not " + f.LabelShort + "); " + mark.Last(D, e.LabelShort + " rolled group lovin'"));
 
-                        // Lovin' for hemogen, in a shared bed, in separate beds and in a group.
-                        Hold(pawns.Except(new[] { c, d, c2, d2, e2, f2, g2 }));
+                        // Lovin' for hemogen, in a shared bed, in separate beds, in a group a charmweaver starts and in one she
+                        // joins with her feeding partner; and before them, lovin' with the failing approach.
+                        Hold(pawns.Except(new[] { c, d, c2, d2, e2, f2, g2, s3, e3, f3, e, g }));
                         cHemogenBefore = Hemogen(c).Value;
                         c2HemogenBefore = Hemogen(c2).Value;
                         e2HemogenBefore = Hemogen(e2).Value;
+                        e3HemogenBefore = Hemogen(e3).Value;
+                        Job failingJob = Enumerable.Range(0, Calls).Select(_ => GiveLovinJob(e, 0)).FirstOrDefault(x => x != null);
                         Job sharedJob = Enumerable.Range(0, Calls).Select(_ => GiveLovinJob(c, 0)).FirstOrDefault(x => x != null);
                         Job separateJob = Enumerable.Range(0, Calls).Select(_ => GiveLovinJob(c2, 0)).FirstOrDefault(x => x != null);
                         Job groupJob = Enumerable.Range(0, Calls).Select(_ => GiveLovinJob(e2, 100)).FirstOrDefault(x => x != null);
+                        Job joiningJob = Enumerable.Range(0, Calls).Select(_ => GiveLovinJob(s3, 100)).FirstOrDefault(x => x != null);
                         ModType("SameRoomLovin.SRL_Settings").GetField("groupChance", BindingFlags.Public | BindingFlags.Static).SetValue(null, 0);
                         List<Pawn> groupPartners = groupJob?.GetTargetQueue(TargetIndex.A).Select(x => x.Pawn).ToList() ?? new List<Pawn>();
+                        List<Pawn> joiningPartners = joiningJob?.GetTargetQueue(TargetIndex.A).Select(x => x.Pawn).ToList() ?? new List<Pawn>();
                         bool right = sharedJob?.def == JobDefOf.Lovin && sharedJob.targetA.Thing == d && separateJob?.def.defName == "SRL_Lovin_Standard" && separateJob.targetA.Thing == d2
-                                     && groupJob?.def.defName == "SRL_Lovin_Group_Primary" && groupPartners.Count == 2 && groupPartners.Contains(f2) && groupPartners.Contains(g2);
+                                     && groupJob?.def.defName == "SRL_Lovin_Group_Primary" && groupPartners.Count == 2 && groupPartners.Contains(f2) && groupPartners.Contains(g2)
+                                     && joiningJob?.def.defName == "SRL_Lovin_Group_Primary" && joiningPartners.Count == 2 && joiningPartners.Contains(e3) && joiningPartners.Contains(f3)
+                                     && failingJob?.def.defName == "SRL_Lovin_Standard" && failingJob.targetA.Thing == g;
                         Outcome("hemogen-jobs-given", right, c.LabelShort + " " + sharedJob?.def.defName + " with " + sharedJob?.targetA.Thing?.LabelShort + "; "
                                                              + c2.LabelShort + " " + separateJob?.def.defName + " with " + separateJob?.targetA.Thing?.LabelShort + "; "
-                                                             + e2.LabelShort + " " + groupJob?.def.defName + " with " + string.Join("/", groupPartners.Select(p => p.LabelShort)));
+                                                             + e2.LabelShort + " " + groupJob?.def.defName + " with " + string.Join("/", groupPartners.Select(p => p.LabelShort)) + "; "
+                                                             + s3.LabelShort + " " + joiningJob?.def.defName + " with " + string.Join("/", joiningPartners.Select(p => p.LabelShort)) + "; "
+                                                             + e.LabelShort + " (failing approach) " + failingJob?.def.defName + " with " + failingJob?.targetA.Thing?.LabelShort);
                         if (!right) { Finish("lovin' for hemogen didn't start as expected"); return; }
                         lovinMark = new SRLLogMark();
+                        // The failing approach first, with a shorter lovin', so that its toil change and then its effect
+                        // at the end of lovin' fail before lovin' for hemogen needs them.
+                        CharmweaversPatches.fixedDuration = FailingBaseTicks;
+                        e.jobs.StartJob(failingJob, JobCondition.InterruptForced);
+                        CharmweaversPatches.fixedDuration = BaseTicks;
                         c.jobs.StartJob(sharedJob, JobCondition.InterruptForced);
                         c2.jobs.StartJob(separateJob, JobCondition.InterruptForced);
                         e2.jobs.StartJob(groupJob, JobCondition.InterruptForced);
+                        s3.jobs.StartJob(joiningJob, JobCondition.InterruptForced);
+                        CharmweaversPatches.fixedDuration = 0;
+
+                        // Each job has set its timer and no tick has run since, so the timers are the full durations. The
+                        // approach makes lovin' 110% as long; the group whose starter has no approach with its partners,
+                        // and the failing approach (at 100%), keep their base.
+                        int c2Ticks = TicksLeft(c2), e2Ticks = TicksLeft(e2), s3Ticks = TicksLeft(s3), eTicks = TicksLeft(e);
+                        string c2Start = lovinMark.Last(D, c2.LabelShort + " starts lovin' with " + d2.LabelShort);
+                        string e2Start = lovinMark.Last(D, e2.LabelShort + " starts group lovin' with ");
+                        const string Longer = "(110% as long, for their lovin' approach)";
+                        Outcome("lovin-for-hemogen-duration", c2Ticks == LongerTicks && e2Ticks == LongerTicks && s3Ticks == BaseTicks && eTicks == FailingBaseTicks
+                                                              && c2Start.Contains(Longer) && e2Start.Contains(Longer),
+                            "base duration " + BaseTicks + " ticks: " + c2.LabelShort + "'s lovin' lasts " + c2Ticks + " and " + e2.LabelShort + "'s group lovin' " + e2Ticks + " ("
+                            + LongerTicks + " expected), " + s3.LabelShort + "'s group lovin' " + s3Ticks + " (" + BaseTicks + " expected); base " + FailingBaseTicks + ": "
+                            + e.LabelShort + "'s lovin' " + eTicks + " (" + FailingBaseTicks + " expected); both start messages should say \"" + Longer + "\": " + c2Start + " | " + e2Start);
                     }
                     NextStage(Stage.Running);
                     return;
 
                 case Stage.Running:
-                    Pawn[] lovers = { c, d, c2, d2, e2, f2, g2 };
-                    if (!toilChecked && ((LovinToil(c2) != null && LovinToil(d2) != null) || t > 300))
+                    Pawn[] lovers = { c, d, c2, d2, e2, f2, g2, s3, e3, f3, e, g };
+                    if (!toilChecked && ((new[] { c2, d2, e3, f3 }.All(p => LovinToil(p) != null)) || t > 300))
                     {
                         // The approach's feeding effect is one more pre-tick action on the charmweaver's lovin' toil; the
-                        // partner's toil, made by the same code, has none.
+                        // partner's toil, made by the same code, has none. The failing approach's toil change has already
+                        // failed by now, in the lovin' started first.
                         toilChecked = true;
                         int charmActions = LovinToil(c2)?.preTickActions?.Count ?? -1, partnerActions = LovinToil(d2)?.preTickActions?.Count ?? -1;
-                        Outcome("lovin-for-hemogen-toil-effect", partnerActions >= 0 && charmActions == partnerActions + 1,
+                        toilEffectRight = partnerActions >= 0 && charmActions == partnerActions + 1;
+                        Outcome("lovin-for-hemogen-toil-effect", toilEffectRight,
                             c2.LabelShort + "'s lovin' toil has " + charmActions + " pre-tick actions, " + d2.LabelShort + "'s " + partnerActions + " (one more expected for " + c2.LabelShort + ")");
+                        e3ToilActions = LovinToil(e3)?.preTickActions?.Count ?? -1;
+                        f3ToilActions = LovinToil(f3)?.preTickActions?.Count ?? -1;
                     }
                     if (t <= 30 || (lovers.Any(InLovin) && t < 6000)) return;
                     {
@@ -374,11 +456,39 @@ namespace SRLTest
                             e2.LabelShort + "'s hemogen " + e2HemogenBefore.ToString("0.000") + " to " + Hemogen(e2).Value.ToString("0.000") + " (at least +" + HemogenGainAtLeast
                             + " expected); blood loss of " + f2.LabelShort + " (lovin' for hemogen) " + BloodLoss(f2).ToString("0.000") + ", of " + g2.LabelShort + " (not set) "
                             + BloodLoss(g2).ToString("0.000") + " (none expected); outcome message: " + e2Line);
-                        string c2Start = lovinMark.Last(D, c2.LabelShort + " starts lovin' with " + d2.LabelShort);
-                        string e2Start = lovinMark.Last(D, e2.LabelShort + " starts group lovin' with ");
-                        const string Longer = "(110% as long, for their lovin' approach)";
-                        Outcome("lovin-for-hemogen-duration", c2Start.Contains(Longer) && e2Start.Contains(Longer),
-                            "both start messages should say \"" + Longer + "\": " + c2Start + " | " + e2Start);
+                        // Between two partners who join a group: the feeding at the end of lovin' applies, but the feeding
+                        // effect doesn't, as the joining charmweaver's job's first target is the starter, not her partner.
+                        float e3Gain = Hemogen(e3).Value - e3HemogenBefore;
+                        bool e3Fed = e3Gain >= HemogenGainAtLeast && BloodLoss(f3) > 0f && BloodLoss(s3) == 0f;
+                        string e3Line = lovinMark.Last(D, e3.LabelShort + "'s group lovin' outcomes.");
+                        Outcome("lovin-for-hemogen-joining-partners", e3Fed && e3Line.EndsWith(ApproachEffect + " with " + f3.LabelShort + ".") && f3ToilActions >= 0 && e3ToilActions == f3ToilActions,
+                            "in " + s3.LabelShort + "'s group, " + e3.LabelShort + "'s hemogen " + e3HemogenBefore.ToString("0.000") + " to " + Hemogen(e3).Value.ToString("0.000") + " (at least +"
+                            + HemogenGainAtLeast + " expected); blood loss of " + f3.LabelShort + " (lovin' for hemogen) " + BloodLoss(f3).ToString("0.000") + ", of " + s3.LabelShort
+                            + " (not set) " + BloodLoss(s3).ToString("0.000") + " (none expected); lovin' toil pre-tick actions " + e3.LabelShort + " " + e3ToilActions + ", "
+                            + f3.LabelShort + " " + f3ToilActions + " (the same expected: no feeding effect aimed at the starter); outcome message: " + e3Line);
+                        // The failing approach failed first, in both places, and was turned off on its own: one warning
+                        // each, and lovin' for hemogen still changed the toil and fed the charmweavers afterwards.
+                        List<LogMessage> failingWarnings = lovinMark.Since().Where(m => m.type == LogMessageType.Warning && m.text.Contains(FailingName)).ToList();
+                        int toilWarnings = failingWarnings.Where(m => m.text.Contains("failed to change this mod's lovin' toil")).Sum(m => m.repeats);
+                        int effectWarnings = failingWarnings.Where(m => m.text.Contains("failed at the end of this mod's lovin'")).Sum(m => m.repeats);
+                        string eLine = lovinMark.Last(D, e.LabelShort + " gets lovin' with " + g.LabelShort + ": "), gLine = lovinMark.Last(D, g.LabelShort + " gets lovin' with " + e.LabelShort + ": ");
+                        string FailingEffect(Pawn partner) => "Vanilla Expanded Framework's lovin' approach effect: " + FailingLabel + " with " + partner.LabelShort;
+                        const string FailedNow = " failed, so it's turned off", TurnedOff = " (turned off after it failed)";
+                        bool linesRight = (eLine.Contains(FailingEffect(g) + FailedNow) && gLine.Contains(FailingEffect(e) + TurnedOff))
+                                          || (gLine.Contains(FailingEffect(e) + FailedNow) && eLine.Contains(FailingEffect(g) + TurnedOff));
+                        bool othersFed = c2Gain >= HemogenGainAtLeast && e2Gain >= HemogenGainAtLeast && e3Fed;
+                        Type diagnostics = ModType("SameRoomLovin.SRL_Diagnostics");
+                        SRLLogMark reportMark = new SRLLogMark();
+                        diagnostics.GetMethod("Report", BindingFlags.Public | BindingFlags.Static).Invoke(null, null);
+                        LogMessage report = reportMark.Since().LastOrDefault(m => m.text.StartsWith(D + "Diagnostic report"));
+                        string hookLine = report?.text.Split('\n').FirstOrDefault(l => l.Contains("Vanilla Expanded Framework [" + SRLTestPrep.VefId + "]:"))?.Trim() ?? "(missing)";
+                        bool reportRight = report?.type == LogMessageType.Warning && hookLine.Contains(FailingName + "'s change to the lovin' toil failed and was turned off")
+                                           && hookLine.Contains(FailingName + "'s effect at the end of lovin' failed and was turned off") && !hookLine.Contains("RS_LovinForHemogen's");
+                        Outcome("failing-approach-isolated", toilWarnings == 1 && effectWarnings == 1 && linesRight && toilEffectRight && othersFed && reportRight,
+                            "warnings naming " + FailingName + ": " + toilWarnings + " for the lovin' toil, " + effectWarnings + " for the end of lovin' (one each expected); outcome messages: "
+                            + eLine + " | " + gLine + "; afterwards lovin' for hemogen changed " + c2.LabelShort + "'s toil=" + toilEffectRight + " and fed " + c2.LabelShort + ", "
+                            + e2.LabelShort + " and " + e3.LabelShort + "=" + othersFed + "; the diagnostic report, logged as " + (report?.type.ToString() ?? "nothing")
+                            + " (a warning expected), says: " + hookLine);
                         List<string> runErrors = Errors().Skip(runErrorBaseline).Select(m => m.text.Split('\n')[0]).ToList();
                         Outcome("no-errors", runErrors.Count == 0, runErrors.Count + " error(s) logged during the run" + (runErrors.Count == 0 ? "" : ": " + string.Join(" | ", runErrors.Take(5))));
                     }
@@ -397,6 +507,45 @@ namespace SRLTest
             foreach (string err in Errors().Skip(runErrorBaseline).Take(5).Select(m => m.text.Split('\n')[0]))
                 Log.Message(P + "error seen: " + err);
             Log.Message(P + "RESULT " + (anyFail ? "FAIL" : "PASS") + " scenario=charmweavers tests=" + outcomes.Count + " failed=" + outcomes.Count(o => o.Contains(" FAIL: ")) + " : " + reason);
+        }
+    }
+
+    // The charmweavers scenario's Harmony patches: a fixed base duration for lovin' in this mod's jobs while the scenario
+    // sets one, and failures for the scenario's own lovin' approach, which has the framework's base worker (whose methods
+    // do nothing) and isn't in the def database.
+    internal static class CharmweaversPatches
+    {
+        public static int fixedDuration;
+        public static Def failing;
+
+        public static void Apply()
+        {
+            Harmony harmony = new Harmony("srltest.charmweavers");
+            Type worker = GenTypes.GetTypeInAnyAssembly("VEF.Pawns.PregnancyApproachWorker") ?? throw new Exception("VEF.Pawns.PregnancyApproachWorker not found");
+            Patch(harmony, AccessTools.Method(GenTypes.GetTypeInAnyAssembly("SameRoomLovin.SRL_LovinUtility"), "RandomLovinDurationTicks"), nameof(FixedDuration));
+            Patch(harmony, AccessTools.Method(worker, "PostLovinEffect"), nameof(FailFor));
+            Patch(harmony, AccessTools.Method(worker, "ModifyLovinToil"), nameof(FailFor));
+        }
+
+        private static void Patch(Harmony harmony, MethodInfo target, string prefix)
+        {
+            if (target == null) throw new Exception("method to patch not found (" + prefix + ")");
+            harmony.Patch(target, prefix: new HarmonyMethod(typeof(CharmweaversPatches), prefix));
+        }
+
+        private static bool FixedDuration(ref int __result)
+        {
+            if (fixedDuration <= 0) return true;
+            __result = fixedDuration;
+            return false;
+        }
+
+        // Charmweavers' worker calls these base methods too, so only the failing approach's worker throws, as a broken
+        // worker of another mod's would.
+        private static void FailFor(object __instance)
+        {
+            if (failing != null && __instance.GetType().GetField("def")?.GetValue(__instance) == failing)
+                throw new InvalidOperationException("srltest: the failing lovin' approach's worker always throws");
         }
     }
 }

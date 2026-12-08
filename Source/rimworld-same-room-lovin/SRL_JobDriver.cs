@@ -409,6 +409,9 @@ namespace SameRoomLovin
                 SRL_LovinUtility.ApplyGroupLovinOutcomes(pawn, OtherMembers(), starter: false);
             });
             toil2.socialMode = RandomSocialMode.Off;
+            // Only the lovin' approach with the starter changes this toil: approaches aim their change at the job's
+            // target A, which is the starter, so one with another joining partner would show on the wrong pawn. Its
+            // effect at the end of lovin' still applies, with every member this pawn gets the full outcome with.
             SRL_ModHooks.ModifyLovinToil(toil2, pawn, initiator);
             yield return toil2;
         }

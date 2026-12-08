@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text;
 using RimWorld;
 using UnityEngine;
@@ -26,7 +27,11 @@ namespace SameRoomLovin
             new CurvePoint(75f, 36f)
         };
 
-        /// <summary>How long one lovin' session lasts, as in vanilla.</summary>
+        /// <summary>
+        /// How long one lovin' session lasts, as in vanilla. Never inlined, so that the in-game tests can fix it with a
+        /// Harmony patch to check how lovin' approaches change it.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
         public static int RandomLovinDurationTicks()
         {
             return (int)(2500f * Mathf.Clamp(Rand.Range(0.1f, 1.1f), 0.1f, 2f));
