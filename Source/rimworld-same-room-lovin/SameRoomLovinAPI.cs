@@ -145,8 +145,8 @@ namespace SameRoomLovin
         }
 
         /// <summary>
-        /// Whether <paramref name="def"/> is a lovin' job: vanilla's Lovin, or one of this mod's three
-        /// (SRL_Lovin_Standard, SRL_Lovin_Group_Primary, SRL_Lovin_Group_Secondary).
+        /// Whether <paramref name="def"/> is a lovin' job: vanilla's <c>Lovin</c>, or one of this mod's three
+        /// (<c>SRL_Lovin_Standard</c>, <c>SRL_Lovin_Group_Primary</c>, <c>SRL_Lovin_Group_Secondary</c>).
         /// </summary>
         public static bool IsLovinJob(JobDef def)
         {

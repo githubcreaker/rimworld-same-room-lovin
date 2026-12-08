@@ -12,7 +12,7 @@ namespace SRLTest
 {
     // Records every call to Romance On The Rim's RomanceUtility.TryAffectRomanceNeedLevel(Pawn, float): who, how much,
     // the need before and after, and where it came from (vanilla's lovin' job through RotR's own transpiler, this mod's
-    // hook, or something else in RotR). Only -srltest=rotr touches this class.
+    // hook, or something else in RotR). Only `-srltest=rotr` touches this class.
     public static class RotRWatch
     {
         public class Call

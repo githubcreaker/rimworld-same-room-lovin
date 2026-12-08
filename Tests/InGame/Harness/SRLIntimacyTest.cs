@@ -10,8 +10,8 @@ using Verse.AI;
 
 namespace SRLTest
 {
-    // Records calls into Intimacy (LovelyDovey.Sex.WithEuterpe) and where they came from: this mod ("srl"), Intimacy's
-    // own lovin' job ("intimacy-lovin") or anything else ("other"). Only -srltest=intimacy touches this class.
+    // Records calls into Intimacy (LovelyDovey.Sex.WithEuterpe) and where they came from: this mod (`srl`), Intimacy's
+    // own lovin' job (`intimacy-lovin`) or anything else (`other`). Only `-srltest=intimacy` touches this class.
     public static class IntimacyWatch
     {
         public class Call
@@ -225,8 +225,8 @@ namespace SRLTest
             return removed.Count == 0 ? "" : p.LabelShort + " lost " + string.Join("/", removed) + "; ";
         }
 
-        // The quicktest colony's random ideoligion may have one of Intimacy's precepts against lovin' (Lovin_Prohibited,
-        // Lovin_Horrible), which rule it out for every pawn, or one that removes its need.
+        // The `-quicktest` colony's random ideoligion may have one of Intimacy's precepts against lovin'
+        // (`Lovin_Prohibited`, `Lovin_Horrible`), which rule it out for every pawn, or one that removes its need.
         private static string ClearLovinBlockingPrecepts(IEnumerable<Pawn> pawns)
         {
             List<string> removed = new List<string>();

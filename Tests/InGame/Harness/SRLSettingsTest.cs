@@ -9,7 +9,8 @@ using Verse.AI;
 
 namespace SRLTest
 {
-    // Checks the two new settings (group outcomes, beds outdoors) and the settings page. Active only with -srltest=settings.
+    // Checks the two new settings (group outcomes, beds outdoors) and the settings page. Active only with
+    // `-srltest=settings`.
     public class SRLSettingsTestComponent : GameComponent
     {
         private const string P = "[SRLTEST] ";

@@ -24,8 +24,8 @@ namespace SameRoomLovin
         public static bool Enabled => SRL_Settings.diagnosticLogging;
 
         /// <summary>
-        /// The last room check logged for each pawn, by thingIDNumber: its text without the chance, and the lovin'
-        /// interval it showed. An unchanged result isn't logged again.
+        /// The last room check logged for each pawn, by <c>thingIDNumber</c>: its text without the chance, and the
+        /// lovin' interval it showed. An unchanged result isn't logged again.
         /// </summary>
         private static readonly Dictionary<int, (string text, float mtbHours)> lastRoomCheck = new Dictionary<int, (string text, float mtbHours)>();
 
@@ -56,7 +56,9 @@ namespace SameRoomLovin
             return Hours(pawn.mindState.canLovinTick - Find.TickManager.TicksGame);
         }
 
-        /// <summary>What <paramref name="pawn"/> is doing, as its job's defName and the mod that job comes from.</summary>
+        /// <summary>
+        /// What <paramref name="pawn"/> is doing, as its job's <c>defName</c> and the mod that job comes from.
+        /// </summary>
         public static string Doing(Pawn pawn)
         {
             Job job = pawn?.CurJob;
@@ -415,7 +417,9 @@ namespace SameRoomLovin
             return type.Assembly == typeof(Pawn).Assembly ? "" : " [" + type.Assembly.GetName().Name + "]";
         }
 
-        /// <summary>Lists the jobs with "lovin" in their defName, with their drivers and the mods they come from.</summary>
+        /// <summary>
+        /// Lists the jobs with "lovin" in their <c>defName</c>, with their drivers and the mods they come from.
+        /// </summary>
         private static void AppendLovinJobs(StringBuilder text)
         {
             text.Append("  Lovin' jobs:\n");

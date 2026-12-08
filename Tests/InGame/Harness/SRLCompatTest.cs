@@ -10,7 +10,7 @@ using Verse.AI;
 
 namespace SRLTest
 {
-    // Stand-ins for other mods' Harmony patches on vanilla lovin'. Only -srltest=compat touches this class,
+    // Stand-ins for other mods' Harmony patches on vanilla lovin'. Only `-srltest=compat` touches this class,
     // so the other scenarios run without Harmony loaded.
     public static class CompatPatches
     {
@@ -52,7 +52,7 @@ namespace SRLTest
     }
 
     // Lovers sharing a bed get vanilla's own lovin' job, through vanilla's job giver, so other mods' patches apply;
-    // lovers in separate beds keep the mod's own job. Active only with -srltest=compat (needs Harmony loaded).
+    // lovers in separate beds keep the mod's own job. Active only with `-srltest=compat` (needs Harmony loaded).
     public class SRLCompatTestComponent : GameComponent
     {
         private const string P = "[SRLTEST] ";

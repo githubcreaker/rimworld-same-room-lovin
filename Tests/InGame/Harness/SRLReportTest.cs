@@ -5,10 +5,10 @@ namespace SRLTest
 {
     // Each scenario loads a test mod after Same Room Lovin' that rearranges the Humanlike think tree; diagnostic logging
     // is on from startup, and the startup report is checked:
-    // - brokentree: vanilla's lovin' nodes put back in place of the mod's, and the mod's giver only in an unused tree.
-    //   The report must flag that as a problem, as a warning.
-    // - tagtree: Humanlike reaches the mod's nodes through a ThinkNode_SubtreesByTag. No problem.
-    // - subtree: Humanlike reaches them through a ThinkNode_Subtree. No problem.
+    // - `brokentree`: vanilla's lovin' nodes put back in place of the mod's, and the mod's giver only in an unused
+    //   tree. The report must flag that as a problem, as a warning.
+    // - `tagtree`: Humanlike reaches the mod's nodes through a ThinkNode_SubtreesByTag. No problem.
+    // - `subtree`: Humanlike reaches them through a ThinkNode_Subtree. No problem.
     public class SRLReportTestComponent : GameComponent
     {
         private const string P = "[SRLTEST] ";

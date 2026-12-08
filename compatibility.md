@@ -43,7 +43,7 @@ Tested on 2026-12-07, with diagnostic logging on, using:
 
 Two scenarios, 44 checks, all passed with no errors logged:
 
-- Shared bed (20 checks): vanilla's own Lovin job runs; the Lovin' need refills (0.2 to about 1.0); Highmate's special memories, both cooldowns and a reciprocal psychic bond all happen.
+- Shared bed (20 checks): vanilla's own `Lovin` job runs; the Lovin' need refills (0.2 to about 1.0); Highmate's special memories, both cooldowns and a reciprocal psychic bond all happen.
 - Separate beds (in the same scenario): this mod's own job runs, with the same outcomes.
 - Group lovin' (24 checks), with two saves and reloads during it: the jobs resume after each load; one partner leaving and another losing consciousness don't end the group; only the partners who stayed get the need refill, memories and bond.
 - Diagnostic logging stays on through the reloads, names Highmate's patch in its startup report, and writes one outcome message per remaining member, with no warnings.
@@ -98,7 +98,7 @@ Tested on 2026-12-08, with diagnostic logging on, using Same Room Lovin' v1.2.0 
 - The diagnostic report says the hook is in use, and each outcome message gives the need before and after and the result of Intimacy's pregnancy roll.
 - The same test on the v1.1.1 build fails 4 of the first 8 checks (no hook in the report; shared beds get vanilla's job; the asexual pawn gets lovin') and stops there, as lovin' doesn't run as expected.
 - With this mod loaded before Intimacy (its `loadAfter` removed for the test), Intimacy's patch error appears at startup; the other 14 checks still pass, as Intimacy's own giver is still added.
-- The regression scenarios without Intimacy still pass: Romance On The Rim 10 checks, settings 28 and compat 13.
+- The regression scenarios without Intimacy still pass: Romance On The Rim 10 checks, `settings` 28 and `compat` 13.
 
 ### Way Better Romance
 
@@ -138,7 +138,7 @@ Tested on 2026-12-08, with diagnostic logging on, using Same Room Lovin' v1.3.0 
 - After lovin', the asexual pawn had Way Better Romance's `LovinAsexualPositive` memory instead of "got some lovin'", its lover had the usual one, and every lover was on cooldown.
 - The diagnostic report says the hooks are in use, and each message about a pawn or partner ruled out names Way Better Romance's rule.
 - The same test on the v1.2.0 build fails 6 of the first 11 checks (no hooks in the report; this mod's jobs not on its list; the asexual pawns and the pawn with a sex-repulsed lover get lovin'; the sex-repulsed lover joins the group) and stops there, as lovin' doesn't run as expected.
-- The regression scenarios without Way Better Romance still pass, and their report says the hooks are not active: single, group, fixes 18 checks, settings 28, compat 13, the three think-tree scenarios, Romance On The Rim 10 and Intimacy 15.
+- The regression scenarios without Way Better Romance still pass, and their report says the hooks are not active: `single`, `group`, `fixes` 18 checks, `settings` 28, `compat` 13, the three think-tree scenarios, Romance On The Rim 10 and Intimacy 15.
 
 ## Loaded in tests
 

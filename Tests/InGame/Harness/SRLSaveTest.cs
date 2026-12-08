@@ -8,7 +8,7 @@ using Verse.AI;
 
 namespace SRLTest
 {
-    // Runs a real save through several nights and records every lovin' job. Active only with -srltest=save.
+    // Runs a real save through several nights and records every lovin' job. Active only with `-srltest=save`.
     //   phase 0: the first 3000 ticks after loading (lets lovin' jobs that were saved mid-way finish)
     //   phase 1: two natural nights (no debug settings, the player's own mod settings)
     //   phase 2: one stress night with DebugSettings.alwaysDoLovin, so every couple in bed tries lovin'

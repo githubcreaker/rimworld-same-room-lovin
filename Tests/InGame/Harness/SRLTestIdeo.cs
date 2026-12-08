@@ -8,10 +8,10 @@ namespace SRLTest
     // For the scenarios that put a couple in a shared bed.
     public static class SRLTestIdeo
     {
-        // The quicktest colony's ideoligion is random. A precept that makes pawns unwilling to share a bed can send the
-        // test couple out of their double bed; vanilla Ideology's Lovin_Prohibited bans it even for spouses. Removes
-        // such precepts from the pawns' ideoligions, so call it before the beds are claimed. Returns what it removed,
-        // for the log.
+        // The `-quicktest` colony's ideoligion is random. A precept that makes pawns unwilling to share a bed can send
+        // the test couple out of their double bed; vanilla Ideology's `Lovin_Prohibited` bans it even for spouses.
+        // Removes such precepts from the pawns' ideoligions, so call it before the beds are claimed. Returns what it
+        // removed, for the log.
         public static string ClearBedSharingBans(IEnumerable<Pawn> pawns)
         {
             List<string> removed = new List<string>();

@@ -1,6 +1,6 @@
 # In-game tests
 
-These tests run the mod in RimWorld 1.7 itself. A small test mod, the harness (`Harness/`, packageId `srltest.harness`), starts a new colony with `-quicktest`, builds a test room with lovers in their beds, starts lovin' and checks what happens. It logs each check to the game's log and then quits the game. `run.sh` does the setup, runs each scenario and reads the results.
+These tests run the mod in RimWorld 1.7 itself. A small test mod, the harness (`Harness/`, `packageId` `srltest.harness`), starts a new colony with `-quicktest`, builds a test room with lovers in their beds, starts lovin' and checks what happens. It logs each check to the game's log and then quits the game. `run.sh` does the setup, runs each scenario and reads the results.
 
 ## Running them
 

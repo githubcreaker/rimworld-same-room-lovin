@@ -9,7 +9,7 @@ using Verse.AI;
 namespace SRLTest
 {
     // Registers with SameRoomLovinAPI the way another mod would: by reflection, with no reference to this mod's
-    // assembly, from a [StaticConstructorOnStartup] class. Only -srltest=api registers anything.
+    // assembly, from a [StaticConstructorOnStartup] class. Only `-srltest=api` registers anything.
     [StaticConstructorOnStartup]
     public static class ApiTestRegistration
     {

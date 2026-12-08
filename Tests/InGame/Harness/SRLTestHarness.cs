@@ -8,7 +8,7 @@ using Verse.AI;
 
 namespace SRLTest
 {
-    // In-game test for Same Room Lovin'. Inert unless the game is started with -srltest=single or -srltest=group.
+    // In-game test for Same Room Lovin'. Inert unless the game is started with `-srltest=single` or `-srltest=group`.
     public class SRLTestComponent : GameComponent
     {
         private const string P = "[SRLTEST] ";

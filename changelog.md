@@ -81,10 +81,10 @@ Released by MarximusMaximus as Same Room Lovin' (marximus.SameRoomLovin). The la
 
 #### Changes
 
-- renamed github repo
+- renamed GitHub repo
 - made multi-version compatible
 - added support for 1.6
-- updated urls
+- updated URLs
 - update license
 
 ### v1.0.1 - RimWorld 1.5 Update

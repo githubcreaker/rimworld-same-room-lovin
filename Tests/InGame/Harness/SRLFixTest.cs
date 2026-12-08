@@ -9,7 +9,7 @@ using Verse.AI;
 
 namespace SRLTest
 {
-    // Checks the fixes for review bugs 1-7 in one session. Active only with -srltest=fixes.
+    // Checks the fixes for review bugs 1-7 in one session. Active only with `-srltest=fixes`.
     // State that must survive the save-and-reload step is static.
     public class SRLFixTestComponent : GameComponent
     {
