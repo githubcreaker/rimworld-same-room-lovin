@@ -72,7 +72,7 @@ What that means for some mods:
 
 - **ReSplice: Charmweavers** (tested in-game with Charmweavers and the Vanilla Expanded Framework): its no-libido gene stops lovin' of every kind, and lovin' for hemogen works for all lovin': its lower pregnancy chance, its longer lovin', and the charmweaver feeding on its partner at the end. Lovers sharing a bed get it from the framework's own patches on vanilla's lovin'; for lovers in separate beds and in groups, this mod calls the framework's own methods. It needs no dependency, and does nothing while the framework isn't active. Other mods' lovin' approaches through the framework, such as Highmate's, get the same. Going by its source code, the thrall's lovin' thought still applies only to lovers sharing a bed.
 
-- **Animation mods** that pick the lovin' animation by vanilla's job, such as Yayo's Animation (going by their source code, not tested with them): only lovers sharing a bed get it.
+- **Animation mods** that pick the lovin' animation by vanilla's job, such as Yayo's Animation (Continued), tested in-game: only lovers sharing a bed get it. Lovers in separate beds and in groups lie still in their beds, as they do without it.
 
 [compatibility.md](compatibility.md) lists every mod checked so far, with its Steam Workshop and source links, how it was checked, and the versions tested.
 

@@ -18,7 +18,7 @@ How this mod meets other lovin' mods, in short:
 | Vanilla Expanded Framework | `OskarPotocki.VanillaFactionsExpanded.Core` | Yes | Tested in-game with Charmweavers; its lovin' approaches apply to all lovin', in this mod's own jobs through this mod's hook | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=2023507013) | [GitHub](https://github.com/Vanilla-Expanded/VanillaExpandedFramework) |
 | Harmony | `brrainz.harmony` | Yes | Not needed by this mod; loaded in every compatibility test | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=2009463077) | [GitHub](https://github.com/pardeike/HarmonyRimWorld) |
 | ReSplice: Charmweavers | `ReSplice.XOTR.Charmweavers` | Yes (tagged; RimWorld 1.7 loads its 1.6 folder) | Tested in-game; its no-libido gene and lovin' for hemogen apply to all lovin', in separate beds and groups through this mod's hook; the thrall's lovin' thought only to shared beds | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3131996691) | [GitHub](https://github.com/Helixien/ReSplice-Charmweavers) |
-| Yayo's Animation (Continued) | `com.yayo.yayoAni.continued` | No (1.6 at most) | Checked from source, not tested; shared beds only | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=2877292196) | [GitHub](https://github.com/DRA-Mods/Yayos-Animation) |
+| Yayo's Animation (Continued) | `com.yayo.yayoAni.continued` | No (1.6 at most; RimWorld 1.7 loads its 1.6 folder) | Tested in-game; animates lovin' in a shared bed only: lovers in separate beds and groups lie still, as without it | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=2877292196) | [GitHub](https://github.com/DRA-Mods/Yayos-Animation) |
 | Romance On The Rim | `telardo.RomanceOnTheRim` | No (1.6 at most) | Tested in-game; Romance need from lovin' of every kind, separate beds and groups through this mod's hook | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=2654432921) | None public |
 | Intimacy - Friends n' Lovers | `LovelyDovey.Sex.WithEuterpe` | Yes (1.7 only) | Tested in-game; all of this mod's lovin', shared beds included, follows its rules, need and pregnancy roll through this mod's hooks; load this mod after it | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3498422643) | None public |
 | Way Better Romance | `divineDerivative.Romance` | Yes (tagged; RimWorld 1.7 loads its 1.6 build) | Tested in-game; its cooldown, age and relation rules and asexual memories apply to all lovin'; this mod follows its asexual and sex-repulsion rules, and its hookups and dates leave this mod's lovin' alone, through this mod's hooks | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=2877731755) | [GitHub](https://github.com/divineDerivative/WayBetterRomance) |
@@ -203,6 +203,29 @@ Its `VEF_MTBLovinFactor` stat is a postfix on vanilla's cooldown calculation, so
 
 Tested in-game with Charmweavers' lovin' for hemogen (see [ReSplice: Charmweavers](#resplice-charmweavers)).
 
+### Yayo's Animation (Continued)
+
+- Steam Workshop: <https://steamcommunity.com/sharedfiles/filedetails/?id=2877292196>
+- Source: <https://github.com/DRA-Mods/Yayos-Animation> (read from the `Source` folder of its Workshop copy, Workshop update of 2026-03-04)
+- Requires Harmony.
+
+Its About.xml lists versions up to 1.6, and it has no 1.7 folder, so RimWorld 1.7 loads its 1.6 folder and marks it as made for an older version. Its author wrote on its Workshop page on 2026-12-04 that it still works in 1.7, and that a remake for 1.7 is coming.
+
+It animates pawns as they are drawn (a prefix on `PawnRenderer.ParallelGetPreRenderResults`) and picks the animation by the name of the pawn's current job. Its lovin' animation is for vanilla's job, `Lovin` (and `VSIE_OneStandLovin` from Vanilla Social Interactions Expanded): the pawn turns towards its partner in bed and moves. So:
+
+- Lovers sharing a bed get vanilla's lovin' job, and with it Yayo's animation. While Intimacy is active, they get this mod's job instead, so no animation (not tested with Intimacy loaded).
+- Lovin' between separate beds and group lovin' are this mod's jobs (`SRL_Lovin_Standard`, `SRL_Lovin_Group_Primary`, `SRL_Lovin_Group_Secondary`), which Yayo's has no animation for. The pawns lie still in their beds with heart motes, as without Yayo's. Nor does its sleeping animation apply, which is for vanilla's `LayDown` job.
+- It changes only how pawns are drawn: this mod's lovin' and its outcome are the same with it.
+
+Yayo's keeps its list of job names in its own code, so another mod can't add its jobs to the lovin' animation without patching Yayo's.
+
+Tested on 2026-12-08, using Same Room Lovin' v1.3.0 (commit ac10fbf), Yayo's Animation (Continued) from its Workshop update of 2026-03-04 with its default settings, and Harmony mod 3.0.4.0 (library 3.0.0.0-rc.7). One scenario (`yayo`), 6 checks, all passed with no errors logged. It runs in a window: a headless game draws no pawns, so Yayo's never runs there.
+
+- Yayo's loaded, with its prefix on `PawnRenderer.ParallelGetPreRenderResults`, and its lovin' and job animations on.
+- A married couple sharing a double bed, a pair of lovers in separate beds and a pawn with two lovers in separate beds, with the camera on them: the couple got vanilla's `Lovin` job, the pair this mod's lovin' job, and the third pawn this mod's group lovin' with both lovers.
+- For 180 frames at normal speed, the test read what Yayo's worked out for each pawn as it was drawn (`PawnDataUtility.GetData`). Both pawns in the shared bed faced each other and moved in every frame: 73 poses, tilted up to 10° and shifted up to 0.18 cells. For the five pawns in this mod's jobs, Yayo's had each job's name and left them as the game draws them: no turn, tilt or shift in any frame.
+- Every lover got the lovin' memory when lovin' ended.
+
 ## Loaded in tests
 
 ### Harmony
@@ -211,15 +234,6 @@ Tested in-game with Charmweavers' lovin' for hemogen (see [ReSplice: Charmweaver
 - Source: <https://github.com/pardeike/HarmonyRimWorld>
 
 This mod doesn't need Harmony, and it patches the Humanlike think tree with XML instead. Diagnostic logging still lists every mod's Harmony patches on lovin' code, found by reflection, when Harmony is loaded. The compatibility tests load it, since the mods they test, and the test harness's stand-in patches, need it.
-
-## Checked from source, not tested
-
-### Yayo's Animation (Continued)
-
-- Steam Workshop: <https://steamcommunity.com/sharedfiles/filedetails/?id=2877292196>
-- Source: <https://github.com/DRA-Mods/Yayos-Animation>
-
-Picks the lovin' animation by the job's name, vanilla's `Lovin`, so only lovers sharing a bed get it. Its Workshop page and repository stop at 1.6. An add-on that requires it, [Squash + Fixes for Yayo's Animation](https://steamcommunity.com/sharedfiles/filedetails/?id=3813339062), is tagged for 1.7, which suggests it still runs on 1.7 from its 1.6 folder; that is untested here.
 
 ## Incompatible
 

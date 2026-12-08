@@ -1,0 +1,371 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using RimWorld;
+using UnityEngine;
+using Verse;
+using Verse.AI;
+
+namespace SRLTest
+{
+    // Yayo's Animation (Continued) with this mod. Yayo's animates a pawn by the defName of its current job, from its
+    // prefix on PawnRenderer.ParallelGetPreRenderResults, which runs only for pawns being drawn. Its lovin' animation
+    // is for vanilla's job ("Lovin"). Lovers sharing a bed (vanilla's job), a pair in separate beds and a group of three
+    // (this mod's jobs) start lovin' with the camera on them, and for some frames at normal speed the scenario reads
+    // what Yayo's worked out for each pawn (its PawnDrawData, by reflection). Vanilla's job is animated, which shows the
+    // pawns were drawn and Yayo's was running; this mod's jobs were seen by Yayo's and left lying still, as without
+    // it. Lovin' then ends with the usual outcome, and nothing logs an error. `-srltest=yayo`.
+    public class SRLYayoTestComponent : GameComponent
+    {
+        private const string P = "[SRLTEST] ";
+        private const string YayoId = "com.yayo.yayoAni.continued";
+        private const int Calls = 40;
+        // Frames left out at the start of sampling, while Yayo's still holds what it worked out for the pawns' LayDown
+        // jobs; then the frames sampled.
+        private const int WarmupFrames = 10, SampleFrames = 180;
+        // Long enough that lovin' outlasts the sampling at normal speed.
+        private const int MinLovinTicks = 1500;
+
+        private enum Stage { Start, Wait, Sampling, Running, Done }
+
+        private Stage stage = Stage.Start;
+        private int stageTick, runErrorBaseline, quitFrame, roundStart, frame;
+        private bool anyFail, finished, quitRequested;
+        private readonly List<string> outcomes = new List<string>();
+        // a and b share a double bed; c and d are lovers in separate beds; e is the lover of f and g.
+        private readonly List<Pawn> pawns = new List<Pawn>();
+        private Pawn a, b, c, d, e, f, g;
+        private CellRect room;
+        private MethodInfo getData;
+        private readonly Dictionary<Pawn, Seen> seen = new Dictionary<Pawn, Seen>();
+
+        private readonly bool active;
+
+        // What Yayo's had worked out for one pawn over the sampled frames.
+        private sealed class Seen
+        {
+            public int Samples, InLovin, NotDrawn, OtherJob, WithRot, Moved;
+            public float MaxAngle, MaxOffset;
+            public readonly HashSet<string> States = new HashSet<string>();
+            public readonly HashSet<string> YayoJobs = new HashSet<string>();
+        }
+
+        public SRLYayoTestComponent(Game game)
+        {
+            active = GenCommandLine.TryGetCommandLineArg("srltest", out string scenario) && scenario == "yayo" && !SRLTestPrereq.Skipped;
+        }
+
+        private int Now => Find.TickManager.TicksGame;
+        private static Type ModType(string name) => GenTypes.GetTypeInAnyAssembly(name) ?? throw new Exception("type not found: " + name);
+        private static List<LogMessage> Errors() => Log.Messages.ToList().Where(m => m.type == LogMessageType.Error).ToList();
+        private static bool InLovin(Pawn p) => p.CurJobDef == JobDefOf.Lovin || (p.CurJobDef?.defName.StartsWith("SRL_Lovin") ?? false);
+        private Pawn[] Lovers => new[] { a, b, c, d, e, f, g };
+        private Pawn[] Vanilla => new[] { a, b };
+        private Pawn[] ThisMods => new[] { c, d, e, f, g };
+
+        private static Job GiveLovinJob(Pawn pawn, int groupChance)
+        {
+            ModType("SameRoomLovin.SRL_Settings").GetField("groupChance", BindingFlags.Public | BindingFlags.Static).SetValue(null, groupChance);
+            object giver = Activator.CreateInstance(ModType("SameRoomLovin.SRL_JobGiver_DoLovin_Primary"), nonPublic: true);
+            MethodInfo tryGiveJob = typeof(ThinkNode_JobGiver).GetMethod("TryGiveJob", BindingFlags.NonPublic | BindingFlags.Instance);
+            return (Job)tryGiveJob.Invoke(giver, new object[] { pawn });
+        }
+
+        private void Outcome(string test, bool pass, string detail)
+        {
+            if (!pass) anyFail = true;
+            string line = test + " " + (pass ? "PASS" : "FAIL") + ": " + detail;
+            outcomes.Add(line);
+            Log.Message(P + "TEST " + line);
+        }
+
+        private void NextStage(Stage s)
+        {
+            stage = s;
+            stageTick = Now;
+            frame = 0;
+        }
+
+        private static CellRect FindClearRect(Map map, int w, int hgt)
+        {
+            IntVec3 center = map.mapPawns.FreeColonistsSpawned.FirstOrDefault()?.Position ?? map.Center;
+            foreach (IntVec3 cell in GenRadial.RadialCellsAround(center, 60f, useCenter: true))
+            {
+                CellRect r = new CellRect(cell.x + 6, cell.z + 6, w, hgt);
+                if (!r.InBounds(map)) continue;
+                if (r.Cells.All(x => x.GetTerrain(map) is TerrainDef t && !t.IsWater && t.passability == Traversability.Standable && x.GetFirstPawn(map) == null
+                                     && x.GetEdifice(map) == null && x.GetThingList(map).All(th => th.def.destroyable) && !x.Fogged(map)))
+                    return r;
+            }
+            throw new Exception("no clear land for a " + w + "x" + hgt + " test room");
+        }
+
+        private Pawn MakePawn(Map map, IntVec3 at, Gender gender)
+        {
+            PawnGenerationRequest req = new PawnGenerationRequest(PawnKindDefOf.Colonist, Faction.OfPlayer,
+                forceGenerateNewPawn: true, canGeneratePawnRelations: false, allowPregnant: false, allowAddictions: false,
+                fixedBiologicalAge: 30f, fixedChronologicalAge: 30f, fixedGender: gender);
+            Pawn p = PawnGenerator.GeneratePawn(req);
+            GenSpawn.Spawn(p, at, map);
+            if (p.needs.food != null) p.needs.food.CurLevel = p.needs.food.MaxLevel;
+            if (p.needs.rest != null) p.needs.rest.CurLevel = 0.05f;
+            // Held on cooldown until the harness starts lovin' itself.
+            p.mindState.canLovinTick = Now + 1000000;
+            pawns.Add(p);
+            return p;
+        }
+
+        // Yayo's draw data for a pawn, from its own PawnDataUtility.GetData. Yayo's marks it [PrepatcherField], which
+        // RimWorld 1.7 supports itself (RimWorldWaylith.PrepatcherCompat.dll): the data is a field added to Pawn, and
+        // Yayo's fallback dictionary stays empty. Its jobName is null until the pawn is drawn.
+        private object DrawData(Pawn p) => getData.Invoke(null, new object[] { p });
+
+        // Harmony's patches of one kind on a method, by owner, read by reflection (no Harmony types in this assembly's
+        // signatures).
+        private static string PatchOwners(MethodBase method, string kind)
+        {
+            Type harmony = GenTypes.GetTypeInAnyAssembly("HarmonyLib.Harmony");
+            object info = harmony?.GetMethod("GetPatchInfo", BindingFlags.Public | BindingFlags.Static)?.Invoke(null, new object[] { method });
+            if (info == null) return "none";
+            List<string> owners = new List<string>();
+            foreach (object patch in (IEnumerable)Member(info, kind))
+                owners.Add((string)Member(patch, "owner"));
+            return owners.Count == 0 ? "none" : string.Join(", ", owners);
+        }
+
+        private static object Member(object x, string name) =>
+            x.GetType().GetField(name)?.GetValue(x) ?? x.GetType().GetProperty(name)?.GetValue(x) ?? throw new Exception(x.GetType().Name + " has no " + name);
+
+        private static T Field<T>(object data, string name) => (T)data.GetType().GetField(name, BindingFlags.Public | BindingFlags.Instance).GetValue(data);
+
+        private void SampleFrame()
+        {
+            foreach (Pawn p in Lovers)
+            {
+                if (!seen.TryGetValue(p, out Seen s)) seen[p] = s = new Seen();
+                s.Samples++;
+                if (!InLovin(p)) continue;
+                s.InLovin++;
+                object data = DrawData(p);
+                string yayoJob = Field<string>(data, "jobName");
+                if (yayoJob == null) { s.NotDrawn++; continue; }
+                s.YayoJobs.Add(yayoJob);
+                if (yayoJob != p.CurJobDef.defName) { s.OtherJob++; continue; }
+                float angle = Field<float>(data, "angleOffset");
+                Vector3 offset = Field<Vector3>(data, "posOffset");
+                Rot4? rot = Field<Rot4?>(data, "fixedRot");
+                if (rot.HasValue) s.WithRot++;
+                if (angle != 0f || offset != Vector3.zero) s.Moved++;
+                s.MaxAngle = Math.Max(s.MaxAngle, Math.Abs(angle));
+                s.MaxOffset = Math.Max(s.MaxOffset, offset.magnitude);
+                s.States.Add(angle.ToString("0.000") + "/" + offset.x.ToString("0.000") + "/" + offset.z.ToString("0.000"));
+            }
+        }
+
+        private string Describe(Pawn p)
+        {
+            Seen s = seen.TryGetValue(p, out Seen x) ? x : new Seen();
+            return p.LabelShort + " (" + p.CurJobDef?.defName + "): " + s.InLovin + "/" + s.Samples + " frames in lovin', Yayo's job " + string.Join("/", s.YayoJobs)
+                   + (s.NotDrawn > 0 ? ", not drawn " + s.NotDrawn : "") + (s.OtherJob > 0 ? ", another job " + s.OtherJob : "")
+                   + ", turned " + s.WithRot + ", moved " + s.Moved + ", " + s.States.Count + " poses, max angle " + s.MaxAngle.ToString("0.0")
+                   + ", max offset " + s.MaxOffset.ToString("0.000");
+        }
+
+        private void Evaluate()
+        {
+            // Vanilla's job in a shared bed: Yayo's lovin' animation turns the pawn towards its partner and moves it,
+            // pose by pose. This is the control: it shows the pawns were drawn and Yayo's animated them.
+            List<string> notAnimated = Vanilla.Where(p => !seen.TryGetValue(p, out Seen s) || s.InLovin < SampleFrames / 2 || s.NotDrawn > 0 || s.OtherJob > 0
+                                                          || s.WithRot < s.InLovin || s.Moved == 0 || s.States.Count < 3).Select(Describe).ToList();
+            Outcome("vanilla-lovin-animated", notAnimated.Count == 0,
+                notAnimated.Count == 0 ? "Yayo's animates vanilla's lovin' in a shared bed: " + string.Join("; ", Vanilla.Select(Describe))
+                    : "not animated as expected: " + string.Join("; ", notAnimated));
+
+            // This mod's jobs: Yayo's sees each pawn's job (its jobName is the job's defName), has no animation for it,
+            // and leaves the pawn as the game lays it in bed: no angle, offset or turn.
+            List<string> notStill = ThisMods.Where(p => !seen.TryGetValue(p, out Seen s) || s.InLovin < SampleFrames / 2 || s.NotDrawn > 0 || s.OtherJob > 0
+                                                         || s.WithRot > 0 || s.Moved > 0).Select(Describe).ToList();
+            Outcome("this-mods-lovin-lying-still", notStill.Count == 0,
+                notStill.Count == 0 ? "Yayo's sees this mod's jobs and has no animation for them: " + string.Join("; ", ThisMods.Select(Describe))
+                    : "not as expected: " + string.Join("; ", notStill));
+        }
+
+        public override void GameComponentUpdate()
+        {
+            if (!active) return;
+            if (quitRequested)
+            {
+                if (++quitFrame == 30) Root.Shutdown();
+                return;
+            }
+            if (finished || Current.ProgramState != ProgramState.Playing || Find.CurrentMap == null || LongEventHandler.ShouldWaitForEvent) return;
+            try
+            {
+                if (stage == Stage.Start) Start();
+                else if (stage == Stage.Sampling)
+                {
+                    // Normal speed: about one tick a frame, so the frames sampled see the animation as a player would.
+                    if (Find.TickManager.CurTimeSpeed != TimeSpeed.Normal) Find.TickManager.CurTimeSpeed = TimeSpeed.Normal;
+                    if (++frame == 1) Find.CameraDriver.SetRootPosAndSize(room.CenterVector3, 9f);
+                    if (frame <= WarmupFrames) return;
+                    SampleFrame();
+                    if (frame < WarmupFrames + SampleFrames) return;
+                    Evaluate();
+                    NextStage(Stage.Running);
+                }
+                else SRLTestSpeed.RunFast();
+            }
+            catch (Exception ex) { Finish("exception in stage " + stage + ": " + ex); }
+        }
+
+        public override void GameComponentTick()
+        {
+            if (!active || finished || stage == Stage.Start || stage == Stage.Done) return;
+            try { Step(); }
+            catch (Exception ex) { Finish("exception in stage " + stage + ": " + ex); }
+        }
+
+        private void Start()
+        {
+            ModContentPack srl = LoadedModManager.RunningModsListForReading.FirstOrDefault(m => m.PackageId == "githubcreaker.sameroomlovin");
+            if (srl == null) { Finish("this mod isn't loaded"); return; }
+            ModContentPack yayo = LoadedModManager.RunningModsListForReading.FirstOrDefault(m => m.PackageId == YayoId.ToLowerInvariant());
+            Type core = GenTypes.GetTypeInAnyAssembly("YayoAnimation.Core");
+            Type utility = GenTypes.GetTypeInAnyAssembly("YayoAnimation.Data.PawnDataUtility");
+            getData = utility?.GetMethod("GetData", BindingFlags.Public | BindingFlags.Static);
+            object settings = core?.GetField("settings", BindingFlags.Public | BindingFlags.Static)?.GetValue(null);
+            bool lovinOn = settings != null && Field<bool>(settings, "lovinEnabled") && Field<bool>(settings, "anyJobEnabled");
+            // The prefix that works out each pawn's animation as it is drawn.
+            string prefixes = PatchOwners(typeof(PawnRenderer).GetMethod("ParallelGetPreRenderResults", BindingFlags.NonPublic | BindingFlags.Instance), "Prefixes");
+            bool ready = yayo != null && getData != null && lovinOn && prefixes.Contains("com.yayo.yayoAni");
+            Outcome("yayo-loaded", ready,
+                "Yayo's Animation " + (yayo == null ? "not loaded" : "loaded from " + yayo.RootDir) + "; its GetData " + (getData == null ? "not found" : "found")
+                + "; prefixes on PawnRenderer.ParallelGetPreRenderResults: " + prefixes + "; its lovin' and job animations " + (lovinOn ? "on" : "off or not found")
+                + "; maximum zoom " + (settings == null ? "?" : Field<CameraZoomRange>(settings, "maximumZoomLevel").ToString()));
+            if (!ready) { Finish("Yayo's Animation isn't ready"); return; }
+            DebugSettings.alwaysDoLovin = false;
+            runErrorBaseline = Errors().Count;
+
+            Map map = Find.CurrentMap;
+            room = FindClearRect(map, 15, 6);
+            foreach (IntVec3 cell in room)
+                foreach (Thing t in cell.GetThingList(map).ToList())
+                    if (!(t is Pawn)) t.Destroy(DestroyMode.Vanish);
+            foreach (IntVec3 cell in room.EdgeCells)
+            {
+                Thing wall = ThingMaker.MakeThing(ThingDefOf.Wall, ThingDefOf.WoodLog);
+                wall.SetFaction(Faction.OfPlayer);
+                GenSpawn.Spawn(wall, cell, map, WipeMode.Vanish);
+            }
+            foreach (IntVec3 cell in room.ContractedBy(1))
+                map.roofGrid.SetRoof(cell, RoofDefOf.RoofConstructed);
+            Building_Bed Spawn(ThingDef def, int x)
+            {
+                Building_Bed bed = (Building_Bed)ThingMaker.MakeThing(def, ThingDefOf.WoodLog);
+                bed.SetFaction(Faction.OfPlayer);
+                GenSpawn.Spawn(bed, new IntVec3(room.minX + x, 0, room.minZ + 1), map, Rot4.North, WipeMode.Vanish);
+                return bed;
+            }
+            Building_Bed doubleBed = Spawn(DefDatabase<ThingDef>.GetNamed("DoubleBed"), 1);
+            List<Building_Bed> singles = Enumerable.Range(0, 5).Select(k => Spawn(ThingDefOf.Bed, 4 + 2 * k)).ToList();
+            a = MakePawn(map, doubleBed.GetSleepingSlotPos(0), Gender.Male);
+            b = MakePawn(map, doubleBed.GetSleepingSlotPos(1), Gender.Female);
+            a.relations.AddDirectRelation(PawnRelationDefOf.Spouse, b);
+            c = MakePawn(map, singles[0].Position, Gender.Male);
+            d = MakePawn(map, singles[1].Position, Gender.Female);
+            c.relations.AddDirectRelation(PawnRelationDefOf.Lover, d);
+            e = MakePawn(map, singles[2].Position, Gender.Male);
+            f = MakePawn(map, singles[3].Position, Gender.Female);
+            g = MakePawn(map, singles[4].Position, Gender.Female);
+            e.relations.AddDirectRelation(PawnRelationDefOf.Lover, f);
+            e.relations.AddDirectRelation(PawnRelationDefOf.Lover, g);
+            string cleared = SRLTestIdeo.ClearBedSharingBans(pawns);
+            Building_Bed[] beds = new[] { doubleBed, doubleBed }.Concat(singles).ToArray();
+            for (int k = 0; k < pawns.Count; k++) pawns[k].ownership.ClaimBedIfNonMedical(beds[k]);
+            foreach (Pawn p in pawns) p.jobs.StopAll();
+            for (int k = 0; k < pawns.Count; k++) pawns[k].jobs.StartJob(JobMaker.MakeJob(JobDefOf.LayDown, beds[k]), JobCondition.InterruptForced);
+            Log.Message(P + "room at " + room + ": " + a.LabelShort + " + " + b.LabelShort + " (spouses) share a double bed; " + c.LabelShort + " + " + d.LabelShort
+                        + " (lovers) and " + e.LabelShort + " with lovers " + f.LabelShort + " and " + g.LabelShort + " in single beds. " + cleared);
+            NextStage(Stage.Wait);
+        }
+
+        // Gives b (shared bed), d (separate beds, with c) and e (group, with f and g) a lovin' job and starts them, each
+        // lasting at least MinLovinTicks. Null when the jobs are as expected, else what was given.
+        private string StartLovin()
+        {
+            foreach (Pawn p in Lovers) p.mindState.canLovinTick = -1;
+            Job shared = Enumerable.Range(0, Calls).Select(_ => GiveLovinJob(b, 0)).FirstOrDefault(x => x != null);
+            Job separate = Enumerable.Range(0, Calls).Select(_ => GiveLovinJob(d, 0)).FirstOrDefault(x => x != null);
+            Job group = Enumerable.Range(0, Calls).Select(_ => GiveLovinJob(e, 100)).FirstOrDefault(x => x != null);
+            ModType("SameRoomLovin.SRL_Settings").GetField("groupChance", BindingFlags.Public | BindingFlags.Static).SetValue(null, 0);
+            string given = b.LabelShort + " " + shared?.def.defName + " with " + shared?.targetA.Thing?.LabelShort + "; " + d.LabelShort + " " + separate?.def.defName + " with "
+                           + separate?.targetA.Thing?.LabelShort + "; " + e.LabelShort + " " + group?.def.defName;
+            bool right = shared?.def == JobDefOf.Lovin && shared.targetA.Thing == a && separate?.def.defName == "SRL_Lovin_Standard" && separate.targetA.Thing == c
+                         && group?.def.defName == "SRL_Lovin_Group_Primary";
+            if (!right) return given;
+            roundStart = Now;
+            List<string> durations = new List<string>();
+            foreach ((Pawn starter, Job job) in new[] { (b, shared), (d, separate), (e, group) })
+            {
+                starter.jobs.StartJob(job, JobCondition.InterruptForced);
+                // Pawns already lying in their beds run the job's first toils at once, so the duration is set by now.
+                FieldInfo ticks = starter.jobs.curDriver?.GetType().GetField("ticksLeft", BindingFlags.NonPublic | BindingFlags.Instance);
+                if (ticks == null) return given + "; " + starter.LabelShort + "'s job driver has no ticksLeft";
+                int left = (int)ticks.GetValue(starter.jobs.curDriver);
+                if (left < MinLovinTicks) ticks.SetValue(starter.jobs.curDriver, MinLovinTicks);
+                durations.Add(starter.LabelShort + " " + left + (left < MinLovinTicks ? "->" + MinLovinTicks : ""));
+            }
+            Log.Message(P + "lovin' started; ticks left: " + string.Join(", ", durations));
+            return null;
+        }
+
+        private void Step()
+        {
+            int t = Now - stageTick;
+            switch (stage)
+            {
+                case Stage.Wait:
+                    if (t < 60 || (pawns.Any(p => p.CurrentBed() == null) && t < 600)) return;
+                    {
+                        if (pawns.Any(p => p.CurrentBed() == null)) { Finish("pawns not in bed: " + string.Join(", ", pawns.Select(p => p.LabelShort + "=" + (p.CurrentBed() != null)))); return; }
+                        string wrong = StartLovin();
+                        Outcome("jobs-given", wrong == null, wrong ?? "shared bed vanilla's Lovin, separate beds and a group this mod's jobs");
+                        if (wrong != null) { Finish("lovin' didn't start as expected"); return; }
+                    }
+                    // GameComponentUpdate samples at normal speed; no more ticks at this frame's speed.
+                    SRLTestSpeed.Hold();
+                    NextStage(Stage.Sampling);
+                    return;
+
+                case Stage.Running:
+                    if (t <= 30 || (Lovers.Any(InLovin) && t < 6000)) return;
+                    {
+                        if (Lovers.Any(InLovin)) { Finish("lovin' still running 6000 ticks after sampling: " + string.Join(", ", Lovers.Select(p => p.LabelShort + "=" + p.CurJobDef?.defName))); return; }
+                        int since = Now - roundStart;
+                        List<string> without = Lovers.Where(p => !(p.needs?.mood?.thoughts.memories.Memories.Any(m => m.def == ThoughtDefOf.GotSomeLovin && m.age <= since) ?? false))
+                            .Select(p => p.LabelShort).ToList();
+                        Outcome("lovin-outcomes", without.Count == 0,
+                            without.Count == 0 ? "every lover has a lovin' memory" : "no lovin' memory: " + string.Join(", ", without));
+                        List<string> runErrors = Errors().Skip(runErrorBaseline).Select(m => m.text.Split('\n')[0]).ToList();
+                        Outcome("no-errors", runErrors.Count == 0, runErrors.Count + " error(s) logged during the run" + (runErrors.Count == 0 ? "" : ": " + string.Join(" | ", runErrors.Take(5))));
+                    }
+                    Finish("all stages ran");
+                    return;
+            }
+        }
+
+        private void Finish(string reason)
+        {
+            if (finished) return;
+            finished = true;
+            stage = Stage.Done;
+            quitRequested = true;
+            if (reason != "all stages ran") anyFail = true;
+            foreach (string err in Errors().Skip(runErrorBaseline).Take(5).Select(m => m.text.Split('\n')[0]))
+                Log.Message(P + "error seen: " + err);
+            Log.Message(P + "RESULT " + (anyFail ? "FAIL" : "PASS") + " scenario=yayo tests=" + outcomes.Count + " failed=" + outcomes.Count(o => o.Contains(" FAIL: ")) + " : " + reason);
+        }
+    }
+}
