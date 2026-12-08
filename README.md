@@ -41,7 +41,7 @@ Players on RimWorld 1.5 or 1.6 can keep using the previous version.
 
 In Options > Mod settings > SameRoomLovin:
 
-- **Group Lovin' Chance** (default 5%): how often lovin' starts with every lover in the room at once instead of one.
+- **Group Lovin' Chance** (default 5%): how often lovin' starts with every lover in the room at once instead of one. When only one of them can join, the two have lovin' as a pair, as when the roll fails.
 - **In group lovin', what members get from each other** (default: all participants receive everything, as before): the lovin' mood thought, the lovin' history events, a pregnancy chance and a psychic bond chance. Choose between everyone getting everything with everyone, mood thoughts for all but the rest only between lovers, or only lovers getting anything from each other.
 - **Beds outdoors** (default: outdoors counts as its own room, regardless of distance, as before): the game counts all outdoor ground as one room. Choose whether partners in separate beds outdoors count at any distance, only within 24, 12 or 6 cells of each other, or never. Lovers sharing a bed always can.
 - **Diagnostic logging** (default off): writes what the mod decides to the game's log, for reporting problems (see [Reporting a problem](#reporting-a-problem)).

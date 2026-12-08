@@ -68,22 +68,14 @@ namespace SameRoomLovin
                     }
                     return null;
                 }
-                bool sharedBed = chosen.Value == pawn.CurrentBed();
-                // Intimacy replaces vanilla's lovin', so vanilla's job would give these lovers nothing of Intimacy's.
-                if (sharedBed && !SRL_ModHooks.IntimacyActive)
-                {
-                    return VanillaLovinJob(pawn, partnerInMyRoom);
-                }
-                if (SRL_Diagnostics.Enabled)
-                {
-                    SRL_Diagnostics.Write(Name(pawn) + " gets this mod's lovin' job with " + Name(partnerInMyRoom)
-                        + (sharedBed ? ", in a shared bed: Intimacy is active, and it replaces vanilla's lovin'." : ", in separate beds."));
-                }
-                return JobMaker.MakeJob(SRL_JobDefOf.SRL_Lovin_Standard, partnerInMyRoom, pawn.CurrentBed());
+                return PairJob(pawn, partnerInMyRoom, chosen.Value);
             }
 
             // Group lovin': the partners and their beds travel in the job's target queues, so they are saved with it.
+            // The job is made once a second partner can join: with only one, the two have lovin' as a pair, so lovers
+            // sharing a bed still get vanilla's job.
             StringBuilder log = SRL_Diagnostics.Enabled ? new StringBuilder(Name(pawn) + " rolled group lovin' (" + groupChance + "% chance).") : null;
+            KeyValuePair<Pawn, Building_Bed> first = default(KeyValuePair<Pawn, Building_Bed>);
             Job job = null;
             foreach (KeyValuePair<Pawn, Building_Bed> partner in partnersInMyRoom)
             {
@@ -93,19 +85,52 @@ namespace SameRoomLovin
                     log?.Append(' ').Append(Name(partner.Key)).Append(" can't join: ").Append(problem).Append('.');
                     continue;
                 }
+                log?.Append(' ').Append(Name(partner.Key)).Append(" joins.");
+                if (first.Key == null)
+                {
+                    first = partner;
+                    continue;
+                }
                 if (job == null)
                 {
                     job = JobMaker.MakeJob(SRL_JobDefOf.SRL_Lovin_Group_Primary, pawn.CurrentBed());
+                    job.GetTargetQueue(TargetIndex.A).Add(first.Key);
+                    job.GetTargetQueue(TargetIndex.B).Add(first.Value);
                 }
                 job.GetTargetQueue(TargetIndex.A).Add(partner.Key);
                 job.GetTargetQueue(TargetIndex.B).Add(partner.Value);
-                log?.Append(' ').Append(Name(partner.Key)).Append(" joins.");
             }
             if (log != null)
             {
-                SRL_Diagnostics.Write(log.Append(job == null ? " No one can join, so no lovin'." : " They get this mod's group lovin' job.").ToString());
+                SRL_Diagnostics.Write(log.Append(job != null ? " They get this mod's group lovin' job."
+                    : first.Key != null ? " Only " + Name(first.Key) + " can join, so the two have lovin' as a pair."
+                    : " No one can join, so no lovin'.").ToString());
+            }
+            if (job == null && first.Key != null)
+            {
+                return PairJob(pawn, first.Key, first.Value);
             }
             return job;
+        }
+
+        /// <summary>
+        /// Lovin' between <paramref name="pawn"/> and <paramref name="partner"/>, who lies in <paramref name="partnerBed"/>:
+        /// vanilla's job when they share a bed, else this mod's.
+        /// </summary>
+        private static Job PairJob(Pawn pawn, Pawn partner, Building_Bed partnerBed)
+        {
+            bool sharedBed = partnerBed == pawn.CurrentBed();
+            // Intimacy replaces vanilla's lovin', so vanilla's job would give these lovers nothing of Intimacy's.
+            if (sharedBed && !SRL_ModHooks.IntimacyActive)
+            {
+                return VanillaLovinJob(pawn, partner);
+            }
+            if (SRL_Diagnostics.Enabled)
+            {
+                SRL_Diagnostics.Write(Name(pawn) + " gets this mod's lovin' job with " + Name(partner)
+                    + (sharedBed ? ", in a shared bed: Intimacy is active, and it replaces vanilla's lovin'." : ", in separate beds."));
+            }
+            return JobMaker.MakeJob(SRL_JobDefOf.SRL_Lovin_Standard, partner, pawn.CurrentBed());
         }
 
         private static string Name(Pawn pawn)

@@ -378,14 +378,16 @@ namespace SRLTest
                             h.LabelShort + " (no libido) got " + hJobs + " and " + i.LabelShort + " " + iJobs + " lovin' jobs in " + Calls + " calls each; "
                             + mark.Last(D, h.LabelShort + " starts no lovin'") + " | " + mark.Last(D, i.LabelShort + " starts no lovin'"));
 
-                        // Group lovin': the lover with no libido doesn't join.
+                        // Group lovin': the lover with no libido doesn't join, which leaves g the only partner, so the two
+                        // have lovin' as a pair.
                         mark = new SRLLogMark();
                         Job group = Enumerable.Range(0, Calls).Select(_ => GiveLovinJob(e, 100)).FirstOrDefault(x => x != null);
                         ModType("SameRoomLovin.SRL_Settings").GetField("groupChance", BindingFlags.Public | BindingFlags.Static).SetValue(null, 0);
-                        List<Pawn> joined = group?.GetTargetQueue(TargetIndex.A).Select(x => x.Pawn).ToList() ?? new List<Pawn>();
-                        Outcome("no-libido-group", group != null && joined.Count == 1 && joined[0] == g,
-                            e.LabelShort + "'s group lovin' " + (group == null ? "not given" : "with " + string.Join("/", joined.Select(p => p.LabelShort))) + " (expected "
-                            + g.LabelShort + " only, not " + f.LabelShort + "); " + mark.Last(D, e.LabelShort + " rolled group lovin'"));
+                        List<Pawn> joined = group == null ? new List<Pawn>() : group.targetQueueA?.Count > 0 ? group.targetQueueA.Select(x => x.Pawn).ToList() : new List<Pawn> { group.targetA.Pawn };
+                        string groupLine = mark.Last(D, e.LabelShort + " rolled group lovin'");
+                        Outcome("no-libido-group", group?.def.defName == "SRL_Lovin_Standard" && joined.Count == 1 && joined[0] == g && groupLine.Contains("Only " + g.LabelShort + " can join"),
+                            e.LabelShort + "'s lovin' at a group chance of 100%: " + (group == null ? "not given" : group.def.defName + " with " + string.Join("/", joined.Select(p => p.LabelShort)))
+                            + " (expected this mod's pair job with " + g.LabelShort + " only, not " + f.LabelShort + "); " + groupLine);
 
                         // Lovin' for hemogen, in a shared bed, in separate beds, in a group a charmweaver starts and in one she
                         // joins with her feeding partner; and before them, lovin' with the failing approach.

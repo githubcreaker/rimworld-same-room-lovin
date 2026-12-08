@@ -207,11 +207,10 @@ namespace SRLTest
         {
             if (!GenCommandLine.TryGetCommandLineArg("srltest", out string scenario)) return null;
             List<string> needs = new List<string>();
-            // Pregnancy and genes; Intimacy, Highmate and Charmweavers require Biotech themselves.
-            if ((scenario == "fixes" || ModsConfig.IsActive(SRLTestPrep.IntimacyId) || ModsConfig.IsActive(SRLTestPrep.HighmateId) || ModsConfig.IsActive(SRLTestPrep.CharmweaversId))
+            // Intimacy, Highmate and Charmweavers require Biotech themselves. `fixes` runs without a DLC, skipping the
+            // checks that need one.
+            if ((ModsConfig.IsActive(SRLTestPrep.IntimacyId) || ModsConfig.IsActive(SRLTestPrep.HighmateId) || ModsConfig.IsActive(SRLTestPrep.CharmweaversId))
                 && !ModsConfig.BiotechActive) needs.Add("Biotech");
-            // The pleasure pulse.
-            if (scenario == "fixes" && !ModsConfig.AnomalyActive) needs.Add("Anomaly");
             return needs.Count == 0 ? null : "needs the " + string.Join(" and ", needs) + " DLC" + (needs.Count > 1 ? "s" : "") + ", which isn't active";
         }
     }

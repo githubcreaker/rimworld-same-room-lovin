@@ -14,15 +14,18 @@ namespace SameRoomLovin
         /// </summary>
         public static Dictionary<Pawn, Building_Bed> GetPartnersInMyRoom(Pawn pawn)
         {
-            return FindPartnersInMyRoom(pawn, null);
+            return FindPartnersInMyRoom(pawn, null, out _);
         }
 
         /// <summary>
         /// <see cref="GetPartnersInMyRoom"/>, which for diagnostic logging also fills <paramref name="ruledOut"/>, when it isn't
-        /// null, with the lovers passed over in the room's beds and why.
+        /// null, with the lovers passed over in the room's beds and why. <paramref name="firstMtbHours"/> is the mean time
+        /// between lovin', in hours, for <paramref name="pawn"/> and the first partner found (the dictionary's first
+        /// entry), as worked out while checking them; -1 when there are none.
         /// </summary>
-        public static Dictionary<Pawn, Building_Bed> FindPartnersInMyRoom(Pawn pawn, Dictionary<Pawn, string> ruledOut)
+        public static Dictionary<Pawn, Building_Bed> FindPartnersInMyRoom(Pawn pawn, Dictionary<Pawn, string> ruledOut, out float firstMtbHours)
         {
+            firstMtbHours = -1f;
             Building_Bed building_Bed = pawn.CurrentBed();
             if (building_Bed == null)
             {
@@ -79,8 +82,13 @@ namespace SameRoomLovin
                     }
                     // GetLovinMtbHours is negative when vanilla would rule lovin' out for this pair:
                     // either pawn starving, bleeding or in labor.
-                    if (LovePartnerRelationUtility.GetLovinMtbHours(pawn, curOccupant) > 0f)
+                    float mtbHours = LovePartnerRelationUtility.GetLovinMtbHours(pawn, curOccupant);
+                    if (mtbHours > 0f)
                     {
+                        if (curOccupants.Count == 0)
+                        {
+                            firstMtbHours = mtbHours;
+                        }
                         curOccupants.Add(curOccupant, bed);
                     }
                     else if (ruledOut != null)

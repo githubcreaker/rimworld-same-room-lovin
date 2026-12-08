@@ -9,8 +9,9 @@ using Verse.AI;
 
 namespace SRLTest
 {
-    // Checks the fixes for review bugs 1-7 in one session. Active only with `-srltest=fixes`.
-    // State that must survive the save-and-reload step is static.
+    // Checks the fixes for review bugs 1-7 in one session. Active only with `-srltest=fixes`. Runs on the base game: the
+    // two checks that need a DLC (pregnancy, Biotech; the pleasure pulse, Anomaly) are skipped without it, and the
+    // cooldown comparison leaves out its pleasure-pulse pawn. State that must survive the save-and-reload step is static.
     public class SRLFixTestComponent : GameComponent
     {
         private const string P = "[SRLTEST] ";
@@ -27,6 +28,9 @@ namespace SRLTest
         private static Game gameBeforeReload;
         private static readonly List<string> groupPartnerIds = new List<string>();
         private static readonly List<CellRect> usedRects = new List<CellRect>();
+        // A married couple alone in a double bed.
+        private static Pawn spouseA, spouseB;
+        private static Building_Bed doubleBed;
 
         private readonly bool active;
 
@@ -62,9 +66,21 @@ namespace SRLTest
             Log.Message(P + "TEST " + line);
         }
 
+        // A check that can't run here, such as one needing a DLC that isn't active. Not a failure.
+        private static void Skip(string test, string reason)
+        {
+            string line = test + " SKIP: " + reason;
+            outcomes.Add(line);
+            Log.Message(P + "TEST " + line);
+        }
+
+        // The partners a lovin' job is with: a group job's queue, or a pair job's target.
+        private static List<Pawn> JobPartners(Job job) =>
+            job == null ? new List<Pawn>() : job.targetQueueA != null && job.targetQueueA.Count > 0 ? job.targetQueueA.Select(x => x.Pawn).ToList() : new List<Pawn> { job.targetA.Pawn };
+
         private static int Now => Find.TickManager.TicksGame;
 
-        private static List<Building_Bed> MakeRoom(Map map, int beds)
+        private static List<Building_Bed> MakeRoom(Map map, int beds, ThingDef bedDef = null)
         {
             int w = beds * 2 + 3, h = 6;
             CellRect rect = FindRoomRect(map, w, h);
@@ -83,7 +99,7 @@ namespace SRLTest
             List<Building_Bed> result = new List<Building_Bed>();
             for (int i = 0; i < beds; i++)
             {
-                Building_Bed bed = (Building_Bed)ThingMaker.MakeThing(ThingDefOf.Bed, ThingDefOf.WoodLog);
+                Building_Bed bed = (Building_Bed)ThingMaker.MakeThing(bedDef ?? ThingDefOf.Bed, ThingDefOf.WoodLog);
                 bed.SetFaction(Faction.OfPlayer);
                 GenSpawn.Spawn(bed, new IntVec3(rect.minX + 1 + i * 2, 0, rect.minZ + 1), map, Rot4.North, WipeMode.Vanish);
                 result.Add(bed);
@@ -224,6 +240,16 @@ namespace SRLTest
             TestPregnancyRefusal(map);
             ClearStagePawns();
 
+            // A married couple alone in a double bed, for the group roll with only one partner who can join. Made before
+            // the eligibility room's pawns, which the Eligibility stage finds at the end of `stagePawns`.
+            doubleBed = MakeRoom(map, 1, DefDatabase<ThingDef>.GetNamed("DoubleBed"))[0];
+            spouseA = MakePawn(map, doubleBed.GetSleepingSlotPos(0), Gender.Male);
+            spouseB = MakePawn(map, doubleBed.GetSleepingSlotPos(1), Gender.Female);
+            spouseA.relations.AddDirectRelation(PawnRelationDefOf.Spouse, spouseB);
+            string cleared = SRLTestIdeo.ClearBedSharingBans(new[] { spouseA, spouseB });
+            LieDownAll(new[] { spouseA, spouseB }, new[] { doubleBed, doubleBed });
+            Log.Message(P + "shared bed: " + spouseA.LabelShort + " + " + spouseB.LabelShort + " (spouses). " + cleared);
+
             // Bugs 3 and 4: A has four partners in the room; only E may be chosen.
             List<Building_Bed> beds = MakeRoom(map, 5);
             Pawn a = MakePawn(map, beds[0].Position, Gender.Male);
@@ -255,11 +281,15 @@ namespace SRLTest
                 "delegate=" + (original == null ? "null" : original.Method.DeclaringType?.Name + "." + original.Method.Name + " on " + original.Target?.GetType().Name));
             if (original == null) return;
 
-            // Same seed, same pawn: vanilla's method and the mod's copy must give the same ticks.
+            // Same seed, same pawn: vanilla's method and the mod's copy must give the same ticks. With Anomaly, one pawn
+            // has the pleasure pulse, which shortens the cooldown.
             List<Pawn> pawns = new List<Pawn> { MakePawn(map, map.Center, Gender.Male), MakePawn(map, map.Center, Gender.Female) };
-            Pawn pulsed = MakePawn(map, map.Center, Gender.Female);
-            pulsed.health.AddHediff(HediffDefOf.PleasurePulse);
-            pawns.Add(pulsed);
+            if (ModsConfig.AnomalyActive)
+            {
+                Pawn pulsed = MakePawn(map, map.Center, Gender.Female);
+                pulsed.health.AddHediff(HediffDefOf.PleasurePulse);
+                pawns.Add(pulsed);
+            }
             int Seeded(int seed, Func<int> f) { Rand.PushState(seed); try { return f(); } finally { Rand.PopState(); } }
             int compared = 0, mismatches = 0; string firstMismatch = null;
             foreach (Pawn p in pawns)
@@ -271,7 +301,8 @@ namespace SRLTest
                     compared++;
                     if (viaMod != viaVanilla || viaVanilla != viaCopy) { mismatches++; firstMismatch ??= p.LabelShort + " seed " + seed + ": mod=" + viaMod + " vanilla=" + viaVanilla + " copy=" + viaCopy; }
                 }
-            Outcome("cooldown-matches-vanilla", mismatches == 0, compared + " seeded calls over 3 pawns (one with pleasure pulse): mismatches=" + mismatches + (firstMismatch == null ? "" : " first: " + firstMismatch));
+            Outcome("cooldown-matches-vanilla", mismatches == 0, compared + " seeded calls over " + pawns.Count + " pawns ("
+                + (ModsConfig.AnomalyActive ? "one with pleasure pulse" : "none with pleasure pulse: Anomaly isn't active") + "): mismatches=" + mismatches + (firstMismatch == null ? "" : " first: " + firstMismatch));
 
             // Fallback when the method is missing: the copy's value.
             Pawn q = pawns[0];
@@ -295,6 +326,7 @@ namespace SRLTest
 
         private static void TestCooldownFactor(Map map)
         {
+            if (!ModsConfig.AnomalyActive) { Skip("bug6-cooldown", "Anomaly isn't active, so there is no pleasure pulse"); return; }
             if (HediffDefOf.PleasurePulse == null) { Outcome("bug6-cooldown", false, "Anomaly's PleasurePulse hediff not available"); return; }
             Pawn p = MakePawn(map, map.Center, Gender.Male);
             double without = Enumerable.Range(0, 3000).Average(_ => (int)CallStatic("SameRoomLovin.SRL_LovinUtility", "GenerateRandomMinTicksToNextLovin", p));
@@ -323,7 +355,7 @@ namespace SRLTest
 
         private static void TestPregnancyRefusal(Map map)
         {
-            if (!ModsConfig.BiotechActive) { Outcome("bug5-pregnancy", false, "Biotech not active"); return; }
+            if (!ModsConfig.BiotechActive) { Skip("bug5-pregnancy", "Biotech isn't active, so there is no pregnancy"); return; }
             // Genes that each add metabolism, none conflicting, adding up past the +5 limit. Both parents get them all,
             // so every child gene set is over the limit and GetInheritedGeneSet reports failure.
             (Pawn father, Pawn mother) = MakeFertilePair(map);
@@ -385,11 +417,23 @@ namespace SRLTest
                         List<Pawn> eligible = found == null ? new List<Pawn>() : found.Keys.Cast<Pawn>().ToList();
                         Job group = GiveLovinJob(a, 100);
                         Job single = GiveLovinJob(a, 0);
-                        List<Pawn> groupPartners = group?.targetQueueA?.Select(x => x.Pawn).ToList() ?? new List<Pawn>();
+                        List<Pawn> groupPartners = JobPartners(group);
                         bool pass = allInBed && bleeding && starving && cInHospitalBed && eligible.Count == 1 && eligible[0] == e && groupPartners.Count == 1 && groupPartners[0] == e && single?.targetA.Pawn == e;
                         Outcome("bug3+4-eligibility", pass, "pawns: " + lying + "; B bleeding=" + bleeding + ", C lying in hospital bed=" + cInHospitalBed + ", D starving=" + starving
-                            + "; partners offered=[" + string.Join(", ", eligible.Select(p => p.LabelShort)) + "], group job partners=[" + string.Join(", ", groupPartners.Select(p => p.LabelShort))
+                            + "; partners offered=[" + string.Join(", ", eligible.Select(p => p.LabelShort)) + "], partners at a group chance of 100%=[" + string.Join(", ", groupPartners.Select(p => p.LabelShort))
                             + "], single job partner=" + (single?.targetA.Pawn?.LabelShort ?? "none") + " (expected only " + e.LabelShort + ")");
+
+                        // Group lovin' rolled with only one partner who can join: the two have lovin' as a pair. The couple
+                        // alone in the double bed get vanilla's job, which mods that change vanilla's lovin' see, and A,
+                        // whose only partner who can join is E in another bed, this mod's pair job.
+                        List<Job> fromA = Enumerable.Range(0, 10).Select(_ => GiveLovinJob(spouseA, 100)).ToList();
+                        List<Job> fromB = Enumerable.Range(0, 10).Select(_ => GiveLovinJob(spouseB, 100)).ToList();
+                        bool Vanilla(Job j, Pawn partner) => j != null && j.def == JobDefOf.Lovin && j.targetA.Pawn == partner && j.targetB.Thing == doubleBed;
+                        string Jobs(List<Job> jobs) => string.Join(", ", jobs.GroupBy(j => j == null ? "none" : j.def.defName + " with " + string.Join("+", JobPartners(j).Select(x => x?.LabelShort)))
+                            .Select(g => g.Key + " x" + g.Count()));
+                        bool lone = fromA.All(j => Vanilla(j, spouseB)) && fromB.All(j => Vanilla(j, spouseA)) && group?.def.defName == "SRL_Lovin_Standard" && group.targetA.Pawn == e;
+                        Outcome("lone-partner-pair-job", lone, "at a group chance of 100%, 10 calls each: " + spouseA.LabelShort + " gets " + Jobs(fromA) + "; " + spouseB.LabelShort + " gets " + Jobs(fromB)
+                            + " (vanilla's Lovin with each other in the double bed expected); " + a.LabelShort + " gets " + Jobs(new List<Job> { group }) + " (SRL_Lovin_Standard with " + e.LabelShort + " expected)");
                     }
                     ClearStagePawns();
                     {
@@ -559,7 +603,8 @@ namespace SRLTest
             List<string> errors = Log.Messages.Where(m => m.type == LogMessageType.Error).Skip(runErrorBaseline).Take(5).Select(m => m.text.Split('\n')[0]).ToList();
             foreach (string e in errors)
                 Log.Message(P + "error seen: " + e);
-            Log.Message(P + "RESULT " + (anyFail ? "FAIL" : "PASS") + " scenario=fixes tests=" + outcomes.Count + " failed=" + outcomes.Count(o => o.Contains(" FAIL: ")) + " : " + reason);
+            Log.Message(P + "RESULT " + (anyFail ? "FAIL" : "PASS") + " scenario=fixes tests=" + outcomes.Count + " failed=" + outcomes.Count(o => o.Contains(" FAIL: "))
+                        + " skipped=" + outcomes.Count(o => o.Contains(" SKIP: ")) + " : " + reason);
             quitRequested = true;
         }
     }

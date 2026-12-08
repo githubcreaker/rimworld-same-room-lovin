@@ -22,6 +22,8 @@ namespace SRLTest
         // Like a mod changing vanilla's lovin' chance: scales LovePartnerRelationUtility.GetLovinMtbHours, or makes it infinite (no chance).
         public static float mtbFactor = 1f;
         public static bool mtbInfinite;
+        // Calls to GetLovinMtbHours, by the pawn asking.
+        public static readonly Dictionary<Pawn, int> mtbCalls = new Dictionary<Pawn, int>();
 
         public static string Apply()
         {
@@ -43,8 +45,9 @@ namespace SRLTest
             if (vetoed.Contains(pawn)) __result = null;
         }
 
-        public static void MtbPostfix(ref float __result)
+        public static void MtbPostfix(Pawn pawn, ref float __result)
         {
+            mtbCalls[pawn] = mtbCalls.TryGetValue(pawn, out int n) ? n + 1 : 1;
             if (__result > 0f) __result = mtbInfinite ? float.PositiveInfinity : __result * mtbFactor;
         }
 
@@ -77,15 +80,15 @@ namespace SRLTest
 
         private static Type ModType(string name) => GenTypes.GetTypeInAnyAssembly(name) ?? throw new Exception("type not found: " + name);
 
-        private static Job GiveLovinJob(Pawn pawn)
+        private static Job GiveLovinJob(Pawn pawn, int groupChance = 0)
         {
-            ModType("SameRoomLovin.SRL_Settings").GetField("groupChance", BindingFlags.Public | BindingFlags.Static).SetValue(null, 0);
+            ModType("SameRoomLovin.SRL_Settings").GetField("groupChance", BindingFlags.Public | BindingFlags.Static).SetValue(null, groupChance);
             object giver = Activator.CreateInstance(ModType("SameRoomLovin.SRL_JobGiver_DoLovin_Primary"), nonPublic: true);
             MethodInfo tryGiveJob = typeof(ThinkNode_JobGiver).GetMethod("TryGiveJob", BindingFlags.NonPublic | BindingFlags.Instance);
             return (Job)tryGiveJob.Invoke(giver, new object[] { pawn });
         }
 
-        private static List<Job> GiveMany(Pawn pawn) => Enumerable.Range(0, Calls).Select(_ => GiveLovinJob(pawn)).ToList();
+        private static List<Job> GiveMany(Pawn pawn, int groupChance = 0) => Enumerable.Range(0, Calls).Select(_ => GiveLovinJob(pawn, groupChance)).ToList();
 
         private static string Tally(IEnumerable<Job> jobs) =>
             string.Join(", ", jobs.GroupBy(j => j == null ? "null" : j.def.defName + ":" + j.targetA.Pawn?.LabelShort + "@" + (j.targetB.Thing?.def.defName ?? "-")).Select(g => g.Key + "=" + g.Count()));
@@ -324,6 +327,30 @@ namespace SRLTest
                         CompatPatches.mtbFactor = 1f;
                         CompatPatches.mtbInfinite = false;
                         Outcome("diagnostics-room-check-chance", chanceOk, string.Join("; ", steps));
+
+                        // The hourly check takes the lovin' interval the partner search worked out for the first partner,
+                        // rather than asking vanilla's GetLovinMtbHours for it again: one call for a's one lover here.
+                        CompatPatches.mtbCalls.Remove(a);
+                        float interval = MtbHours(a);
+                        int intervalCalls = CompatPatches.Calls(CompatPatches.mtbCalls, a);
+                        float vanillaInterval = LovePartnerRelationUtility.GetLovinMtbHours(a, b);
+                        Outcome("interval-once-per-lover", intervalCalls == 1 && Math.Abs(interval - vanillaInterval) < 0.0001f,
+                            "the hourly check for " + a.LabelShort + " (one lover here, " + b.LabelShort + ") asked GetLovinMtbHours " + intervalCalls + " times (once expected) and gave "
+                            + interval.ToString("0.00", CultureInfo.InvariantCulture) + " h; vanilla gives " + vanillaInterval.ToString("0.00", CultureInfo.InvariantCulture) + " h");
+
+                        // Group lovin' rolled with only one partner who can join: the two have lovin' as a pair, so the
+                        // couple in the shared bed get vanilla's job through vanilla's job giver, and the pair in separate
+                        // beds this mod's pair job.
+                        string loneLine = a.LabelShort + " rolled group lovin' (100% chance). " + b.LabelShort + " joins. Only " + b.LabelShort + " can join, so the two have lovin' as a pair.";
+                        int giverBeforeLone = CompatPatches.Calls(CompatPatches.giverCalls, a), loneLinesBefore = DiagCount(loneLine);
+                        List<Job> loneShared = GiveMany(a, 100), loneSeparate = GiveMany(c, 100);
+                        bool loneOk = loneShared.All(j => j != null && j.def == JobDefOf.Lovin && j.targetA.Pawn == b && j.targetB.Thing == doubleBed)
+                                      && loneSeparate.All(j => j != null && j.def.defName == "SRL_Lovin_Standard" && j.targetA.Pawn == d)
+                                      && CompatPatches.Calls(CompatPatches.giverCalls, a) - giverBeforeLone == Calls && DiagCount(loneLine) - loneLinesBefore == Calls;
+                        Outcome("lone-partner-group-roll", loneOk,
+                            "at a group chance of 100%, " + Calls + " calls each: " + a.LabelShort + " gets " + Tally(loneShared) + "; " + c.LabelShort + " gets " + Tally(loneSeparate)
+                            + "; vanilla JobGiver_DoLovin patch ran " + (CompatPatches.Calls(CompatPatches.giverCalls, a) - giverBeforeLone) + " times for " + a.LabelShort
+                            + "; diagnostic lines \"" + loneLine + "\": " + (DiagCount(loneLine) - loneLinesBefore) + "; last: " + LastDiag(a.LabelShort + " rolled group lovin'"));
 
                         Job start = Enumerable.Range(0, Calls).Select(_ => GiveLovinJob(a)).FirstOrDefault(j => j != null);
                         Job startSeparate = Enumerable.Range(0, Calls).Select(_ => GiveLovinJob(c)).FirstOrDefault(j => j != null);

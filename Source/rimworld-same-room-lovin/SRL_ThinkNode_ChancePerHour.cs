@@ -1,7 +1,6 @@
 ﻿using RimWorld;
 using Verse;
 using Verse.AI;
-using System.Linq;
 using System.Collections.Generic;
 
 namespace SameRoomLovin
@@ -19,8 +18,8 @@ namespace SameRoomLovin
                 return -1f;
             }
             Dictionary<Pawn, string> ruledOut = SRL_Diagnostics.Enabled ? new Dictionary<Pawn, string>() : null;
-            Dictionary<Pawn, Building_Bed> partnersInMyRoom = SRL_LovePartnerRelationUtility.FindPartnersInMyRoom(pawn, ruledOut);
-            float mtbHours = partnersInMyRoom == null ? -1f : LovePartnerRelationUtility.GetLovinMtbHours(pawn, partnersInMyRoom.First().Key);
+            // The partner search has already worked out the first partner's mean time; it isn't asked for again.
+            Dictionary<Pawn, Building_Bed> partnersInMyRoom = SRL_LovePartnerRelationUtility.FindPartnersInMyRoom(pawn, ruledOut, out float mtbHours);
             if (ruledOut != null)
             {
                 SRL_Diagnostics.RoomCheck(pawn, partnersInMyRoom, ruledOut, mtbHours);

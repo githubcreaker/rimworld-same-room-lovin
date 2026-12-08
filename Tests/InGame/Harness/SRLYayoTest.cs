@@ -426,7 +426,8 @@ namespace SRLTest
         private string StartLovin()
         {
             foreach (Pawn p in Lovers) p.mindState.canLovinTick = -1;
-            Job shared = Enumerable.Range(0, Calls).Select(_ => GiveLovinJob(b, 0)).FirstOrDefault(x => x != null);
+            // At a group chance of 100%: with a its only partner, the group roll still gives the shared bed vanilla's job.
+            Job shared = Enumerable.Range(0, Calls).Select(_ => GiveLovinJob(b, 100)).FirstOrDefault(x => x != null);
             Job separate = Enumerable.Range(0, Calls).Select(_ => GiveLovinJob(d, 0)).FirstOrDefault(x => x != null);
             Job group = Enumerable.Range(0, Calls).Select(_ => GiveLovinJob(e, 100)).FirstOrDefault(x => x != null);
             ModType("SameRoomLovin.SRL_Settings").GetField("groupChance", BindingFlags.Public | BindingFlags.Static).SetValue(null, 0);

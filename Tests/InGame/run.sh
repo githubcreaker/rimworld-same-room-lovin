@@ -37,7 +37,8 @@ usage: Tests/InGame/run.sh [--dll FILE] [--without-dlc NAME ...] [--headless] [s
 
 Scenarios (all of them when none is given):
   single, group    one lovin' between separate beds; group lovin'
-  fixes            the fixes from the 1.7 review (needs Biotech and Anomaly)
+  fixes            the fixes from the 1.7 review (without Biotech or Anomaly, it skips the pregnancy or the
+                   pleasure pulse check)
   settings         the settings page, defaults, saving, translations, diagnostics
   german           the settings scenario in German, with a test-only translation of one key
   compat           vanilla's job for shared beds; cooldown and job giver patches (needs Harmony)
@@ -82,7 +83,7 @@ plan() {
   local harmony=brrainz.harmony
   case "$1" in
     single | group | settings) echo "$1 off English - $SRL,srltest.harness" ;;
-    fixes) echo "fixes off English Biotech,Anomaly $SRL,srltest.harness" ;;
+    fixes) echo "fixes off English - $SRL,srltest.harness" ;;
     german) echo "settings off German - $SRL,srltest.harness" ;;
     compat) echo "compat on English - $harmony,$SRL,srltest.harness" ;;
     brokentree) echo "brokentree on English - $SRL,srltest.breaktree,srltest.harness" ;;
