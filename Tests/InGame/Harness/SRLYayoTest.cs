@@ -1,5 +1,4 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
@@ -10,7 +9,7 @@ using Verse.AI;
 
 namespace SRLTest
 {
-    // Yayo's Animation (Continued) with this mod. Yayo's animates a pawn by the defName of its current job, from its
+    // Yayo's Animation (Continued) with this mod. Yayo's animates a pawn by the `defName` of its current job, from its
     // prefix on PawnRenderer.ParallelGetPreRenderResults, which runs only for pawns being drawn. Its lovin' animation
     // is for vanilla's job ("Lovin"). Lovers sharing a bed (vanilla's job), a pair in separate beds and a group of three
     // (this mod's jobs) start lovin' with the camera on them, and for some frames at normal speed the scenario reads
@@ -119,24 +118,8 @@ namespace SRLTest
 
         // Yayo's draw data for a pawn, from its own PawnDataUtility.GetData. Yayo's marks it [PrepatcherField], which
         // RimWorld 1.7 supports itself (RimWorldWaylith.PrepatcherCompat.dll): the data is a field added to Pawn, and
-        // Yayo's fallback dictionary stays empty. Its jobName is null until the pawn is drawn.
+        // Yayo's fallback dictionary stays empty. Its `jobName` is null until the pawn is drawn.
         private object DrawData(Pawn p) => getData.Invoke(null, new object[] { p });
-
-        // Harmony's patches of one kind on a method, by owner, read by reflection (no Harmony types in this assembly's
-        // signatures).
-        private static string PatchOwners(MethodBase method, string kind)
-        {
-            Type harmony = GenTypes.GetTypeInAnyAssembly("HarmonyLib.Harmony");
-            object info = harmony?.GetMethod("GetPatchInfo", BindingFlags.Public | BindingFlags.Static)?.Invoke(null, new object[] { method });
-            if (info == null) return "none";
-            List<string> owners = new List<string>();
-            foreach (object patch in (IEnumerable)Member(info, kind))
-                owners.Add((string)Member(patch, "owner"));
-            return owners.Count == 0 ? "none" : string.Join(", ", owners);
-        }
-
-        private static object Member(object x, string name) =>
-            x.GetType().GetField(name)?.GetValue(x) ?? x.GetType().GetProperty(name)?.GetValue(x) ?? throw new Exception(x.GetType().Name + " has no " + name);
 
         private static T Field<T>(object data, string name) => (T)data.GetType().GetField(name, BindingFlags.Public | BindingFlags.Instance).GetValue(data);
 
@@ -183,7 +166,7 @@ namespace SRLTest
                 notAnimated.Count == 0 ? "Yayo's animates vanilla's lovin' in a shared bed: " + string.Join("; ", Vanilla.Select(Describe))
                     : "not animated as expected: " + string.Join("; ", notAnimated));
 
-            // This mod's jobs: Yayo's sees each pawn's job (its jobName is the job's defName), has no animation for it,
+            // This mod's jobs: Yayo's sees each pawn's job (its `jobName` is the job's `defName`), has no animation for it,
             // and leaves the pawn as the game lays it in bed: no angle, offset or turn.
             List<string> notStill = ThisMods.Where(p => !seen.TryGetValue(p, out Seen s) || s.InLovin < SampleFrames / 2 || s.NotDrawn > 0 || s.OtherJob > 0
                                                          || s.WithRot > 0 || s.Moved > 0).Select(Describe).ToList();
@@ -238,7 +221,7 @@ namespace SRLTest
             object settings = core?.GetField("settings", BindingFlags.Public | BindingFlags.Static)?.GetValue(null);
             bool lovinOn = settings != null && Field<bool>(settings, "lovinEnabled") && Field<bool>(settings, "anyJobEnabled");
             // The prefix that works out each pawn's animation as it is drawn.
-            string prefixes = PatchOwners(typeof(PawnRenderer).GetMethod("ParallelGetPreRenderResults", BindingFlags.NonPublic | BindingFlags.Instance), "Prefixes");
+            string prefixes = SRLTestPrep.PatchOwners(typeof(PawnRenderer).GetMethod("ParallelGetPreRenderResults", BindingFlags.NonPublic | BindingFlags.Instance), "Prefixes");
             bool ready = yayo != null && getData != null && lovinOn && prefixes.Contains("com.yayo.yayoAni");
             Outcome("yayo-loaded", ready,
                 "Yayo's Animation " + (yayo == null ? "not loaded" : "loaded from " + yayo.RootDir) + "; its GetData " + (getData == null ? "not found" : "found")

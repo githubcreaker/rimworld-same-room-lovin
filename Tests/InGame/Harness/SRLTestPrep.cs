@@ -69,6 +69,23 @@ namespace SRLTest
 
         public static Need NeedNamed(Pawn p, string defName) => p.needs?.AllNeeds.Find(n => n.def.defName == defName);
 
+        // Harmony's patches of one kind ("Prefixes", "Postfixes", "Transpilers") on a method, by owner, or "none". Read
+        // by reflection, with no Harmony types in this assembly's signatures, so it is safe to call without Harmony.
+        public static string PatchOwners(MethodBase method, string kind)
+        {
+            Type harmony = GenTypes.GetTypeInAnyAssembly("HarmonyLib.Harmony");
+            object info = harmony?.GetMethod("GetPatchInfo", BindingFlags.Public | BindingFlags.Static)?.Invoke(null, new object[] { method });
+            if (info == null) return "none";
+            List<string> owners = new List<string>();
+            foreach (object patch in (System.Collections.IEnumerable)Member(info, kind))
+                owners.Add((string)Member(patch, "owner"));
+            return owners.Count == 0 ? "none" : string.Join(", ", owners);
+        }
+
+        // A field or property: Harmony's Patches has its lists as fields, which a later version may make properties.
+        private static object Member(object x, string name) =>
+            x.GetType().GetField(name)?.GetValue(x) ?? x.GetType().GetProperty(name)?.GetValue(x) ?? throw new Exception(x.GetType().Name + " has no " + name);
+
         private static bool RemovesNeed(List<DefModExtension> extensions)
         {
             foreach (DefModExtension ext in extensions ?? new List<DefModExtension>())

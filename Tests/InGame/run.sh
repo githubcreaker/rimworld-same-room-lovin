@@ -24,7 +24,7 @@ BACKUP="$WORK/backup"
 RESULTS="$WORK/results"
 # Every folder this script adds to Mods/, and removes again afterwards.
 TEST_FOLDERS="SRLTest_Harness SRLTest_Harmony SRLTest_RotR SRLTest_Intimacy SRLTest_WBR SRLTest_VEF SRLTest_Highmate SRLTest_Charmweavers SRLTest_Yayo SRLTest_BreakTree SRLTest_TagTree SRLTest_Subtree SRLTest_ApiOther"
-ALL_SCENARIOS="single group fixes settings german compat brokentree tagtree subtree api rotr intimacy wbr reload reload-rotr reload-intimacy reload-wbr highmate charmweavers yayo"
+ALL_SCENARIOS="single group fixes settings german compat brokentree tagtree subtree api rotr intimacy wbr reload reload-rotr reload-intimacy reload-wbr highmate highmate-approaches charmweavers yayo"
 # The official DLCs, by their folder in the game's Data folder; their package IDs are ludeon.rimworld.<name in lower case>.
 DLCS="Royalty Ideology Biotech Anomaly Odyssey"
 MODS_CONFIG="$WORK/savedata/Config/ModsConfig.xml"
@@ -50,7 +50,10 @@ Scenarios (all of them when none is given):
   reload           saving and loading during lovin', with diagnostic logging on; and with another mod loaded:
   reload-rotr, reload-intimacy, reload-wbr
                    Romance On The Rim, Intimacy (needs Biotech) or Way Better Romance (each needs Harmony)
-  highmate         VE Highmate (needs Harmony, the Vanilla Expanded Framework, Highmate and Biotech)
+  highmate         VE Highmate's Lovin' need through a save and reload (needs Harmony, the Vanilla Expanded
+                   Framework, Highmate and Biotech)
+  highmate-approaches
+                   Highmate's lovin' approaches and perfect-body memories in this mod's jobs (needs the same)
   charmweavers     ReSplice: Charmweavers (needs Harmony, the Vanilla Expanded Framework, Charmweavers and Biotech)
   yayo             Yayo's Animation (Continued) drawing lovin' (needs Harmony and Yayo's Animation)
 
@@ -91,6 +94,7 @@ plan() {
     reload-intimacy) echo "reload on English Biotech $harmony,LovelyDovey.Sex.WithEuterpe,$SRL,srltest.harness" ;;
     reload-wbr) echo "reload on English - $harmony,divineDerivative.Romance,$SRL,srltest.harness" ;;
     highmate) echo "reload on English Biotech $harmony,OskarPotocki.VanillaFactionsExpanded.Core,vanillaracesexpanded.highmate,$SRL,srltest.harness" ;;
+    highmate-approaches) echo "highmate-approaches on English Biotech $harmony,OskarPotocki.VanillaFactionsExpanded.Core,vanillaracesexpanded.highmate,$SRL,srltest.harness" ;;
     charmweavers) echo "charmweavers on English Biotech $harmony,OskarPotocki.VanillaFactionsExpanded.Core,ReSplice.XOTR.Charmweavers,$SRL,srltest.harness" ;;
     yayo) echo "yayo off English - $harmony,com.yayo.yayoAni.continued,$SRL,srltest.harness" ;;
     *) return 1 ;;

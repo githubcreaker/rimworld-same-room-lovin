@@ -14,7 +14,7 @@ How this mod meets other lovin' mods, in short:
 
 | Mod | Package ID | 1.7 on the Workshop | Status | Steam | Source |
 | --- | --- | --- | --- | --- | --- |
-| Vanilla Races Expanded - Highmate | `vanillaracesexpanded.highmate` | Yes | Tested in-game, works for all lovin' | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=2995385834) | [GitHub](https://github.com/Vanilla-Expanded/VanillaRacesExpanded-Highmate) |
+| Vanilla Races Expanded - Highmate | `vanillaracesexpanded.highmate` | Yes | Tested in-game; its Lovin' need, memories and psychic bonds work for all lovin', and its lovin' approaches through this mod's framework hook | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=2995385834) | [GitHub](https://github.com/Vanilla-Expanded/VanillaRacesExpanded-Highmate) |
 | Vanilla Expanded Framework | `OskarPotocki.VanillaFactionsExpanded.Core` | Yes | Tested in-game with Charmweavers; its lovin' approaches apply to all lovin', in this mod's own jobs through this mod's hook | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=2023507013) | [GitHub](https://github.com/Vanilla-Expanded/VanillaExpandedFramework) |
 | Harmony | `brrainz.harmony` | Yes | Not needed by this mod; loaded in every compatibility test | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=2009463077) | [GitHub](https://github.com/pardeike/HarmonyRimWorld) |
 | ReSplice: Charmweavers | `ReSplice.XOTR.Charmweavers` | Yes (tagged; RimWorld 1.7 loads its 1.6 folder) | Tested in-game; its no-libido gene and lovin' for hemogen apply to all lovin', in separate beds and groups through this mod's hook; the thrall's lovin' thought only to shared beds | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3131996691) | [GitHub](https://github.com/Helixien/ReSplice-Charmweavers) |
@@ -32,7 +32,15 @@ How this mod meets other lovin' mods, in short:
 - Source: <https://github.com/Vanilla-Expanded/VanillaRacesExpanded-Highmate>
 - Requires Harmony, Vanilla Expanded Framework and Biotech.
 
-Highmate refills its Lovin' need in a Harmony postfix on vanilla's cooldown calculation. This mod calls that calculation at the end of every lovin', so the need is refilled by lovin' of every kind.
+Its About.xml lists 1.7, and its loadFolders.xml has RimWorld 1.7 load its 1.6 folder.
+
+These reach all of this mod's lovin', because this mod calls the vanilla code they patch:
+
+- The Lovin' need: Highmate refills it in a Harmony postfix on vanilla's cooldown calculation, which this mod calls at the end of every lovin'.
+- Its perfect-body memories: its postfix on `MemoryThoughtHandler.TryGainMemory` replaces the lovin' memory of a pawn whose partner has the perfect-body gene with its own two. This mod gives the lovin' memory with the partner, as vanilla does.
+- Its two lovin' approaches set the pair's pregnancy chance, through the Vanilla Expanded Framework's postfix on `PregnancyUtility.PregnancyChanceForPartners`, which this mod's pregnancy roll calls too: lovin' for pleasure sets it to 0, and psychic conception to 20, which makes the 5% roll certain.
+
+Lovin' for pleasure also makes lovin' 125% as long, from the framework's patch inside vanilla's `JobDriver_Lovin`. In this mod's own lovin' jobs, for lovers in separate beds and in groups, this mod gives it through the framework's own methods (see [Vanilla Expanded Framework](#vanilla-expanded-framework)). Neither approach has an effect at the end of lovin' or a change to the lovin' toil.
 
 Tested on 2026-12-07, with diagnostic logging on, using:
 
@@ -49,6 +57,18 @@ Two scenarios, 44 checks, all passed with no errors logged:
 - Diagnostic logging stays on through the reloads, names Highmate's patch in its startup report, and writes one outcome message per remaining member, with no warnings.
 
 Since 2026-12-08 the in-game tests repeat part of this (`Tests/InGame/run.sh highmate`, skipped unless Highmate and the framework are subscribed): a save and reload during lovin' in a shared bed, in separate beds and in a group, after which every lover's Lovin' need refills, for the lovin' saved and loaded and for lovin' started after loading. It passed with Highmate at the same commit, e210aa4.
+
+Tested again on 2026-12-08 with the Workshop copy, using Same Room Lovin' v1.3.0 (commit dfae899), Highmate from its Workshop update of 2026-10-14 (the same DLL, defs and patches as commit e210aa4), the Vanilla Expanded Framework from its Workshop update of 2026-12-05 and Harmony mod 3.0.4.0 (library 3.0.0.0-rc.7). Two scenarios, all checks passed with no errors logged:
+
+- `highmate` (7 checks): the save and reload above.
+- `highmate-approaches` (10 checks), with diagnostic logging on, all in separate beds:
+  - Highmate and the framework loaded with no errors. The diagnostic report lists both approaches for the framework hook, with how long lovin' lasts in use, and Highmate's postfix on vanilla's cooldown calculation.
+  - A man and a woman set to lovin' for pleasure, a pair set to psychic conception (both pairs made again until their pregnancy chance without an approach was above 0; it was 0.857), a pawn with two lovers, one of them set to lovin' for pleasure, and a pair where one has the perfect-body gene. Each got this mod's lovin' job, and the pawn with two lovers its group lovin' with both. The pawns had the genes the approaches ask for in the social tab.
+  - With the base duration of this mod's lovin' fixed at 1,000 ticks (a patch in the test), the pair set to lovin' for pleasure and the group lasted 1,250 ticks, and the other two pairs 1,000. The start messages say 125% as long.
+  - The pair set to lovin' for pleasure had a pregnancy chance of 0 with it, and both outcome messages give the roll as 0%; the woman wasn't pregnant.
+  - The pair set to psychic conception had a chance of 20; both outcome messages give the roll as 100% and pregnant, and the woman had one pregnancy. Their psychic bonding gene bonded them to each other.
+  - The partner of the pawn with the perfect body got Highmate's two memories about it instead of the lovin' memory; the pawn with the perfect body, and every other lover, got the lovin' memory about each partner.
+  - A build whose lovin' ignores the approach's duration fails only the duration check.
 
 ### Romance On The Rim
 
@@ -186,7 +206,7 @@ Tested on 2026-12-08, with diagnostic logging on, using Same Room Lovin' v1.3.0 
 
 Required by Highmate and Charmweavers, and loaded in both tests. Its lovin' approaches, pregnancy approaches that other mods add (Charmweavers' lovin' for hemogen, Highmate's psychic conception and lovin' for pleasure), change vanilla's lovin':
 
-- Their pregnancy chance is a postfix on `PregnancyUtility.PregnancyChanceForPartners`, which this mod's pregnancy roll calls too, so it applies to all lovin'.
+- Their pregnancy chance (for a man and a woman, set outright or as a factor of the usual chance) is a postfix on `PregnancyUtility.PregnancyChanceForPartners`, which this mod's pregnancy roll calls too, so it applies to all lovin'.
 - How long lovin' lasts (`lovinDurationMultiplier`), a change to the lovin' toil (`PregnancyApproachWorker.ModifyLovinToil`) and an effect at the end of lovin' (`PostLovinEffect`) are transpilers inside vanilla's `JobDriver_Lovin`, so lovers sharing a bed get them from the framework itself.
 
 In its own lovin' jobs, this mod gives those three itself (`SRL_ModHooks`, by reflection, with no dependency; it does nothing while the framework isn't active):
@@ -197,11 +217,11 @@ In its own lovin' jobs, this mod gives those three itself (`SRL_ModHooks`, by re
 - At the end of lovin', each pawn gets the approach's effect with each partner it gets the full outcome with, as each side of vanilla's lovin' does.
 - Each part that can't be found is turned off with a warning. When an approach's own code fails, only that approach's toil change or effect at the end of lovin' is turned off, with a warning; the other approaches still apply. The diagnostic report lists the approaches loaded, says which parts are in use and names any approach turned off, and outcome messages name the approaches that applied.
 
-Highmate's two approaches have no effect at the end of lovin' and no change to the toil, so of these, only lovin' for pleasure's longer lovin' (125% as long) reaches this mod's own jobs through the hook (going by their defs, not tested).
+Highmate's two approaches have no effect at the end of lovin' and no change to the toil, so of these, only lovin' for pleasure's longer lovin' (125% as long) reaches this mod's own jobs through the hook.
 
 Its `VEF_MTBLovinFactor` stat is a postfix on vanilla's cooldown calculation, so it applies to all lovin'.
 
-Tested in-game with Charmweavers' lovin' for hemogen (see [ReSplice: Charmweavers](#resplice-charmweavers)).
+Tested in-game with Charmweavers' lovin' for hemogen (see [ReSplice: Charmweavers](#resplice-charmweavers)) and Highmate's two approaches (see [Vanilla Races Expanded - Highmate](#vanilla-races-expanded---highmate)).
 
 ### Yayo's Animation (Continued)
 

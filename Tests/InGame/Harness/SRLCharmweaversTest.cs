@@ -108,21 +108,6 @@ namespace SRLTest
             }
         }
 
-        // Harmony's postfixes on a method, by owner, read by reflection (no Harmony types in this assembly's signatures).
-        private static string PostfixOwners(MethodBase method)
-        {
-            Type harmony = GenTypes.GetTypeInAnyAssembly("HarmonyLib.Harmony");
-            object info = harmony?.GetMethod("GetPatchInfo", BindingFlags.Public | BindingFlags.Static)?.Invoke(null, new object[] { method });
-            if (info == null) return "none";
-            List<string> owners = new List<string>();
-            foreach (object patch in (IEnumerable)Member(info, "Postfixes"))
-                owners.Add((string)Member(patch, "owner"));
-            return owners.Count == 0 ? "none" : string.Join(", ", owners);
-        }
-
-        private static object Member(object x, string name) =>
-            x.GetType().GetField(name)?.GetValue(x) ?? x.GetType().GetProperty(name)?.GetValue(x) ?? throw new Exception(x.GetType().Name + " has no " + name);
-
         private static bool HasApproach(Pawn x, Pawn y)
         {
             MethodInfo get = ModType("VEF.Pawns.VanillaExpandedFramework_Pawn_RelationsTracker_ExposeData_Patch").GetMethod("GetAdditionalPregnancyApproachData", BindingFlags.Public | BindingFlags.Static);
@@ -499,7 +484,7 @@ namespace SRLTest
                         Outcome("hemogen-pregnancy-factor", plain > 0f && Math.Abs(withApproach - 0.5f * plain) < 0.0001f && c2Line.Contains(expected),
                             c2.LabelShort + " and " + d2.LabelShort + "'s chance " + plain.ToString("0.000") + " without the approach, " + withApproach.ToString("0.000")
                             + " with it (x0.5 expected); postfixes on PregnancyChanceForPartners: "
-                            + PostfixOwners(forPartners) + "; approach set for the pair: " + HasApproach(c2, d2) + "; this mod's outcome message should say \"" + expected + "\": " + c2Line);
+                            + SRLTestPrep.PatchOwners(forPartners, "Postfixes") + "; approach set for the pair: " + HasApproach(c2, d2) + "; this mod's outcome message should say \"" + expected + "\": " + c2Line);
                         // In this mod's own jobs the hook gives what the framework's patches give in vanilla's.
                         Outcome("lovin-for-hemogen-separate-beds", c2Gain >= HemogenGainAtLeast && BloodLoss(d2) > 0f && c2Line.Contains(ApproachEffect + " with " + d2.LabelShort),
                             c2.LabelShort + "'s hemogen " + c2HemogenBefore.ToString("0.000") + " to " + Hemogen(c2).Value.ToString("0.000") + " (at least +" + HemogenGainAtLeast
