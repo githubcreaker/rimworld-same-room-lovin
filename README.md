@@ -49,11 +49,11 @@ In Options > Mod settings > SameRoomLovin:
 
 Lovers sharing a bed get vanilla's own lovin' job, from vanilla's own job giver, so mods that change either work for them as they do without this mod. Lovin' between separate beds and group lovin' use this mod's own jobs. Mods that change vanilla's lovin' job don't see those, so their changes don't apply there. Every lovin' ends with vanilla's own cooldown calculation, so mods that hook that apply to all of it.
 
-What that means for some mods, going by their source code (not tested with the mods themselves):
+What that means for some mods:
 
-- **Vanilla Races Expanded - Highmate:** every lovin' refills the Lovin' need, because Highmate refills it from vanilla's cooldown calculation.
-- **ReSplice: Charmweavers**, and other mods using the Vanilla Expanded Framework's lovin' approaches: lovin' for hemogen, its feeding effect and the thrall's lovin' thought apply only to lovers sharing a bed.
-- **Animation mods** that pick the lovin' animation by vanilla's job, such as Yayo's Animation: only lovers sharing a bed get it.
+- **Vanilla Races Expanded - Highmate** (tested in-game with Highmate and the Vanilla Expanded Framework): every lovin' refills the Lovin' need, because Highmate refills it from vanilla's cooldown calculation. Its special lovin' memories and psychic bonds work too, for lovers sharing a bed, in separate beds and in groups, including after saving and loading during group lovin'.
+- **ReSplice: Charmweavers**, and other mods using the Vanilla Expanded Framework's lovin' approaches (going by their source code, not tested with them): lovin' for hemogen, its feeding effect and the thrall's lovin' thought apply only to lovers sharing a bed.
+- **Animation mods** that pick the lovin' animation by vanilla's job, such as Yayo's Animation (going by their source code, not tested with them): only lovers sharing a bed get it.
 
 ## Reporting a problem
 

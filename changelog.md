@@ -28,7 +28,7 @@
 - patients in hospital beds are no longer pulled into lovin'
 - no pregnancy when the child's combined genes would exceed the metabolism limits, with vanilla's message (as in vanilla 1.7)
 - hediffs that shorten the lovin' cooldown (Anomaly's pleasure pulse) now do so, as in vanilla 1.7
-- Vanilla Races Expanded - Highmate's Lovin' need is now refilled by this mod's lovin', since Highmate refills it in vanilla's cooldown calculation, which the mod now uses
+- Vanilla Races Expanded - Highmate's Lovin' need is now refilled by this mod's lovin', since Highmate refills it in vanilla's cooldown calculation, which the mod now uses; tested in-game with Highmate for shared beds, separate beds and groups
 - group lovin' no longer ends for everyone when one partner leaves; a partner who leaves early gets nothing from the group, and no one else gets anything with them
 - a partner who loses consciousness during group lovin' now leaves it, instead of staying in and counting
 
