@@ -48,7 +48,7 @@ In Options > Mod settings > SameRoomLovin:
 
 ## Compatibility with other mods
 
-Lovers sharing a bed get vanilla's own lovin' job, from vanilla's own job giver, so mods that change either work for them as they do without this mod. Lovin' between separate beds and group lovin' use this mod's own jobs. Mods that change vanilla's lovin' job, or its job giver that decides who starts lovin' with whom, don't see those, so their changes don't apply there, unless this mod gives them itself (see Romance On The Rim and Way Better Romance below). While Intimacy, which replaces vanilla's lovin', is active, lovers sharing a bed get this mod's own job too (see Intimacy below). Every lovin' ends with vanilla's own cooldown calculation, so mods that hook that apply to all of it.
+Lovers sharing a bed get vanilla's own lovin' job, from vanilla's own job giver, so mods that change either work for them as they do without this mod. Lovin' between separate beds and group lovin' use this mod's own jobs. Mods that change vanilla's lovin' job, or its job giver that decides who starts lovin' with whom, don't see those, so their changes don't apply there, unless this mod gives them itself (see Romance On The Rim, Way Better Romance and ReSplice: Charmweavers below). While Intimacy, which replaces vanilla's lovin', is active, lovers sharing a bed get this mod's own job too (see Intimacy below). Every lovin' ends with vanilla's own cooldown calculation, so mods that hook that apply to all of it.
 
 What that means for some mods:
 
@@ -70,7 +70,7 @@ What that means for some mods:
 
   Lovers sharing a bed get vanilla's lovin' job, which Way Better Romance patches itself; while Intimacy is active, they get this mod's job, which follows the same rules. With both mods, Intimacy's own rule comes first, and asexual pawns get no lovin' at all. This mod calls its own checks, needs no dependency, and does nothing while Way Better Romance isn't active.
 
-- **ReSplice: Charmweavers**, and other mods using the Vanilla Expanded Framework's lovin' approaches (going by their source code, not tested with them): lovin' for hemogen, its feeding effect and the thrall's lovin' thought apply only to lovers sharing a bed.
+- **ReSplice: Charmweavers** (tested in-game with Charmweavers and the Vanilla Expanded Framework): its no-libido gene stops lovin' of every kind, and lovin' for hemogen works for all lovin': its lower pregnancy chance, its longer lovin', and the charmweaver feeding on its partner at the end. Lovers sharing a bed get it from the framework's own patches on vanilla's lovin'; for lovers in separate beds and in groups, this mod calls the framework's own methods. It needs no dependency, and does nothing while the framework isn't active. Other mods' lovin' approaches through the framework, such as Highmate's, get the same. Going by its source code, the thrall's lovin' thought still applies only to lovers sharing a bed.
 
 - **Animation mods** that pick the lovin' animation by vanilla's job, such as Yayo's Animation (going by their source code, not tested with them): only lovers sharing a bed get it.
 

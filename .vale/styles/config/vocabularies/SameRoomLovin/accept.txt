@@ -7,7 +7,7 @@
 [Ll]ovin
 [Tt]ranspilers?
 [Xx]enotypes?
-Charmweavers
+[Cc]harmweavers?
 decompiled
 DLCs?
 DLLs

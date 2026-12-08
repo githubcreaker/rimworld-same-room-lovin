@@ -1,8 +1,11 @@
 ﻿using System;
+using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using RimWorld;
 using Verse;
+using Verse.AI;
 
 namespace SameRoomLovin
 {
@@ -22,6 +25,10 @@ namespace SameRoomLovin
     /// of it, through its patches on vanilla's lovin' job giver. Lovers sharing a bed get vanilla's job (unless Intimacy
     /// is active), so it applies to them itself; this mod's own job giver follows the same rules. Its hookups and dates
     /// leave vanilla's lovin' job alone, and this mod adds its own lovin' jobs to that list.</item>
+    /// <item>The Vanilla Expanded Framework's lovin' approaches (pregnancy approaches that other mods add, such as
+    /// ReSplice: Charmweavers' lovin' for hemogen) change vanilla's lovin' job through the framework's patches: how long
+    /// lovin' lasts, the lovin' toil, and an effect at the end. This mod's own lovin' jobs get the same. Their pregnancy
+    /// chance is a patch on vanilla code that this mod's pregnancy roll calls, so that applies without a hook.</item>
     /// </list>
     /// Set up at startup, once the game's defs are loaded. Each hook registers with <see cref="SameRoomLovinAPI"/>, as
     /// other mods can, and this mod's lovin' calls them through it.
@@ -101,6 +108,35 @@ namespace SameRoomLovin
         private static bool wayBetterRomanceLeavesLovinAlone;
 
         private static string wayBetterRomanceStatus = FindWayBetterRomanceHooks();
+
+        public const string VanillaExpandedFrameworkPackageId = "OskarPotocki.VanillaFactionsExpanded.Core";
+
+        /// <summary>Whether the Vanilla Expanded Framework is active.</summary>
+        public static readonly bool VanillaExpandedFrameworkActive = ModsConfig.IsActive(VanillaExpandedFrameworkPackageId);
+
+        /// <summary>
+        /// The framework's VanillaExpandedFramework_Pawn_RelationsTracker_ExposeData_Patch.GetAdditionalPregnancyApproachData
+        /// (Pawn_RelationsTracker): a pawn's lovin' approaches, whose <see cref="approachPartners"/> field maps each
+        /// partner to a PregnancyApproachDef. Null while the framework isn't active or the approaches can't be read.
+        /// </summary>
+        private static Func<Pawn_RelationsTracker, object> approachData;
+
+        /// <summary>PregnancyApproachData.partners, set along with <see cref="approachData"/>.</summary>
+        private static FieldInfo approachPartners;
+
+        /// <summary>PregnancyApproachDef.lovinDurationMultiplier: how much longer lovin' lasts with the approach.</summary>
+        private static FieldInfo approachDuration;
+
+        /// <summary>PregnancyApproachDef.Worker, the approach's PregnancyApproachWorker.</summary>
+        private static PropertyInfo approachWorker;
+
+        /// <summary>PregnancyApproachWorker.PostLovinEffect(Pawn, Pawn), the approach's effect at the end of lovin'.</summary>
+        private static MethodInfo approachPostLovinEffect;
+
+        /// <summary>PregnancyApproachWorker.ModifyLovinToil(Toil, Pawn, Pawn), the approach's change to the lovin' toil.</summary>
+        private static MethodInfo approachModifyLovinToil;
+
+        private static string approachStatus = FindApproachHooks();
 
         /// <summary>Set last, once every hook above is set up; only its initializer matters.</summary>
         private static readonly bool hooksRegistered = RegisterHooks();
@@ -201,6 +237,90 @@ namespace SameRoomLovin
         }
 
         /// <summary>
+        /// Sets up the Vanilla Expanded Framework's lovin' approach hooks that can be used, and returns their status for
+        /// the diagnostic report.
+        /// </summary>
+        private static string FindApproachHooks()
+        {
+            if (!VanillaExpandedFrameworkActive)
+            {
+                return "not active";
+            }
+            const string Patch = "VanillaExpandedFramework_Pawn_RelationsTracker_ExposeData_Patch";
+            Type patch = GenTypes.GetTypeInAnyAssembly("VEF.Pawns." + Patch);
+            Type data = GenTypes.GetTypeInAnyAssembly("VEF.Pawns.PregnancyApproachData");
+            Type def = GenTypes.GetTypeInAnyAssembly("VEF.Pawns.PregnancyApproachDef");
+            Type worker = GenTypes.GetTypeInAnyAssembly("VEF.Pawns.PregnancyApproachWorker");
+            List<string> missing = new List<string>();
+            approachData = Bind<Func<Pawn_RelationsTracker, object>>(patch, Patch, "GetAdditionalPregnancyApproachData", missing, "lovin' approaches can't be read, so none apply", typeof(Pawn_RelationsTracker));
+            approachPartners = data?.GetField("partners", BindingFlags.Public | BindingFlags.Instance);
+            if (approachPartners == null || !typeof(IDictionary).IsAssignableFrom(approachPartners.FieldType))
+            {
+                missing.Add("PregnancyApproachData.partners (lovin' approaches can't be read, so none apply)");
+                approachPartners = null;
+                approachData = null;
+            }
+            approachDuration = def?.GetField("lovinDurationMultiplier", BindingFlags.Public | BindingFlags.Instance);
+            if (approachDuration == null || approachDuration.FieldType != typeof(float))
+            {
+                missing.Add("PregnancyApproachDef.lovinDurationMultiplier (lovin' lasts as long as without the approach)");
+                approachDuration = null;
+            }
+            approachWorker = def?.GetProperty("Worker", BindingFlags.Public | BindingFlags.Instance);
+            if (approachWorker == null || worker == null || !worker.IsAssignableFrom(approachWorker.PropertyType))
+            {
+                missing.Add("PregnancyApproachDef.Worker (no effects at the end of lovin' or changes to the lovin' toil)");
+                approachWorker = null;
+            }
+            approachPostLovinEffect = worker?.GetMethod("PostLovinEffect", BindingFlags.Public | BindingFlags.Instance, null, new[] { typeof(Pawn), typeof(Pawn) }, null);
+            if (approachPostLovinEffect == null)
+            {
+                missing.Add("PregnancyApproachWorker.PostLovinEffect (no effects at the end of lovin', such as lovin' for hemogen's feeding)");
+            }
+            approachModifyLovinToil = worker?.GetMethod("ModifyLovinToil", BindingFlags.Public | BindingFlags.Instance, null, new[] { typeof(Toil), typeof(Pawn), typeof(Pawn) }, null);
+            if (approachModifyLovinToil == null)
+            {
+                missing.Add("PregnancyApproachWorker.ModifyLovinToil (no changes to the lovin' toil, such as lovin' for hemogen's feeding effect)");
+            }
+            List<string> parts = new List<string>();
+            if (approachData != null)
+            {
+                if (approachDuration != null)
+                {
+                    parts.Add("how long lovin' lasts");
+                }
+                if (approachWorker != null && approachPostLovinEffect != null)
+                {
+                    parts.Add("their effect at the end of lovin'");
+                }
+                if (approachWorker != null && approachModifyLovinToil != null)
+                {
+                    parts.Add("their change to the lovin' toil (not for a group's starter, whose job's first target is its bed)");
+                }
+            }
+            string loaded;
+            try
+            {
+                // Set up from a static initializer, so nothing here may throw: that would stop every hook.
+                loaded = def == null || !typeof(Def).IsAssignableFrom(def) ? "" : string.Join(", ", GenDefDatabase.GetAllDefsInDatabaseForDef(def).Select(d => d.defName));
+            }
+            catch (Exception)
+            {
+                loaded = "unknown";
+            }
+            string status = "active: " + (IntimacyActive ? "" : "lovers sharing a bed get vanilla's lovin' job, which it patches itself. ")
+                + "Its lovin' approaches (pregnancy approaches that other mods add; loaded: " + (loaded.Length > 0 ? loaded : "none") + ") "
+                + (parts.Count > 0 ? "apply in this mod's lovin' jobs too: " + string.Join(", ", parts) : "don't apply in this mod's lovin' jobs")
+                + ". Their pregnancy chance reaches this mod's pregnancy roll through the vanilla code the framework patches";
+            if (missing.Count > 0)
+            {
+                status += ". Not found, so not in use: " + string.Join("; ", missing);
+                Log.Warning("[Same Room Lovin'] The Vanilla Expanded Framework is active, but some of its code this mod uses for lovin' approaches wasn't found: " + string.Join("; ", missing) + ".");
+            }
+            return status;
+        }
+
+        /// <summary>
         /// Registers the active mods' hooks with <see cref="SameRoomLovinAPI"/>, in the order they are asked: Intimacy's
         /// rules before Way Better Romance's, and Romance On The Rim's need before Intimacy's.
         /// </summary>
@@ -221,6 +341,10 @@ namespace SameRoomLovin
             {
                 SameRoomLovinAPI.AddOwnStartCheck(WayBetterRomancePackageId, WhyWayBetterRomanceRulesOutStarting);
                 SameRoomLovinAPI.AddOwnPartnerCheck(WayBetterRomancePackageId, (_, partner) => WhyWayBetterRomanceRulesOutPartner(partner));
+            }
+            if (VanillaExpandedFrameworkActive)
+            {
+                SameRoomLovinAPI.AddOwnLovinFinished(VanillaExpandedFrameworkPackageId, GiveApproachOutcomes);
             }
             return true;
         }
@@ -291,13 +415,15 @@ namespace SameRoomLovin
                 yield return "Romance On The Rim [" + RomanceOnTheRimPackageId + "]: " + romanceOnTheRimStatus;
                 yield return "Intimacy [" + IntimacyPackageId + "]: " + intimacyStatus;
                 yield return "Way Better Romance [" + WayBetterRomancePackageId + "]: " + wayBetterRomanceStatus;
+                yield return "Vanilla Expanded Framework [" + VanillaExpandedFrameworkPackageId + "]: " + approachStatus;
             }
         }
 
         /// <summary>Whether a hooked mod is active but one of its hooks couldn't be set up, for the diagnostic report.</summary>
         public static bool HasProblem => (romanceOnTheRimGain == null && ModsConfig.IsActive(RomanceOnTheRimPackageId))
             || (IntimacyActive && (intimacyGain == null || intimacyCanEverDoLovin == null || intimacyPregnancy == null))
-            || (WayBetterRomanceActive && (wayBetterRomanceIsAsexual == null || wayBetterRomanceSexRepulsed == null || !wayBetterRomanceLeavesLovinAlone));
+            || (WayBetterRomanceActive && (wayBetterRomanceIsAsexual == null || wayBetterRomanceSexRepulsed == null || !wayBetterRomanceLeavesLovinAlone))
+            || (VanillaExpandedFrameworkActive && (approachData == null || approachDuration == null || approachWorker == null || approachPostLovinEffect == null || approachModifyLovinToil == null));
 
         /// <summary>
         /// Why Intimacy never lets <paramref name="pawn"/> have lovin', or null if it does. The pawn is named only while
@@ -507,6 +633,141 @@ namespace SameRoomLovin
                     : wasPregnant ? "already pregnant"
                     : pregnant ? "pregnant"
                     : "none");
+        }
+
+        /// <summary>
+        /// The framework's lovin' approach for <paramref name="pawn"/>'s lovin' with <paramref name="partner"/> (a
+        /// PregnancyApproachDef), or null.
+        /// </summary>
+        private static Def ApproachFor(Pawn pawn, Pawn partner)
+        {
+            Func<Pawn_RelationsTracker, object> data = approachData;
+            FieldInfo partners = approachPartners;
+            if (data == null || partners == null || pawn?.relations == null || partner == null)
+            {
+                return null;
+            }
+            try
+            {
+                object approaches = data(pawn.relations);
+                return approaches == null ? null : (partners.GetValue(approaches) as IDictionary)?[partner] as Def;
+            }
+            catch (Exception e)
+            {
+                approachData = null;
+                approachStatus += ". Reading lovin' approaches failed and was turned off (see the warning earlier in the log)";
+                Log.Warning("[Same Room Lovin'] Reading the Vanilla Expanded Framework's lovin' approaches failed and is turned off; they won't apply in this mod's lovin' jobs from now on. " + e);
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// How much longer <paramref name="pawn"/>'s lovin' with <paramref name="partners"/> lasts for the framework's
+        /// lovin' approaches between them, as its patch on vanilla's lovin' job makes it: for the partners with an
+        /// approach, the largest of their factors; 1 when there are none.
+        /// </summary>
+        internal static float LovinDurationFactor(Pawn pawn, IEnumerable<Pawn> partners)
+        {
+            FieldInfo duration = approachDuration;
+            if (approachData == null || duration == null)
+            {
+                return 1f;
+            }
+            float factor = 1f;
+            bool any = false;
+            foreach (Pawn partner in partners)
+            {
+                Def approach = ApproachFor(pawn, partner);
+                if (approach != null)
+                {
+                    float own = (float)duration.GetValue(approach);
+                    factor = any ? Math.Max(factor, own) : own;
+                    any = true;
+                }
+            }
+            return factor;
+        }
+
+        /// <summary>For diagnostic logging: what <see cref="LovinDurationFactor"/> changed, or "".</summary>
+        internal static string DescribeDurationFactor(float factor)
+        {
+            return factor == 1f ? "" : " (" + factor.ToStringPercent() + " as long, for their lovin' approach)";
+        }
+
+        /// <summary>
+        /// Lets the framework's lovin' approach between <paramref name="pawn"/> and <paramref name="partner"/> change
+        /// <paramref name="pawn"/>'s lovin' toil, as its patch on vanilla's lovin' job does. Approaches expect the job's
+        /// target A to be the partner, as in vanilla's job, so only jobs where it is call this.
+        /// </summary>
+        internal static void ModifyLovinToil(Toil toil, Pawn pawn, Pawn partner)
+        {
+            MethodInfo modify = approachModifyLovinToil;
+            PropertyInfo worker = approachWorker;
+            if (modify == null || worker == null)
+            {
+                return;
+            }
+            Def approach = ApproachFor(pawn, partner);
+            if (approach == null)
+            {
+                return;
+            }
+            try
+            {
+                modify.Invoke(worker.GetValue(approach), new object[] { toil, pawn, partner });
+            }
+            catch (Exception e)
+            {
+                approachModifyLovinToil = null;
+                approachStatus += ". Their change to the lovin' toil failed and was turned off (see the warning earlier in the log)";
+                Log.Warning("[Same Room Lovin'] The Vanilla Expanded Framework's lovin' approach " + approach.defName + " failed to change this mod's lovin' toil; approaches won't change it from now on. " + Unwrap(e));
+            }
+        }
+
+        /// <summary>
+        /// Gives <paramref name="pawn"/> the framework's lovin' approach effect at the end of its lovin' with each of
+        /// <paramref name="partners"/> (such as lovin' for hemogen's feeding), as its patch on vanilla's lovin' job does.
+        /// Returns which approaches applied, for diagnostic logging, or null.
+        /// </summary>
+        private static string GiveApproachOutcomes(Pawn pawn, IReadOnlyList<Pawn> partners)
+        {
+            MethodInfo effect = approachPostLovinEffect;
+            PropertyInfo worker = approachWorker;
+            if (effect == null || worker == null)
+            {
+                return null;
+            }
+            List<string> given = null;
+            foreach (Pawn partner in partners)
+            {
+                Def approach = ApproachFor(pawn, partner);
+                if (approach == null)
+                {
+                    continue;
+                }
+                try
+                {
+                    effect.Invoke(worker.GetValue(approach), new object[] { pawn, partner });
+                }
+                catch (Exception e)
+                {
+                    approachPostLovinEffect = null;
+                    approachStatus += ". Their effect at the end of lovin' failed and was turned off (see the warning earlier in the log)";
+                    Log.Warning("[Same Room Lovin'] The Vanilla Expanded Framework's lovin' approach " + approach.defName + " failed at the end of this mod's lovin'; approaches' effects at the end of lovin' are turned off from now on. " + Unwrap(e));
+                    return SRL_Diagnostics.Enabled ? "Vanilla Expanded Framework's lovin' approach effect: the hook failed" : null;
+                }
+                if (SRL_Diagnostics.Enabled)
+                {
+                    (given ??= new List<string>()).Add(approach.label + " with " + SRL_Diagnostics.Name(partner));
+                }
+            }
+            return given == null ? null : "Vanilla Expanded Framework's lovin' approach effect: " + string.Join(", ", given);
+        }
+
+        /// <summary>The exception a method called through reflection threw, rather than its wrapper.</summary>
+        private static Exception Unwrap(Exception e)
+        {
+            return e is TargetInvocationException wrapped && wrapped.InnerException != null ? wrapped.InnerException : e;
         }
 
         /// <summary>How many items <paramref name="pawn"/> carries, to tell when Intimacy uses up a contraceptive.</summary>

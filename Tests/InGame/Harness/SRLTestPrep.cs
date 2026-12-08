@@ -35,6 +35,8 @@ namespace SRLTest
         public const string RotRId = "telardo.RomanceOnTheRim";
         public const string WbrId = "divineDerivative.Romance";
         public const string HighmateId = "vanillaracesexpanded.highmate";
+        public const string CharmweaversId = "ReSplice.XOTR.Charmweavers";
+        public const string VefId = "OskarPotocki.VanillaFactionsExpanded.Core";
 
         public static Need NeedNamed(Pawn p, string defName) => p.needs?.AllNeeds.Find(n => n.def.defName == defName);
 
@@ -150,8 +152,9 @@ namespace SRLTest
         {
             if (!GenCommandLine.TryGetCommandLineArg("srltest", out string scenario)) return null;
             List<string> needs = new List<string>();
-            // Pregnancy and genes; Intimacy and Highmate require Biotech themselves.
-            if ((scenario == "fixes" || ModsConfig.IsActive(SRLTestPrep.IntimacyId) || ModsConfig.IsActive(SRLTestPrep.HighmateId)) && !ModsConfig.BiotechActive) needs.Add("Biotech");
+            // Pregnancy and genes; Intimacy, Highmate and Charmweavers require Biotech themselves.
+            if ((scenario == "fixes" || ModsConfig.IsActive(SRLTestPrep.IntimacyId) || ModsConfig.IsActive(SRLTestPrep.HighmateId) || ModsConfig.IsActive(SRLTestPrep.CharmweaversId))
+                && !ModsConfig.BiotechActive) needs.Add("Biotech");
             // The pleasure pulse.
             if (scenario == "fixes" && !ModsConfig.AnomalyActive) needs.Add("Anomaly");
             return needs.Count == 0 ? null : "needs the " + string.Join(" and ", needs) + " DLC" + (needs.Count > 1 ? "s" : "") + ", which isn't active";

@@ -288,7 +288,8 @@ namespace SRLTest
             bool HookRight(string name, bool loaded) => hookLines.Count(l => l.StartsWith(name + " [") && l.Contains("]: " + (loaded ? "active" : "not active"))) == 1;
             LogMessage report = DiagLines().FirstOrDefault(m => m.text.StartsWith(D + "Diagnostic report"));
             Outcome("hooks-at-startup", diagOn && report != null && report.type == LogMessageType.Message && hookLines.All(l => report.text.Contains(l)) && !startupHooks.Contains("failed")
-                                        && HookRight("Romance On The Rim", rotr) && HookRight("Intimacy", intimacy) && HookRight("Way Better Romance", wbr),
+                                        && HookRight("Romance On The Rim", rotr) && HookRight("Intimacy", intimacy) && HookRight("Way Better Romance", wbr)
+                                        && HookRight("Vanilla Expanded Framework", ModsConfig.IsActive(SRLTestPrep.VefId)),
                 "diagnosticLogging=" + diagOn + "; startup report " + (report == null ? "missing" : "logged as " + report.type) + "; " + string.Join(" | ", hookLines));
 
             Map map = Find.CurrentMap;

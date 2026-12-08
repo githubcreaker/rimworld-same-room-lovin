@@ -7,7 +7,7 @@ How this mod meets other lovin' mods, in short:
 - Lovers sharing a bed get vanilla's own lovin' job, from vanilla's own job giver, so mods that change either work for them as they do without this mod. The exception is Intimacy, which replaces vanilla's lovin' with its own: while it is active, lovers sharing a bed get this mod's own job as well.
 - Lovin' between separate beds and group lovin' use this mod's own jobs (`SRL_Lovin_Standard`, `SRL_Lovin_Group_Primary`, `SRL_Lovin_Group_Secondary`). Mods that change vanilla's lovin' job don't see those.
 - Every lovin' ends with vanilla's own cooldown calculation (`JobDriver_Lovin.GenerateRandomMinTicksToNextLovin`), so mods that hook that apply to all of it.
-- Where another mod adds something at the end of vanilla's lovin' through a method this mod can call, this mod calls it at the end of its own lovin' too (`SRL_ModHooks`, by reflection, with no dependency), so lovers in separate beds and groups get it as well. So far that is Romance On The Rim's Romance need, and, for every lovin' from this mod, Intimacy's rules for who can never have lovin', its Intimacy need and its pregnancy roll.
+- Where another mod adds something at the end of vanilla's lovin' through a method this mod can call, this mod calls it at the end of its own lovin' too (`SRL_ModHooks`, by reflection, with no dependency), so lovers in separate beds and groups get it as well. So far that is Romance On The Rim's Romance need; for every lovin' from this mod, Intimacy's rules for who can never have lovin', its Intimacy need and its pregnancy roll; and the Vanilla Expanded Framework's lovin' approaches (how long lovin' lasts, the lovin' toil and the effect at the end, such as ReSplice: Charmweavers' lovin' for hemogen).
 - Where another mod's patch on vanilla's lovin' job giver decides who may start lovin' or be chosen for it, this mod's own job giver asks that mod's own checks too. So far that is Way Better Romance's rules for asexual and sex-repulsed pawns.
 
 ## Summary
@@ -15,9 +15,9 @@ How this mod meets other lovin' mods, in short:
 | Mod | Package ID | 1.7 on the Workshop | Status | Steam | Source |
 | --- | --- | --- | --- | --- | --- |
 | Vanilla Races Expanded - Highmate | `vanillaracesexpanded.highmate` | Yes | Tested in-game, works for all lovin' | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=2995385834) | [GitHub](https://github.com/Vanilla-Expanded/VanillaRacesExpanded-Highmate) |
-| Vanilla Expanded Framework | `OskarPotocki.VanillaFactionsExpanded.Core` | Yes | Loaded in the Highmate test; its lovin' approaches apply to shared beds only | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=2023507013) | [GitHub](https://github.com/Vanilla-Expanded/VanillaExpandedFramework) |
+| Vanilla Expanded Framework | `OskarPotocki.VanillaFactionsExpanded.Core` | Yes | Tested in-game with Charmweavers; its lovin' approaches apply to all lovin', in this mod's own jobs through this mod's hook | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=2023507013) | [GitHub](https://github.com/Vanilla-Expanded/VanillaExpandedFramework) |
 | Harmony | `brrainz.harmony` | Yes | Not needed by this mod; loaded in every compatibility test | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=2009463077) | [GitHub](https://github.com/pardeike/HarmonyRimWorld) |
-| ReSplice: Charmweavers | `ReSplice.XOTR.Charmweavers` | Yes | Checked from source, not tested; shared beds only | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3131996691) | [GitHub](https://github.com/Helixien/ReSplice-Charmweavers) |
+| ReSplice: Charmweavers | `ReSplice.XOTR.Charmweavers` | Yes (tagged; RimWorld 1.7 loads its 1.6 folder) | Tested in-game; its no-libido gene and lovin' for hemogen apply to all lovin', in separate beds and groups through this mod's hook; the thrall's lovin' thought only to shared beds | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3131996691) | [GitHub](https://github.com/Helixien/ReSplice-Charmweavers) |
 | Yayo's Animation (Continued) | `com.yayo.yayoAni.continued` | No (1.6 at most) | Checked from source, not tested; shared beds only | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=2877292196) | [GitHub](https://github.com/DRA-Mods/Yayos-Animation) |
 | Romance On The Rim | `telardo.RomanceOnTheRim` | No (1.6 at most) | Tested in-game; Romance need from lovin' of every kind, separate beds and groups through this mod's hook | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=2654432921) | None public |
 | Intimacy - Friends n' Lovers | `LovelyDovey.Sex.WithEuterpe` | Yes (1.7 only) | Tested in-game; all of this mod's lovin', shared beds included, follows its rules, need and pregnancy roll through this mod's hooks; load this mod after it | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3498422643) | None public |
@@ -142,14 +142,66 @@ Tested on 2026-12-08, with diagnostic logging on, using Same Room Lovin' v1.3.0 
 - The same test on the v1.2.0 build fails 6 of the first 11 checks (no hooks in the report; this mod's jobs not on its list; the asexual pawns and the pawn with a sex-repulsed lover get lovin'; the sex-repulsed lover joins the group) and stops there, as lovin' doesn't run as expected.
 - The regression scenarios without Way Better Romance still pass, and their report says the hooks are not active: `single`, `group`, `fixes` 18 checks, `settings` 28, `compat` 13, the three think-tree scenarios, Romance On The Rim 10 and Intimacy 15.
 
-## Loaded in tests
+### ReSplice: Charmweavers
+
+- Steam Workshop: <https://steamcommunity.com/sharedfiles/filedetails/?id=3131996691>
+- Source: <https://github.com/Helixien/ReSplice-Charmweavers> (read from its decompiled Workshop DLL, `ReSpliceCharmweavers.dll`, mod version 2.0-Mantis-rev8, Workshop update of 2026-10-29)
+- Requires Harmony, Vanilla Expanded Framework and Biotech.
+
+Its About.xml lists 1.7, and its loadFolders.xml has RimWorld 1.7 load its 1.6 folder.
+
+These reach all of this mod's lovin', because this mod calls the vanilla code they patch:
+
+- Its no-libido gene (`RS_Libido_None`): a postfix on `LovePartnerRelationUtility.GetLovinMtbHours` gives no lovin' chance when either pawn has the gene, and this mod counts a partner for lovin' only when that chance is above 0. So a pawn without libido starts no lovin' and isn't asked, in a shared bed, in separate beds or in a group. For a shared bed, its postfix on vanilla's `JobGiver_DoLovin.TryGiveJob` also stops it.
+- Thralls' lovin' chance (postfixes on `LovinMtbSinglePawnFactor` and `Pawn_RelationsTracker.SecondaryLovinChanceFactor`), through the same `GetLovinMtbHours`. Not tested.
+- Lovin' for hemogen's lower pregnancy chance (half): the Vanilla Expanded Framework's postfix on `PregnancyUtility.PregnancyChanceForPartners`, which this mod's pregnancy roll calls too.
+
+Lovin' for hemogen's other effects come from the framework's patches inside vanilla's `JobDriver_Lovin`, so lovers sharing a bed get them from the framework itself. In this mod's own lovin' jobs, for lovers in separate beds and in groups, this mod gives them through the framework's own methods (see [Vanilla Expanded Framework](#vanilla-expanded-framework)):
+
+- The feeding at the end of lovin': the charmweaver gains hemogen and its partner gets blood loss. In a group, the charmweaver feeds on each lover set to lovin' for hemogen.
+- The longer lovin' (110% as long). Group lovin' lasts as long as the longest approach among the starter's partners makes it.
+- The feeding effect shown during lovin', for every pawn but a group's starter.
+
+The thrall's lovin' memory with its master (`RS_GotSomeLovinThrall`, from Charmweavers' own transpiler on the end of vanilla's lovin') applies only to lovers sharing a bed, going by its source code: in separate beds and groups, thralls get the usual lovin' memory. Group lovin' (5% chance by default) can also take the place of a shared bed's lovin', and the thrall then doesn't get it either.
+
+Tested on 2026-12-08, with diagnostic logging on, using Same Room Lovin' v1.3.0 with the framework hook added (on top of commit 323de45), Charmweavers 2.0-Mantis-rev8, the Vanilla Expanded Framework from its Workshop update of 2026-12-05 and Harmony mod 3.0.4.0 (library 3.0.0.0). One scenario (`charmweavers`), 13 checks, all passed with no errors logged:
+
+- Charmweavers and the framework loaded with no errors. The diagnostic report lists Charmweavers' patches on `GetLovinMtbHours`, `LovinMtbSinglePawnFactor`, `SecondaryLovinChanceFactor`, `JobGiver_DoLovin.TryGiveJob` and the end of vanilla's lovin', and the framework's on vanilla's lovin' job and cooldown. Its line for the framework says the hook is in use, with lovin' for hemogen loaded.
+- A pawn with the no-libido gene and its spouse sharing a double bed, and another with its lover in separate beds: none of the four got a lovin' job in 40 tries.
+- Group lovin' at 100% chance, from a pawn with two lovers, one of them without libido: only the other one joined.
+- A charmweaver and its spouse sharing a double bed and another charmweaver and its lover in separate beds, both pairs set to lovin' for hemogen, and a third charmweaver with two lovers in separate beds, one of them set to it; each charmweaver at 30% hemogen. The first pair got vanilla's `Lovin` job, the second this mod's, and the third charmweaver this mod's group lovin' with both lovers.
+- During lovin', the lovin' toil of the charmweaver in separate beds had the feeding effect added, and its partner's didn't.
+- This mod's lovin' and group lovin' lasted 110% as long, as their start messages say.
+- After lovin', each charmweaver had gained hemogen (0.300 to about 0.39) and its partner had blood loss (about 0.22): in the shared bed, in separate beds and in the group, where the lover not set to lovin' for hemogen had none. This mod's outcome messages name the approach.
+- The pair in separate beds had half the pregnancy chance they have without the approach (0.857 and 0.429), and this mod's outcome message gave its roll as 5% of that (2.1%).
+- The same test on the build without the hook (commit 323de45) fails the checks for the report line, the feeding effect, the feeding in separate beds and in the group, and the longer lovin'. On a build whose room check ignores the lovin' chance, the no-libido checks for separate beds and groups fail.
 
 ### Vanilla Expanded Framework
 
 - Steam Workshop: <https://steamcommunity.com/sharedfiles/filedetails/?id=2023507013>
 - Source: <https://github.com/Vanilla-Expanded/VanillaExpandedFramework>
+- Requires Harmony.
 
-Required by Highmate and Charmweavers, and loaded in the Highmate test. Its lovin' approaches (the pregnancy-approach hooks that ReSplice: Charmweavers uses) are transpilers inside vanilla's `JobDriver_Lovin`, so they apply only to lovers sharing a bed. Calling those hooks from this mod's own jobs, so they also apply to separate beds and groups, was considered and not done: it would tie this mod to the framework's internals.
+Required by Highmate and Charmweavers, and loaded in both tests. Its lovin' approaches, pregnancy approaches that other mods add (Charmweavers' lovin' for hemogen, Highmate's psychic conception and lovin' for pleasure), change vanilla's lovin':
+
+- Their pregnancy chance is a postfix on `PregnancyUtility.PregnancyChanceForPartners`, which this mod's pregnancy roll calls too, so it applies to all lovin'.
+- How long lovin' lasts (`lovinDurationMultiplier`), a change to the lovin' toil (`PregnancyApproachWorker.ModifyLovinToil`) and an effect at the end of lovin' (`PostLovinEffect`) are transpilers inside vanilla's `JobDriver_Lovin`, so lovers sharing a bed get them from the framework itself.
+
+In its own lovin' jobs, this mod gives those three itself (`SRL_ModHooks`, by reflection, with no dependency; it does nothing while the framework isn't active):
+
+- It reads each pair's approach where the framework keeps it (`GetAdditionalPregnancyApproachData`).
+- Lovin' lasts as long as the approach makes it. Group lovin' lasts as long as the longest approach among the starter's partners makes it.
+- Each pawn's lovin' toil gets the approach's change, with its partner, except a group's starter's: approaches expect the job's first target to be the partner, and in that job it is the bed.
+- At the end of lovin', each pawn gets the approach's effect with each partner it gets the full outcome with, as each side of vanilla's lovin' does.
+- Each part that can't be found, or fails, is turned off with a warning. The diagnostic report lists the approaches loaded and says which parts are in use, and outcome messages name the approaches that applied.
+
+Highmate's two approaches have no effect at the end of lovin' and no change to the toil, so of these, only lovin' for pleasure's longer lovin' (125% as long) reaches this mod's own jobs through the hook (going by their defs, not tested).
+
+Its `VEF_MTBLovinFactor` stat is a postfix on vanilla's cooldown calculation, so it applies to all lovin'.
+
+Tested in-game with Charmweavers' lovin' for hemogen (see [ReSplice: Charmweavers](#resplice-charmweavers)).
+
+## Loaded in tests
 
 ### Harmony
 
@@ -159,13 +211,6 @@ Required by Highmate and Charmweavers, and loaded in the Highmate test. Its lovi
 This mod doesn't need Harmony, and it patches the Humanlike think tree with XML instead. Diagnostic logging still lists every mod's Harmony patches on lovin' code, found by reflection, when Harmony is loaded. The compatibility tests load it, since the mods they test, and the test harness's stand-in patches, need it.
 
 ## Checked from source, not tested
-
-### ReSplice: Charmweavers
-
-- Steam Workshop: <https://steamcommunity.com/sharedfiles/filedetails/?id=3131996691>
-- Source: <https://github.com/Helixien/ReSplice-Charmweavers>
-
-Lovin' for hemogen, its feeding effect and the longer lovin' come through the Vanilla Expanded Framework's lovin' approaches inside vanilla's `JobDriver_Lovin`; the thrall's lovin' thought comes from Charmweavers' own patch on vanilla's lovin'. All of them apply only to lovers sharing a bed.
 
 ### Yayo's Animation (Continued)
 

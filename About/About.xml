@@ -41,6 +41,7 @@ How it works:
 - Romance On The Rim's Romance need is raised by lovin' of every kind: this mod gives it to lovers in separate beds and groups
 - Intimacy - Friends n' Lovers replaces vanilla's lovin' with its own. With it, every lovin' from this mod, shared beds included, follows Intimacy's rules for who can never have lovin' (such as asexual pawns), raises its Intimacy need, and leaves pregnancy to Intimacy (its contraceptives and chance setting). Load this mod after Intimacy
 - Way Better Romance's rules for vanilla's lovin' apply to this mod's lovin' too: asexual pawns don't start lovin', sex-repulsed partners are left out, and its hookups and dates don't interrupt lovin'
+- Lovin' approaches from the Vanilla Expanded Framework, such as ReSplice: Charmweavers' lovin' for hemogen, apply to lovin' of every kind: this mod gives their longer lovin' and their effect at the end, such as the charmweaver feeding on its partner, to lovers in separate beds and groups
 - Mod authors can use this mod's API, by reflection with no dependency, to keep pawns from its lovin', add to what it gives, or take over its pregnancy roll: see "For mod authors" in the README on GitHub
 
 Source: https://github.com/githubcreaker/rimworld-same-room-lovin

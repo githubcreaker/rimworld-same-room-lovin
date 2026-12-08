@@ -71,11 +71,12 @@ namespace SameRoomLovin
                     }
                     Job newJob = JobMaker.MakeJob(SRL_JobDefOf.SRL_Lovin_Standard, pawn, partnerBed);
                     Partner.jobs.StartJob(newJob, JobCondition.InterruptForced);
-                    ticksLeft = SRL_LovinUtility.RandomLovinDurationTicks();
+                    float longer = SRL_ModHooks.LovinDurationFactor(pawn, new[] { Partner });
+                    ticksLeft = (int)(SRL_LovinUtility.RandomLovinDurationTicks() * longer);
                     if (SRL_Diagnostics.Enabled)
                     {
                         SRL_Diagnostics.Write(SRL_Diagnostics.Name(pawn) + " starts lovin' with " + SRL_Diagnostics.Name(Partner) + (partnerBed == Bed ? ", in a shared bed" : ", in separate beds")
-                            + ", for " + SRL_Diagnostics.Hours(ticksLeft) + ".");
+                            + ", for " + SRL_Diagnostics.Hours(ticksLeft) + SRL_ModHooks.DescribeDurationFactor(longer) + ".");
                     }
                     Find.HistoryEventsManager.RecordEvent(new HistoryEvent(HistoryEventDefOf.InitiatedLovin, pawn.Named(HistoryEventArgsNames.Doer)));
                     SRL_LovinUtility.TryCreatePsychicBond(pawn, Partner);
@@ -106,6 +107,7 @@ namespace SameRoomLovin
                 SRL_LovinUtility.ApplyLovinOutcome(pawn, Partner);
             });
             toil2.socialMode = RandomSocialMode.Off;
+            SRL_ModHooks.ModifyLovinToil(toil2, pawn, Partner);
             yield return toil2;
         }
     }
@@ -237,9 +239,12 @@ namespace SameRoomLovin
                     Find.HistoryEventsManager.RecordEvent(new HistoryEvent(HistoryEventDefOf.InitiatedLovin, pawn.Named(HistoryEventArgsNames.Doer)));
                     SRL_LovinUtility.TryCreatePsychicBond(pawn, partner);
                 }
+                float longer = SRL_ModHooks.LovinDurationFactor(pawn, joining.Select(t => t.Pawn));
+                ticksLeft = (int)(ticksLeft * longer);
                 if (SRL_Diagnostics.Enabled)
                 {
-                    SRL_Diagnostics.Write(SRL_Diagnostics.Name(pawn) + " starts group lovin' with " + SRL_Diagnostics.Names(joining.Select(t => t.Pawn)) + ", for " + SRL_Diagnostics.Hours(ticksLeft) + ".");
+                    SRL_Diagnostics.Write(SRL_Diagnostics.Name(pawn) + " starts group lovin' with " + SRL_Diagnostics.Names(joining.Select(t => t.Pawn)) + ", for " + SRL_Diagnostics.Hours(ticksLeft)
+                        + SRL_ModHooks.DescribeDurationFactor(longer) + ".");
                 }
             };
             toil.defaultCompleteMode = ToilCompleteMode.Instant;
@@ -282,6 +287,8 @@ namespace SameRoomLovin
                 SRL_LovinUtility.ApplyGroupLovinOutcomes(pawn, active, starter: true);
             });
             toil2.socialMode = RandomSocialMode.Off;
+            // No lovin' approach changes this toil (SRL_ModHooks.ModifyLovinToil): approaches expect the job's target A
+            // to be the partner, and here it is the bed.
             yield return toil2;
         }
     }
@@ -402,6 +409,7 @@ namespace SameRoomLovin
                 SRL_LovinUtility.ApplyGroupLovinOutcomes(pawn, OtherMembers(), starter: false);
             });
             toil2.socialMode = RandomSocialMode.Off;
+            SRL_ModHooks.ModifyLovinToil(toil2, pawn, initiator);
             yield return toil2;
         }
     }
