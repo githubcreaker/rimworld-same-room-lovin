@@ -25,6 +25,10 @@ namespace SRLTest
         // The last message logged since the mark that starts with prefix followed by text, or "(none)". Matched at the
         // start, so that a pawn's name can't be found inside another's ("Kay's" in "McKay's").
         public string Last(string prefix, string text) => Since().LastOrDefault(m => m.text.StartsWith(prefix + text, StringComparison.Ordinal))?.text ?? "(none)";
+
+        // How many times a message that passes the test was logged since the mark, repeats included: counting entries
+        // would count two identical messages in a row once.
+        public int Count(Func<LogMessage, bool> test) => Log.Messages.ToList().Where(test).Sum(m => m.repeats - (seen.TryGetValue(m, out int before) ? before : 0));
     }
 
     // The game speed for the `-quicktest` scenarios. Ultrafast with the game's own UltraSpeedBoost tweak value (a

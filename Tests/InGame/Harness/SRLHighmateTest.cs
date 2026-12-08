@@ -285,7 +285,8 @@ namespace SRLTest
             for (int k = 0; k < order.Length; k++) order[k].ownership.ClaimBedIfNonMedical(beds[k]);
             foreach (Pawn p in pawns) p.jobs.StopAll();
             for (int k = 0; k < order.Length; k++) order[k].jobs.StartJob(JobMaker.MakeJob(JobDefOf.LayDown, beds[k]), JobCondition.InterruptForced);
-            Log.Message(P + "room at " + rect + ", all in single beds: " + p1.LabelShort + " + " + p2.LabelShort + " (lovin' for pleasure); " + q1.LabelShort + " + " + q2.LabelShort
+            Log.Message(P + "room at " + rect + ", all in single beds: " + p1.LabelShort + " + " + p2.LabelShort
+                        + (intimacy ? " (psychic conception, " + p1.LabelShort + " carrying a contraceptive); " : " (lovin' for pleasure); ") + q1.LabelShort + " + " + q2.LabelShort
                         + " (psychic conception); " + g1.LabelShort + " with lovers " + g2.LabelShort + " (lovin' for pleasure) and " + g3.LabelShort + "; " + r1.LabelShort
                         + " (perfect body) + " + r2.LabelShort + ". " + cleared);
             NextStage(Stage.Wait);
@@ -407,6 +408,7 @@ namespace SRLTest
         // pregnancy chance setting at 25% and its log on; everyone else stays on cooldown. False if lovin' didn't start.
         private bool StartIntimacyLovin()
         {
+            Log.Message(P + IntimacyWatch.Apply());
             object settings = IntimacyWatch.T("IntimacyALovinExpansion").GetField("settings", BindingFlags.Public | BindingFlags.Static).GetValue(null);
             settings.GetType().GetField("pregnancyChanceMultiplier").SetValue(settings, IntimacyMultiplier);
             settings.GetType().GetField("logging").SetValue(settings, true);
@@ -426,24 +428,36 @@ namespace SRLTest
 
         private void EvaluateIntimacy()
         {
+            // Intimacy's pregnancy roll for a pair, called by this mod once per pair.
+            int RollCalls(Pawn x, Pawn y) =>
+                IntimacyWatch.calls.Count(c => c.method == "DoPregnancy" && ((c.pawn == x && c.partner == y) || (c.pawn == y && c.partner == x)));
+
             // The pair with a contraceptive: Intimacy uses it up before rolling, whatever the chance.
             float protectedChance = PregnancyUtility.PregnancyChanceForPartners(p1, p2);
+            int protectedCalls = RollCalls(p1, p2);
             string p1Line = lovinMark.Last(D, p1.LabelShort + " gets lovin' with " + p2.LabelShort + ": "), p2Line = lovinMark.Last(D, p2.LabelShort + " gets lovin' with " + p1.LabelShort + ": ");
             const string UsedUp = "pregnancy left to Intimacy: a contraceptive was used up, so no pregnancy";
-            Outcome("intimacy-contraceptive", Math.Abs(protectedChance - 20f) < 0.0001f && contraceptive.Destroyed && Pregnancies(p1) == 0
+            Outcome("intimacy-contraceptive", Math.Abs(protectedChance - 20f) < 0.0001f && protectedCalls == 1 && contraceptive.Destroyed && Pregnancies(p1) == 0
                                               && (p1Line.Contains(UsedUp) || p2Line.Contains(UsedUp)),
-                p1.LabelShort + " and " + p2.LabelShort + "'s chance " + protectedChance.ToString("0.000") + " (20 expected); contraceptive used up=" + contraceptive.Destroyed
+                p1.LabelShort + " and " + p2.LabelShort + "'s chance " + protectedChance.ToString("0.000") + " (20 expected); Intimacy's pregnancy roll called "
+                + protectedCalls + " times for them (once expected); contraceptive used up=" + contraceptive.Destroyed
                 + "; " + p1.LabelShort + " pregnant " + Pregnancies(p1) + " times (0 expected); an outcome message should say \"" + UsedUp + "\": " + p1Line + " | " + p2Line);
 
-            // The pair without one: Intimacy rolls 5% x 20 x its 25% setting, and logs the roll.
+            // The pair without one: Intimacy rolls once, 5% x 20 x its 25% setting, and logs the roll. Both the calls and
+            // the logged rolls are counted: the game folds an identical message logged straight after another into one
+            // entry, so two rolls in a row showed as one.
             float scaledChance = PregnancyUtility.PregnancyChanceForPartners(q1, q2);
+            int scaledCalls = RollCalls(q1, q2);
             string q1Line = lovinMark.Last(D, q1.LabelShort + " gets lovin' with " + q2.LabelShort + ": "), q2Line = lovinMark.Last(D, q2.LabelShort + " gets lovin' with " + q1.LabelShort + ": ");
             string rollPrefix = "Pregnancy chance for " + q2.Name + " and " + q1.Name + " was ";
-            List<float> rolls = lovinMark.Since().Where(m => m.text.StartsWith(rollPrefix))
+            bool IsRoll(LogMessage m) => m.text.StartsWith(rollPrefix, StringComparison.Ordinal);
+            int rollsLogged = lovinMark.Count(IsRoll);
+            List<float> rolls = lovinMark.Since().Where(IsRoll)
                 .Select(m => float.TryParse(m.text.Substring(rollPrefix.Length), NumberStyles.Float, CultureInfo.InvariantCulture, out float x) ? x : -1f).ToList();
-            Outcome("intimacy-scaled-roll", Math.Abs(scaledChance - 20f) < 0.0001f && rolls.Count == 1 && Math.Abs(rolls[0] - IntimacyRoll) < 0.0001f
-                                            && q1Line.Contains("pregnancy left to Intimacy") && q2Line.Contains("pregnancy left to Intimacy"),
-                q1.LabelShort + " and " + q2.LabelShort + "'s chance " + scaledChance.ToString("0.000") + " (20 expected); Intimacy's rolls for them: "
+            Outcome("intimacy-scaled-roll", Math.Abs(scaledChance - 20f) < 0.0001f && scaledCalls == 1 && rollsLogged == 1 && rolls.Count == 1
+                                            && Math.Abs(rolls[0] - IntimacyRoll) < 0.0001f && q1Line.Contains("pregnancy left to Intimacy") && q2Line.Contains("pregnancy left to Intimacy"),
+                q1.LabelShort + " and " + q2.LabelShort + "'s chance " + scaledChance.ToString("0.000") + " (20 expected); Intimacy's pregnancy roll called " + scaledCalls
+                + " times for them and logged " + rollsLogged + " times: "
                 + (rolls.Count == 0 ? "none logged" : string.Join(", ", rolls.Select(x => x.ToString("0.000")))) + " (one of " + IntimacyRoll.ToString("0.000")
                 + " expected, with its setting at " + IntimacyMultiplier.ToStringPercent() + "); both outcome messages should leave pregnancy to Intimacy: " + q1Line + " | " + q2Line);
 

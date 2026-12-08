@@ -11,7 +11,8 @@ using Verse.AI;
 namespace SRLTest
 {
     // Records calls into Intimacy (LovelyDovey.Sex.WithEuterpe) and where they came from: this mod (`srl`), Intimacy's
-    // own lovin' job (`intimacy-lovin`) or anything else (`other`). Only `-srltest=intimacy` touches this class.
+    // own lovin' job (`intimacy-lovin`) or anything else (`other`). Only `-srltest=intimacy` and `-srltest=highmate-intimacy`
+    // touch this class.
     public static class IntimacyWatch
     {
         public class Call

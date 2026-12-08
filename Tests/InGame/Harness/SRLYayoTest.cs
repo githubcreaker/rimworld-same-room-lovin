@@ -13,28 +13,32 @@ namespace SRLTest
 {
     // Yayo's Animation (Continued) with this mod. Yayo's animates a pawn by the `defName` of its current job, from its
     // prefix on PawnRenderer.ParallelGetPreRenderResults, which runs only for pawns being drawn. Its lovin' animation
-    // is for vanilla's job ("Lovin"). Lovers sharing a bed (vanilla's job), a pair in separate beds and a group of three
-    // (this mod's jobs) start lovin' with the camera on them, and for some frames at normal speed the scenario reads
-    // what Yayo's worked out for each pawn (its PawnDrawData, by reflection) and what reached the renderer (each body
-    // matrix and facing drawn, from a Harmony prefix on PawnRenderer.RenderPawnInternal), against vanilla's own pose
-    // for the pawn in its bed. Vanilla's job is animated, which shows the pawns were drawn and Yayo's was running; this
-    // mod's jobs were seen by Yayo's and left lying still, as without it. Lovin' then ends with the usual outcome, and
-    // nothing logs an error. `-srltest=yayo`.
+    // is for vanilla's job ("Lovin"). Lovers sharing a bed (vanilla's job), a pair in separate beds and a group of
+    // three (this mod's jobs) start lovin' with the camera on them, and for a full cycle of Yayo's lovin' animation
+    // (360 ticks) at normal speed the scenario reads what Yayo's worked out for each pawn (its PawnDrawData, by
+    // reflection) and what reached the renderer (each body matrix and facing drawn, from a Harmony prefix on
+    // PawnRenderer.RenderPawnInternal), against vanilla's own pose for the pawn in its bed. Vanilla's job is animated,
+    // which shows the pawns were drawn and Yayo's was running; this mod's jobs were seen by Yayo's and left lying
+    // still, as without it. Lovin' then ends with the usual outcome, and nothing logs an error. `-srltest=yayo`.
     public class SRLYayoTestComponent : GameComponent
     {
         private const string P = "[SRLTEST] ";
         private const string YayoId = "com.yayo.yayoAni.continued";
         private const int Calls = 40;
         // Frames left out at the start of sampling, while Yayo's still holds what it worked out for the pawns' LayDown
-        // jobs; then the frames sampled.
-        private const int WarmupFrames = 10, SampleFrames = 180;
+        // jobs.
+        private const int WarmupFrames = 10;
+        // Game ticks sampled: one cycle of Yayo's lovin' animation, which repeats every 360 ticks and tilts the pawn only
+        // in the first 160 of them (the rest only bobs it), so a shorter window can see the shift without the tilt.
+        // Sampling gives up after MaxSampleFrames frames, in case the game stops ticking.
+        private const int SampleTicks = 360, MaxSampleFrames = 6000;
         // Long enough that lovin' outlasts the sampling at normal speed.
         private const int MinLovinTicks = 1500;
 
         private enum Stage { Start, Wait, Sampling, Running, Done }
 
         private Stage stage = Stage.Start;
-        private int stageTick, runErrorBaseline, quitFrame, roundStart, frame;
+        private int stageTick, runErrorBaseline, quitFrame, roundStart, frame, sampleStart, sampled;
         private bool anyFail, finished, quitRequested;
         private readonly List<string> outcomes = new List<string>();
         // a and b share a double bed; c and d are lovers in separate beds; e is the lover of f and g.
@@ -269,13 +273,13 @@ namespace SRLTest
         // Every draw is vanilla's pose plus Yayo's offsets, and both the shift and the turn reach the renderer (either
         // alone made enough distinct matrices to pass), facing the partner.
         private bool DrawnAnimated(Pawn p) =>
-            drawn.TryGetValue(p, out Drawn d) && d.Calls >= SampleFrames / 2 && d.Mismatched == 0 && d.Matrices.Count >= 3 && d.ShiftRange > 0.01f && d.TurnRange > 0.5f
+            drawn.TryGetValue(p, out Drawn d) && d.Calls >= sampled / 2 && d.Mismatched == 0 && d.Matrices.Count >= 3 && d.ShiftRange > 0.01f && d.TurnRange > 0.5f
             && d.Facings.Count == 1 && d.Facings.Single() == towardPartner[p].AsInt;
 
         // One pose, and it is vanilla's: with Yayo's offsets zero, every draw matched vanilla's own position, angle and
         // lying facing for the pawn in its bed.
-        private static bool DrawnStill(Pawn p) => drawn.TryGetValue(p, out Drawn d) && d.Calls >= SampleFrames / 2 && d.Mismatched == 0 && d.Matrices.Count == 1
-                                                 && d.Facings.Count == 1;
+        private bool DrawnStill(Pawn p) => drawn.TryGetValue(p, out Drawn d) && d.Calls >= sampled / 2 && d.Mismatched == 0 && d.Matrices.Count == 1
+                                          && d.Facings.Count == 1;
 
         private void Evaluate()
         {
@@ -284,7 +288,7 @@ namespace SRLTest
             // Vanilla's job in a shared bed: Yayo's lovin' animation turns the pawn towards its partner and moves and
             // tilts it, pose by pose, and the renderer draws those poses. This is the control: it shows the pawns were
             // drawn and Yayo's animated them.
-            List<string> notAnimated = Vanilla.Where(p => !seen.TryGetValue(p, out Seen s) || s.InLovin < SampleFrames / 2 || s.NotDrawn > 0 || s.OtherJob > 0
+            List<string> notAnimated = Vanilla.Where(p => !seen.TryGetValue(p, out Seen s) || s.InLovin < sampled / 2 || s.NotDrawn > 0 || s.OtherJob > 0
                                                           || s.WithRot < s.InLovin || s.Moved == 0 || s.States.Count < 3 || !DrawnAnimated(p)).Select(Describe).ToList();
             Outcome("vanilla-lovin-animated", notAnimated.Count == 0,
                 notAnimated.Count == 0 ? "Yayo's animates vanilla's lovin' in a shared bed: " + string.Join("; ", Vanilla.Select(Describe))
@@ -292,7 +296,7 @@ namespace SRLTest
 
             // This mod's jobs: Yayo's sees each pawn's job (its `jobName` is the job's `defName`), has no animation for it,
             // and leaves the pawn as the game lays it in bed: no angle, offset or turn, and vanilla's own pose drawn.
-            List<string> notStill = ThisMods.Where(p => !seen.TryGetValue(p, out Seen s) || s.InLovin < SampleFrames / 2 || s.NotDrawn > 0 || s.OtherJob > 0
+            List<string> notStill = ThisMods.Where(p => !seen.TryGetValue(p, out Seen s) || s.InLovin < sampled / 2 || s.NotDrawn > 0 || s.OtherJob > 0
                                                          || s.WithRot > 0 || s.Moved > 0 || !DrawnStill(p)).Select(Describe).ToList();
             Outcome("this-mods-lovin-lying-still", notStill.Count == 0,
                 notStill.Count == 0 ? "Yayo's sees this mod's jobs and has no animation for them: " + string.Join("; ", ThisMods.Select(Describe))
@@ -313,7 +317,8 @@ namespace SRLTest
                 if (stage == Stage.Start) Start();
                 else if (stage == Stage.Sampling)
                 {
-                    // Normal speed: about one tick a frame, so the frames sampled see the animation as a player would.
+                    // Normal speed: about one tick a frame, so the frames sampled see the animation as a player would,
+                    // until a full cycle of it has gone by.
                     if (Find.TickManager.CurTimeSpeed != TimeSpeed.Normal) Find.TickManager.CurTimeSpeed = TimeSpeed.Normal;
                     if (++frame == 1) Find.CameraDriver.SetRootPosAndSize(room.CenterVector3, 9f);
                     if (frame <= WarmupFrames) return;
@@ -325,10 +330,15 @@ namespace SRLTest
                             foreach (Pawn p in Lovers) drawn[p] = new Drawn();
                         }
                         recording = true;
+                        sampleStart = Now;
+                        sampled = 0;
                     }
                     SampleFrame();
-                    if (frame < WarmupFrames + SampleFrames) return;
+                    sampled++;
+                    if (Now - sampleStart < SampleTicks && sampled < MaxSampleFrames) return;
                     recording = false;
+                    Log.Message(P + "sampled " + sampled + " frames over " + (Now - sampleStart) + " ticks");
+                    if (Now - sampleStart < SampleTicks) { Finish("only " + (Now - sampleStart) + " ticks went by in " + sampled + " frames at normal speed"); return; }
                     Evaluate();
                     NextStage(Stage.Running);
                 }
