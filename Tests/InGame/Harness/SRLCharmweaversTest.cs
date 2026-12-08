@@ -195,6 +195,27 @@ namespace SRLTest
         private static int TicksLeft(Pawn p) =>
             p.jobs.curDriver?.GetType().GetField("ticksLeft", BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(p.jobs.curDriver) is int ticks ? ticks : -1;
 
+        // A group job holds its partners in queue A and their beds in queue B, in the same order: move a partner to the
+        // front of both together.
+        private static void PutPartnerFirst(Job job, Pawn partner)
+        {
+            List<LocalTargetInfo> partners = job.GetTargetQueue(TargetIndex.A), beds = job.GetTargetQueue(TargetIndex.B);
+            int k = partners.FindIndex(x => x.Pawn == partner);
+            if (k <= 0) return;
+            LocalTargetInfo movedPartner = partners[k], movedBed = beds[k];
+            partners.RemoveAt(k);
+            beds.RemoveAt(k);
+            partners.Insert(0, movedPartner);
+            beds.Insert(0, movedBed);
+        }
+
+        // Whether each partner in a group job's queue A has its own bed at the same place in queue B.
+        private static bool BedsMatch(Job job)
+        {
+            List<LocalTargetInfo> partners = job.GetTargetQueue(TargetIndex.A), beds = job.GetTargetQueue(TargetIndex.B);
+            return partners.Count == beds.Count && partners.Select((x, k) => x.Pawn?.CurrentBed() != null && beds[k].Thing == x.Pawn.CurrentBed()).All(ok => ok);
+        }
+
         private static void Hold(IEnumerable<Pawn> ps)
         {
             foreach (Pawn p in ps) p.mindState.canLovinTick = Now + 1000000;
@@ -400,20 +421,21 @@ namespace SRLTest
                         List<Pawn> joiningPartners = joiningJob?.GetTargetQueue(TargetIndex.A).Select(x => x.Pawn).ToList() ?? new List<Pawn>();
                         // The group's outcomes go to its partners in the order of the job's queue: f4 (the failing
                         // approach) first.
-                        orderedJob?.GetTargetQueue(TargetIndex.A).SortBy(x => x.Pawn == f4 ? 0 : 1);
+                        if (orderedJob != null) PutPartnerFirst(orderedJob, f4);
                         List<Pawn> orderedPartners = orderedJob?.GetTargetQueue(TargetIndex.A).Select(x => x.Pawn).ToList() ?? new List<Pawn>();
+                        bool orderedBedsRight = orderedJob != null && BedsMatch(orderedJob);
                         bool right = sharedJob?.def == JobDefOf.Lovin && sharedJob.targetA.Thing == d && separateJob?.def.defName == "SRL_Lovin_Standard" && separateJob.targetA.Thing == d2
                                      && groupJob?.def.defName == "SRL_Lovin_Group_Primary" && groupPartners.Count == 2 && groupPartners.Contains(f2) && groupPartners.Contains(g2)
                                      && joiningJob?.def.defName == "SRL_Lovin_Group_Primary" && joiningPartners.Count == 2 && joiningPartners.Contains(e3) && joiningPartners.Contains(f3)
                                      && failingJob?.def.defName == "SRL_Lovin_Standard" && failingJob.targetA.Thing == g
-                                     && orderedJob?.def.defName == "SRL_Lovin_Group_Primary" && orderedPartners.SequenceEqual(new[] { f4, g4 });
+                                     && orderedJob?.def.defName == "SRL_Lovin_Group_Primary" && orderedPartners.SequenceEqual(new[] { f4, g4 }) && orderedBedsRight;
                         Outcome("hemogen-jobs-given", right, c.LabelShort + " " + sharedJob?.def.defName + " with " + sharedJob?.targetA.Thing?.LabelShort + "; "
                                                              + c2.LabelShort + " " + separateJob?.def.defName + " with " + separateJob?.targetA.Thing?.LabelShort + "; "
                                                              + e2.LabelShort + " " + groupJob?.def.defName + " with " + string.Join("/", groupPartners.Select(p => p.LabelShort)) + "; "
                                                              + s3.LabelShort + " " + joiningJob?.def.defName + " with " + string.Join("/", joiningPartners.Select(p => p.LabelShort)) + "; "
                                                              + e.LabelShort + " (failing approach) " + failingJob?.def.defName + " with " + failingJob?.targetA.Thing?.LabelShort + "; "
                                                              + e4.LabelShort + " " + orderedJob?.def.defName + " with " + string.Join("/", orderedPartners.Select(p => p.LabelShort))
-                                                             + " (" + f4.LabelShort + "/" + g4.LabelShort + " expected)");
+                                                             + " (" + f4.LabelShort + "/" + g4.LabelShort + " expected), each with their own bed=" + orderedBedsRight);
                         if (!right) { Finish("lovin' for hemogen didn't start as expected"); return; }
                         lovinMark = new SRLLogMark();
                         // The failing approach first, with a shorter lovin', so that its toil change and then its effect

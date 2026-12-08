@@ -110,6 +110,7 @@ namespace SRLTest
         private int stageTick, runErrorBaseline, quitFrame;
         private bool anyFail, finished, quitRequested;
         private float gainAmount;
+        private string setupProblem;
         private readonly List<string> outcomes = new List<string>();
         private readonly List<Pawn> pawns = new List<Pawn>();
         private Pawn a, b, c, d, e, f, g, h, i;
@@ -169,20 +170,24 @@ namespace SRLTest
         }
 
         // Random colonists can be infertile (a gene, a xenotype, an implant), which would spoil the pregnancy checks, so
-        // each pawn is made again until its fertility is above 0, up to 10 tries.
+        // each pawn is made again until its fertility is above 0, up to 10 tries. If the last one is infertile too, setup
+        // stops with that as its reason (`setupProblem`), rather than letting a pregnancy check fail as if Intimacy did.
         private Pawn MakePawn(Map map, IntVec3 at, Gender gender)
         {
+            const int Tries = 10;
             PawnGenerationRequest req = new PawnGenerationRequest(PawnKindDefOf.Colonist, Faction.OfPlayer,
                 forceGenerateNewPawn: true, canGeneratePawnRelations: false, allowPregnant: false, allowAddictions: false,
                 fixedBiologicalAge: 30f, fixedChronologicalAge: 30f, fixedGender: gender);
             Pawn p = PawnGenerator.GeneratePawn(req);
             GenSpawn.Spawn(p, at, map);
-            for (int attempt = 1; attempt < 10 && p.GetStatValue(StatDefOf.Fertility) <= 0f; attempt++)
+            for (int attempt = 1; attempt < Tries && p.GetStatValue(StatDefOf.Fertility) <= 0f; attempt++)
             {
                 p.Destroy(DestroyMode.Vanish);
                 p = PawnGenerator.GeneratePawn(req);
                 GenSpawn.Spawn(p, at, map);
             }
+            if (p.GetStatValue(StatDefOf.Fertility) <= 0f)
+                setupProblem ??= "setup: no fertile " + gender.ToString().ToLowerInvariant() + " colonist in " + Tries + " tries; the pregnancy checks need fertile pawns";
             if (p.needs.food != null) p.needs.food.CurLevel = p.needs.food.MaxLevel;
             if (p.needs.rest != null) p.needs.rest.CurLevel = 0.05f;
             // Held on cooldown until the harness starts lovin' itself, so neither mod's own lovin' gets in first.
@@ -302,6 +307,7 @@ namespace SRLTest
             h = MakePawn(map, bedH.Position, Gender.Male);
             i = MakePawn(map, bedI.Position, Gender.Female);
             h.relations.AddDirectRelation(PawnRelationDefOf.Lover, i);
+            if (setupProblem != null) { Finish(setupProblem); return; }
             string cleared = SRLTestIdeo.ClearBedSharingBans(pawns) + SRLTestPrep.ClearIntimacyBlockingPrecepts(pawns) + string.Concat(pawns.Select(SRLTestPrep.ClearIntimacyBlockingTraits));
             TraitDef asexual = DefDatabase<TraitDef>.GetNamed("Asexual");
             foreach (Trait trait in h.story.traits.allTraits.ToList())
