@@ -52,7 +52,7 @@ Lovers sharing a bed get vanilla's own lovin' job, from vanilla's own job giver,
 
 What that means for some mods:
 
-- **Vanilla Races Expanded - Highmate** (tested in-game with Highmate and the Vanilla Expanded Framework): every lovin' refills the Lovin' need, because Highmate refills it from vanilla's cooldown calculation. Its special lovin' memories and psychic bonds work too, for lovers sharing a bed, in separate beds and in groups, including after saving and loading during group lovin'. So do its lovin' approaches: lovin' for pleasure lasts longer and never makes a pregnancy, and psychic conception always does.
+- **Vanilla Races Expanded - Highmate** (tested in-game with Highmate and the Vanilla Expanded Framework): every lovin' refills the Lovin' need, because Highmate refills it from vanilla's cooldown calculation. Its special lovin' memories and psychic bonds work too, for lovers sharing a bed, in separate beds and in groups, including after saving and loading during group lovin'. So do its lovin' approaches: lovin' for pleasure lasts longer and never makes a pregnancy, and psychic conception makes this mod's pregnancy roll certain. With Intimacy active, Intimacy's own pregnancy roll decides instead (see below), so its contraceptives still prevent a pregnancy, and its pregnancy chance setting below 100% makes one less likely.
 
 - **Romance On The Rim** (tested in-game with it): every lovin' raises its Romance need. Lovers sharing a bed get it from Romance On The Rim's own patch on vanilla's lovin'; for lovers in separate beds and in groups, this mod calls Romance On The Rim's own method at the end of its lovin', once per pawn, as vanilla's lovin' does. It needs no dependency, and does nothing while Romance On The Rim isn't active.
 

@@ -335,13 +335,14 @@ namespace SRLTest
                             + " with it (0 expected); postfixes on PregnancyChanceForPartners: " + chanceOwners + "; " + p1.LabelShort + " pregnant " + Pregnancies(p1)
                             + " times (0 expected); both outcome messages should say \"" + NoChance + "\": " + p1Line + " | " + p2Line);
 
-                        // Psychic conception: the pair's chance is 20, so this mod's 5% roll is 100% and the woman is pregnant.
+                        // Psychic conception: the pair's chance is 20, so this mod's 5% roll is 100% on both sides, as each
+                        // partner rolls as in vanilla. The second pregnancy merges into the first, so the woman has one.
                         float conceptionChance = PregnancyUtility.PregnancyChanceForPartners(q1, q2);
                         string q1Line = lovinMark.Last(D, q1.LabelShort + " gets lovin' with " + q2.LabelShort + ": "), q2Line = lovinMark.Last(D, q2.LabelShort + " gets lovin' with " + q1.LabelShort + ": ");
                         const string Sure = "pregnancy chance 100%, pregnant";
-                        Outcome("psychic-conception-pregnancy", Math.Abs(conceptionChance - 20f) < 0.0001f && (q1Line.Contains(Sure) || q2Line.Contains(Sure)) && Pregnancies(q1) >= 1,
+                        Outcome("psychic-conception-pregnancy", Math.Abs(conceptionChance - 20f) < 0.0001f && q1Line.Contains(Sure) && q2Line.Contains(Sure) && Pregnancies(q1) == 1,
                             q1.LabelShort + " and " + q2.LabelShort + "'s chance " + conceptionPlain.ToString("0.000") + " without the approach, " + conceptionChance.ToString("0.000")
-                            + " with it (20 expected); " + q1.LabelShort + " pregnant " + Pregnancies(q1) + " times (at least once expected); an outcome message should say \""
+                            + " with it (20 expected); " + q1.LabelShort + " pregnant " + Pregnancies(q1) + " times (1 expected); both outcome messages should say \""
                             + Sure + "\": " + q1Line + " | " + q2Line);
 
                         // The psychic bonding gene that psychic conception asks for bonds the pair at their first lovin'.
@@ -356,8 +357,10 @@ namespace SRLTest
                             r2.LabelShort + "'s memories about " + r1.LabelShort + " (perfect body): GotSomeLovin " + r2Plain + " (0 expected), VRE_GotSomeLovin " + r2Perfect
                             + ", VRE_WhatAPerfectBody " + r2Body + " (1 each expected); " + r1.LabelShort + "'s GotSomeLovin about " + r2.LabelShort + " " + r1Plain + " (1 expected)");
 
-                        // Everyone else got the usual lovin' memory, the group's partners from its starter.
-                        List<(Pawn who, Pawn with)> pairs = new List<(Pawn, Pawn)> { (p1, p2), (p2, p1), (q1, q2), (q2, q1), (g1, g2), (g1, g3), (g2, g1), (g3, g1) };
+                        // Everyone else got the usual lovin' memory. In the group, the starter and its two lovers got it about
+                        // each other, and the two lovers about each other too, as group outcomes are set to Everyone.
+                        List<(Pawn who, Pawn with)> pairs = new List<(Pawn, Pawn)>
+                            { (p1, p2), (p2, p1), (q1, q2), (q2, q1), (g1, g2), (g1, g3), (g2, g1), (g3, g1), (g2, g3), (g3, g2) };
                         List<string> without = pairs.Where(x => Memories(x.who, ThoughtDefOf.GotSomeLovin, x.with) < 1).Select(x => x.who.LabelShort + " about " + x.with.LabelShort).ToList();
                         Outcome("lovin-memories", without.Count == 0, without.Count == 0 ? "every other lover has the lovin' memory about each partner" : "no lovin' memory: " + string.Join(", ", without));
 

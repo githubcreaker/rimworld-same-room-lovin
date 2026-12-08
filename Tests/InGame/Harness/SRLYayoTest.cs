@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using HarmonyLib;
 using RimWorld;
 using UnityEngine;
 using Verse;
@@ -13,9 +14,10 @@ namespace SRLTest
     // prefix on PawnRenderer.ParallelGetPreRenderResults, which runs only for pawns being drawn. Its lovin' animation
     // is for vanilla's job ("Lovin"). Lovers sharing a bed (vanilla's job), a pair in separate beds and a group of three
     // (this mod's jobs) start lovin' with the camera on them, and for some frames at normal speed the scenario reads
-    // what Yayo's worked out for each pawn (its PawnDrawData, by reflection). Vanilla's job is animated, which shows the
-    // pawns were drawn and Yayo's was running; this mod's jobs were seen by Yayo's and left lying still, as without
-    // it. Lovin' then ends with the usual outcome, and nothing logs an error. `-srltest=yayo`.
+    // what Yayo's worked out for each pawn (its PawnDrawData, by reflection) and what reached the renderer (each body
+    // matrix and facing drawn, from a Harmony prefix on PawnRenderer.RenderPawnInternal). Vanilla's job is animated,
+    // which shows the pawns were drawn and Yayo's was running; this mod's jobs were seen by Yayo's and left lying
+    // still, as without it. Lovin' then ends with the usual outcome, and nothing logs an error. `-srltest=yayo`.
     public class SRLYayoTestComponent : GameComponent
     {
         private const string P = "[SRLTEST] ";
@@ -39,6 +41,9 @@ namespace SRLTest
         private CellRect room;
         private MethodInfo getData;
         private readonly Dictionary<Pawn, Seen> seen = new Dictionary<Pawn, Seen>();
+        // What reached the renderer for each lover, recorded while `recording` is set.
+        private static readonly Dictionary<Pawn, Drawn> drawn = new Dictionary<Pawn, Drawn>();
+        private static bool recording;
 
         private readonly bool active;
 
@@ -49,6 +54,20 @@ namespace SRLTest
             public float MaxAngle, MaxOffset;
             public readonly HashSet<string> States = new HashSet<string>();
             public readonly HashSet<string> YayoJobs = new HashSet<string>();
+            // The facings Yayo's set (its `fixedRot`), as Rot4.AsInt.
+            public readonly HashSet<int> YayoRots = new HashSet<int>();
+        }
+
+        // What the renderer drew for one pawn over the sampled frames. Yayo's postfixes on PawnRenderer.GetBodyPos and
+        // BodyAngle put its pose into the body matrix, and its turn sets the facing; reading Yayo's data alone passed
+        // with both postfixes removed.
+        private sealed class Drawn
+        {
+            public int Calls;
+            public Matrix4x4 First;
+            public float MaxShift, MaxTurn;
+            public readonly HashSet<Matrix4x4> Matrices = new HashSet<Matrix4x4>();
+            public readonly HashSet<int> Facings = new HashSet<int>();
         }
 
         public SRLYayoTestComponent(Game game)
@@ -121,6 +140,26 @@ namespace SRLTest
         // Yayo's fallback dictionary stays empty. Its `jobName` is null until the pawn is drawn.
         private object DrawData(Pawn p) => getData.Invoke(null, new object[] { p });
 
+        // Harmony prefix on PawnRenderer.RenderPawnInternal: the matrix and facing the pawn's body is drawn with, in the
+        // map (portraits and the colonist bar's cache are left out).
+        private static void RecordDraw(PawnDrawParms parms)
+        {
+            if (!recording || parms.pawn == null || parms.Portrait || parms.Cache) return;
+            lock (drawn)
+            {
+                if (!drawn.TryGetValue(parms.pawn, out Drawn d)) return;
+                Matrix4x4 m = parms.matrix;
+                if (d.Calls++ == 0) d.First = m;
+                d.Matrices.Add(m);
+                d.Facings.Add(parms.facing.AsInt);
+                d.MaxShift = Math.Max(d.MaxShift, new Vector2(m.m03 - d.First.m03, m.m23 - d.First.m23).magnitude);
+                d.MaxTurn = Math.Max(d.MaxTurn, Math.Abs(Mathf.DeltaAngle(YAngle(d.First), YAngle(m))));
+            }
+        }
+
+        // The body's turn about the vertical axis, from Matrix4x4.TRS(pos, Quaternion.AngleAxis(angle, up), one).
+        private static float YAngle(Matrix4x4 m) => Mathf.Atan2(m.m02, m.m00) * Mathf.Rad2Deg;
+
         private static T Field<T>(object data, string name) => (T)data.GetType().GetField(name, BindingFlags.Public | BindingFlags.Instance).GetValue(data);
 
         private void SampleFrame()
@@ -139,7 +178,11 @@ namespace SRLTest
                 float angle = Field<float>(data, "angleOffset");
                 Vector3 offset = Field<Vector3>(data, "posOffset");
                 Rot4? rot = Field<Rot4?>(data, "fixedRot");
-                if (rot.HasValue) s.WithRot++;
+                if (rot.HasValue)
+                {
+                    s.WithRot++;
+                    s.YayoRots.Add(rot.Value.AsInt);
+                }
                 if (angle != 0f || offset != Vector3.zero) s.Moved++;
                 s.MaxAngle = Math.Max(s.MaxAngle, Math.Abs(angle));
                 s.MaxOffset = Math.Max(s.MaxOffset, offset.magnitude);
@@ -153,23 +196,40 @@ namespace SRLTest
             return p.LabelShort + " (" + p.CurJobDef?.defName + "): " + s.InLovin + "/" + s.Samples + " frames in lovin', Yayo's job " + string.Join("/", s.YayoJobs)
                    + (s.NotDrawn > 0 ? ", not drawn " + s.NotDrawn : "") + (s.OtherJob > 0 ? ", another job " + s.OtherJob : "")
                    + ", turned " + s.WithRot + ", moved " + s.Moved + ", " + s.States.Count + " poses, max angle " + s.MaxAngle.ToString("0.0")
-                   + ", max offset " + s.MaxOffset.ToString("0.000");
+                   + ", max offset " + s.MaxOffset.ToString("0.000") + "; " + DescribeDrawn(p);
         }
+
+        private static string DescribeDrawn(Pawn p)
+        {
+            Drawn d = drawn.TryGetValue(p, out Drawn x) ? x : new Drawn();
+            return "drawn " + d.Calls + " times, " + d.Matrices.Count + " body poses, facing " + string.Join("/", d.Facings.Select(i => new Rot4(i).ToStringHuman()))
+                   + " (lying facing " + p.Drawer.renderer.LayingFacing().ToStringHuman() + "), shifted up to " + d.MaxShift.ToString("0.000") + ", turned up to "
+                   + d.MaxTurn.ToString("0.0");
+        }
+
+        private bool DrawnAnimated(Pawn p, Seen s) =>
+            drawn.TryGetValue(p, out Drawn d) && d.Calls >= SampleFrames / 2 && d.Matrices.Count >= 3 && d.Facings.Count > 0 && d.Facings.IsSubsetOf(s.YayoRots);
+
+        // One pose, facing as the game lays the pawn in bed. Yayo's postfix on LayingFacing gives its own facing only
+        // when it has one (`fixedRot`), which the data check rules out for these pawns.
+        private static bool DrawnStill(Pawn p) => drawn.TryGetValue(p, out Drawn d) && d.Calls >= SampleFrames / 2 && d.Matrices.Count == 1 && d.Facings.Count == 1
+                                                 && d.Facings.Single() == p.Drawer.renderer.LayingFacing().AsInt;
 
         private void Evaluate()
         {
             // Vanilla's job in a shared bed: Yayo's lovin' animation turns the pawn towards its partner and moves it,
-            // pose by pose. This is the control: it shows the pawns were drawn and Yayo's animated them.
+            // pose by pose, and the renderer draws those poses with Yayo's facing. This is the control: it shows the
+            // pawns were drawn and Yayo's animated them.
             List<string> notAnimated = Vanilla.Where(p => !seen.TryGetValue(p, out Seen s) || s.InLovin < SampleFrames / 2 || s.NotDrawn > 0 || s.OtherJob > 0
-                                                          || s.WithRot < s.InLovin || s.Moved == 0 || s.States.Count < 3).Select(Describe).ToList();
+                                                          || s.WithRot < s.InLovin || s.Moved == 0 || s.States.Count < 3 || !DrawnAnimated(p, s)).Select(Describe).ToList();
             Outcome("vanilla-lovin-animated", notAnimated.Count == 0,
                 notAnimated.Count == 0 ? "Yayo's animates vanilla's lovin' in a shared bed: " + string.Join("; ", Vanilla.Select(Describe))
                     : "not animated as expected: " + string.Join("; ", notAnimated));
 
             // This mod's jobs: Yayo's sees each pawn's job (its `jobName` is the job's `defName`), has no animation for it,
-            // and leaves the pawn as the game lays it in bed: no angle, offset or turn.
+            // and leaves the pawn as the game lays it in bed: no angle, offset or turn, and one pose and facing drawn.
             List<string> notStill = ThisMods.Where(p => !seen.TryGetValue(p, out Seen s) || s.InLovin < SampleFrames / 2 || s.NotDrawn > 0 || s.OtherJob > 0
-                                                         || s.WithRot > 0 || s.Moved > 0).Select(Describe).ToList();
+                                                         || s.WithRot > 0 || s.Moved > 0 || !DrawnStill(p)).Select(Describe).ToList();
             Outcome("this-mods-lovin-lying-still", notStill.Count == 0,
                 notStill.Count == 0 ? "Yayo's sees this mod's jobs and has no animation for them: " + string.Join("; ", ThisMods.Select(Describe))
                     : "not as expected: " + string.Join("; ", notStill));
@@ -193,8 +253,18 @@ namespace SRLTest
                     if (Find.TickManager.CurTimeSpeed != TimeSpeed.Normal) Find.TickManager.CurTimeSpeed = TimeSpeed.Normal;
                     if (++frame == 1) Find.CameraDriver.SetRootPosAndSize(room.CenterVector3, 9f);
                     if (frame <= WarmupFrames) return;
+                    if (!recording)
+                    {
+                        lock (drawn)
+                        {
+                            drawn.Clear();
+                            foreach (Pawn p in Lovers) drawn[p] = new Drawn();
+                        }
+                        recording = true;
+                    }
                     SampleFrame();
                     if (frame < WarmupFrames + SampleFrames) return;
+                    recording = false;
                     Evaluate();
                     NextStage(Stage.Running);
                 }
@@ -228,6 +298,8 @@ namespace SRLTest
                 + "; prefixes on PawnRenderer.ParallelGetPreRenderResults: " + prefixes + "; its lovin' and job animations " + (lovinOn ? "on" : "off or not found")
                 + "; maximum zoom " + (settings == null ? "?" : Field<CameraZoomRange>(settings, "maximumZoomLevel").ToString()));
             if (!ready) { Finish("Yayo's Animation isn't ready"); return; }
+            new Harmony("srltest.yayo").Patch(AccessTools.Method(typeof(PawnRenderer), "RenderPawnInternal") ?? throw new Exception("PawnRenderer.RenderPawnInternal not found"),
+                prefix: new HarmonyMethod(typeof(SRLYayoTestComponent), nameof(RecordDraw)));
             DebugSettings.alwaysDoLovin = false;
             runErrorBaseline = Errors().Count;
 
