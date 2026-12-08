@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModMetaData>
+  <name>Same Room Lovin' test harness</name>
+  <author>githubcreaker</author>
+  <packageId>srltest.harness</packageId>
+  <supportedVersions>
+    <li>1.7</li>
+  </supportedVersions>
+  <loadAfter>
+    <li>brrainz.harmony</li>
+    <li>LovelyDovey.Sex.WithEuterpe</li>
+    <li>telardo.RomanceOnTheRim</li>
+    <li>githubcreaker.SameRoomLovin</li>
+    <li>srltest.breaktree</li>
+    <li>srltest.tagtree</li>
+    <li>srltest.subtree</li>
+  </loadAfter>
+  <description>In-game tests for Same Room Lovin' (Tests/InGame in its repository). Does nothing unless RimWorld is started with -srltest=&lt;scenario&gt;.</description>
+</ModMetaData>

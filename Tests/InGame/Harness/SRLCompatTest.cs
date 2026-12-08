@@ -1,0 +1,391 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Reflection;
+using HarmonyLib;
+using RimWorld;
+using Verse;
+using Verse.AI;
+
+namespace SRLTest
+{
+    // Stand-ins for other mods' Harmony patches on vanilla lovin'. Only -srltest=compat touches this class,
+    // so the other scenarios run without Harmony loaded.
+    public static class CompatPatches
+    {
+        // Like VE Highmate, which refills its Lovin' need in a postfix on JobDriver_Lovin.GenerateRandomMinTicksToNextLovin.
+        public static readonly Dictionary<Pawn, int> cooldownCalls = new Dictionary<Pawn, int>();
+        // Like ReSplice: Charmweavers, which vetoes lovin' for Libido None in a postfix on JobGiver_DoLovin.TryGiveJob.
+        public static readonly HashSet<Pawn> vetoed = new HashSet<Pawn>();
+        public static readonly Dictionary<Pawn, int> giverCalls = new Dictionary<Pawn, int>();
+        // Like a mod changing vanilla's lovin' chance: scales LovePartnerRelationUtility.GetLovinMtbHours, or makes it infinite (no chance).
+        public static float mtbFactor = 1f;
+        public static bool mtbInfinite;
+
+        public static string Apply()
+        {
+            Harmony harmony = new Harmony("srltest.compat");
+            MethodInfo cooldown = AccessTools.Method(typeof(JobDriver_Lovin), "GenerateRandomMinTicksToNextLovin", new[] { typeof(Pawn) });
+            MethodInfo giver = AccessTools.Method(typeof(JobGiver_DoLovin), "TryGiveJob", new[] { typeof(Pawn) });
+            harmony.Patch(cooldown, postfix: new HarmonyMethod(typeof(CompatPatches), nameof(CooldownPostfix)));
+            harmony.Patch(giver, postfix: new HarmonyMethod(typeof(CompatPatches), nameof(GiverPostfix)));
+            MethodInfo mtb = AccessTools.Method(typeof(LovePartnerRelationUtility), "GetLovinMtbHours", new[] { typeof(Pawn), typeof(Pawn) });
+            harmony.Patch(mtb, postfix: new HarmonyMethod(typeof(CompatPatches), nameof(MtbPostfix)));
+            return "Harmony " + typeof(Harmony).Assembly.GetName().Version + "; patched " + string.Join(", ", harmony.GetPatchedMethods().Select(m => m.DeclaringType?.Name + "." + m.Name));
+        }
+
+        public static void CooldownPostfix(Pawn pawn) => cooldownCalls[pawn] = cooldownCalls.TryGetValue(pawn, out int n) ? n + 1 : 1;
+
+        public static void GiverPostfix(Pawn pawn, ref Job __result)
+        {
+            giverCalls[pawn] = giverCalls.TryGetValue(pawn, out int n) ? n + 1 : 1;
+            if (vetoed.Contains(pawn)) __result = null;
+        }
+
+        public static void MtbPostfix(ref float __result)
+        {
+            if (__result > 0f) __result = mtbInfinite ? float.PositiveInfinity : __result * mtbFactor;
+        }
+
+        public static int Calls(Dictionary<Pawn, int> d, Pawn p) => d.TryGetValue(p, out int n) ? n : 0;
+    }
+
+    // Lovers sharing a bed get vanilla's own lovin' job, through vanilla's job giver, so other mods' patches apply;
+    // lovers in separate beds keep the mod's own job. Active only with -srltest=compat (needs Harmony loaded).
+    public class SRLCompatTestComponent : GameComponent
+    {
+        private const string P = "[SRLTEST] ";
+        private const int Calls = 40;
+
+        private enum Stage { Start, Wait, Running, Done }
+
+        private readonly bool active;
+        private Stage stage = Stage.Start;
+        private int stageTick, runErrorBaseline, quitFrame;
+        private bool anyFail, finished, quitRequested;
+        private readonly List<string> outcomes = new List<string>();
+        private readonly List<Pawn> pawns = new List<Pawn>();
+        private Pawn a, b, c, d, e;
+        private Building_Bed doubleBed;
+        private const string D = "[Same Room Lovin'] ";
+
+        public SRLCompatTestComponent(Game game)
+        {
+            active = GenCommandLine.TryGetCommandLineArg("srltest", out string scenario) && scenario == "compat";
+        }
+
+        private static Type ModType(string name) => GenTypes.GetTypeInAnyAssembly(name) ?? throw new Exception("type not found: " + name);
+
+        private static Job GiveLovinJob(Pawn pawn)
+        {
+            ModType("SameRoomLovin.SRL_Settings").GetField("groupChance", BindingFlags.Public | BindingFlags.Static).SetValue(null, 0);
+            object giver = Activator.CreateInstance(ModType("SameRoomLovin.SRL_JobGiver_DoLovin_Primary"), nonPublic: true);
+            MethodInfo tryGiveJob = typeof(ThinkNode_JobGiver).GetMethod("TryGiveJob", BindingFlags.NonPublic | BindingFlags.Instance);
+            return (Job)tryGiveJob.Invoke(giver, new object[] { pawn });
+        }
+
+        private static List<Job> GiveMany(Pawn pawn) => Enumerable.Range(0, Calls).Select(_ => GiveLovinJob(pawn)).ToList();
+
+        private static string Tally(IEnumerable<Job> jobs) =>
+            string.Join(", ", jobs.GroupBy(j => j == null ? "null" : j.def.defName + ":" + j.targetA.Pawn?.LabelShort + "@" + (j.targetB.Thing?.def.defName ?? "-")).Select(g => g.Key + "=" + g.Count()));
+
+        private static int ErrorCount() => Log.Messages.ToList().Count(m => m.type == LogMessageType.Error);
+
+        // Diagnostic lines: each LogMessage counts its identical repeats in `repeats` (1 for a single message).
+        private static List<LogMessage> DiagLines() => Log.Messages.ToList().Where(m => m.text.StartsWith(D)).ToList();
+        private static int DiagCount(string contains) => DiagLines().Where(m => m.text.Contains(contains)).Sum(m => m.repeats);
+        private static string LastDiag(string contains) => DiagLines().LastOrDefault(m => m.text.Contains(contains))?.text ?? "(none)";
+
+        private static float MtbHours(Pawn pawn)
+        {
+            object node = Activator.CreateInstance(ModType("SameRoomLovin.SRL_ThinkNode_ChancePerHour"));
+            return (float)ModType("SameRoomLovin.SRL_ThinkNode_ChancePerHour").GetMethod("MtbHours", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(node, new object[] { pawn });
+        }
+
+        private static int Now => Find.TickManager.TicksGame;
+
+        private static bool InLovin(Pawn p) => p.CurJobDef == JobDefOf.Lovin || (p.CurJobDef?.defName.StartsWith("SRL_Lovin") ?? false);
+
+        private static bool Remembers(Pawn p, Pawn other) =>
+            p.needs?.mood?.thoughts?.memories?.Memories.Any(m => m.def == ThoughtDefOf.GotSomeLovin && m.otherPawn == other) ?? false;
+
+        private void Outcome(string test, bool pass, string detail)
+        {
+            if (!pass) anyFail = true;
+            string line = test + " " + (pass ? "PASS" : "FAIL") + ": " + detail;
+            outcomes.Add(line);
+            Log.Message(P + "TEST " + line);
+        }
+
+        private void NextStage(Stage s)
+        {
+            stage = s;
+            stageTick = Now;
+        }
+
+        private static CellRect FindClearRect(Map map, int w, int h)
+        {
+            IntVec3 center = map.mapPawns.FreeColonistsSpawned.FirstOrDefault()?.Position ?? map.Center;
+            foreach (IntVec3 cell in GenRadial.RadialCellsAround(center, 60f, useCenter: true))
+            {
+                CellRect r = new CellRect(cell.x + 6, cell.z + 6, w, h);
+                if (!r.InBounds(map)) continue;
+                if (r.Cells.All(x => x.GetTerrain(map) is TerrainDef t && !t.IsWater && t.passability == Traversability.Standable && x.GetFirstPawn(map) == null
+                                     && x.GetEdifice(map) == null && x.GetThingList(map).All(th => th.def.destroyable) && !x.Fogged(map)))
+                    return r;
+            }
+            throw new Exception("no clear land for a " + w + "x" + h + " test room");
+        }
+
+        private Pawn MakePawn(Map map, IntVec3 at, Gender gender)
+        {
+            PawnGenerationRequest req = new PawnGenerationRequest(PawnKindDefOf.Colonist, Faction.OfPlayer,
+                forceGenerateNewPawn: true, canGeneratePawnRelations: false, allowPregnant: false, allowAddictions: false,
+                fixedBiologicalAge: 30f, fixedChronologicalAge: 30f, fixedGender: gender);
+            Pawn p = PawnGenerator.GeneratePawn(req);
+            GenSpawn.Spawn(p, at, map);
+            if (p.needs.food != null) p.needs.food.CurLevel = p.needs.food.MaxLevel;
+            if (p.needs.rest != null) p.needs.rest.CurLevel = 0.05f;
+            pawns.Add(p);
+            return p;
+        }
+
+        public override void GameComponentUpdate()
+        {
+            if (!active) return;
+            if (quitRequested)
+            {
+                if (++quitFrame == 30) Root.Shutdown();
+                return;
+            }
+            if (finished || Current.ProgramState != ProgramState.Playing || Find.CurrentMap == null || LongEventHandler.ShouldWaitForEvent) return;
+            try
+            {
+                if (stage == Stage.Start) Start();
+                else if (Find.TickManager.CurTimeSpeed != TimeSpeed.Superfast) Find.TickManager.CurTimeSpeed = TimeSpeed.Superfast;
+            }
+            catch (Exception e) { Finish("exception in stage " + stage + ": " + e); }
+        }
+
+        public override void GameComponentTick()
+        {
+            if (!active || finished || stage == Stage.Start || stage == Stage.Done) return;
+            try { Step(); }
+            catch (Exception e) { Finish("exception in stage " + stage + ": " + e); }
+        }
+
+        private void Start()
+        {
+            ModContentPack mcp = LoadedModManager.RunningModsListForReading.FirstOrDefault(m => m.PackageIdPlayerFacing.ToLowerInvariant().Contains("sameroomlovin"));
+            if (mcp == null) { Finish("Same Room Lovin' is not among the running mods"); return; }
+            foreach (Assembly asm in mcp.assemblies.loadedAssemblies)
+                Log.Message(P + "assembly " + asm.GetName().Name + " mvid=" + asm.ManifestModule.ModuleVersionId);
+            Log.Message(P + "running mods: " + string.Join(", ", LoadedModManager.RunningModsListForReading.Select(m => m.PackageIdPlayerFacing)));
+            DebugSettings.alwaysDoLovin = false;
+            runErrorBaseline = ErrorCount();
+            // The run script saves diagnosticLogging=True in the scratch settings before launch, so the report ran at startup.
+            bool diagOn = (bool)ModType("SameRoomLovin.SRL_Settings").GetField("diagnosticLogging").GetValue(null);
+            LogMessage startup = DiagLines().FirstOrDefault(m => m.text.StartsWith(D + "Diagnostic report"));
+            Outcome("diagnostics-startup-report", diagOn && startup != null && startup.type == LogMessageType.Message && !startup.text.Contains("PROBLEM"),
+                "diagnosticLogging=" + diagOn + "; startup report " + (startup == null ? "missing" : "logged as " + startup.type + ", " + startup.text.Split('\n').Length + " lines"));
+            Log.Message(P + CompatPatches.Apply());
+            ModType("SameRoomLovin.SRL_Diagnostics").GetMethod("Report").Invoke(null, null);
+            LogMessage report = DiagLines().Last(m => m.text.StartsWith(D + "Diagnostic report"));
+            string[] expected =
+            {
+                "  Mod: Same Room Lovin' (Continued) " + LoadedModManager.RunningModsListForReading.First(m => m.PackageId == "githubcreaker.sameroomlovin").ModMetaData.ModVersion + " [githubcreaker.SameRoomLovin], RimWorld 1.7",
+                "  Lovin' cooldown: vanilla's own",
+                "Humanlike: ThinkNode_Priority > ThinkNode_ConditionalLyingDown > SRL_ThinkNode_ChancePerHour [SameRoomLovin] > ThinkNode_Tagger > SRL_JobGiver_DoLovin_Primary [SameRoomLovin]",
+                "Humanlike's lying-down nodes: SRL_ThinkNode_ChancePerHour [SameRoomLovin]",
+                "    Lovin: driver RimWorld.JobDriver_Lovin\n",
+                "    SRL_Lovin_Standard (from Same Room Lovin' (Continued)): driver SameRoomLovin.JobDriver_Lovin_Standard [SameRoomLovin]",
+                "    RimWorld.JobGiver_DoLovin.TryGiveJob: postfix by srltest.compat (SRLTest.CompatPatches.GiverPostfix [SRLTestHarness])",
+                "    RimWorld.JobDriver_Lovin.GenerateRandomMinTicksToNextLovin: postfix by srltest.compat (SRLTest.CompatPatches.CooldownPostfix [SRLTestHarness])",
+                "  Active mods in load order",
+            };
+            List<string> missing = expected.Where(x => !report.text.Contains(x)).ToList();
+            Outcome("diagnostics-report", missing.Count == 0 && report.type == LogMessageType.Message && !report.text.Contains("PROBLEM"),
+                missing.Count == 0 ? "report after patching lists the stand-in patches, think-tree path, jobs and cooldown" : "missing: " + string.Join(" | ", missing));
+            Log.Message(P + "report as logged:\n" + report.text);
+
+            Map map = Find.CurrentMap;
+            CellRect rect = FindClearRect(map, 9, 6);
+            foreach (IntVec3 cell in rect)
+                foreach (Thing t in cell.GetThingList(map).ToList())
+                    if (!(t is Pawn)) t.Destroy(DestroyMode.Vanish);
+            foreach (IntVec3 cell in rect.EdgeCells)
+            {
+                Thing wall = ThingMaker.MakeThing(ThingDefOf.Wall, ThingDefOf.WoodLog);
+                wall.SetFaction(Faction.OfPlayer);
+                GenSpawn.Spawn(wall, cell, map, WipeMode.Vanish);
+            }
+            foreach (IntVec3 cell in rect.ContractedBy(1))
+                map.roofGrid.SetRoof(cell, RoofDefOf.RoofConstructed);
+            Building_Bed Spawn(ThingDef def, int x)
+            {
+                Building_Bed bed = (Building_Bed)ThingMaker.MakeThing(def, ThingDefOf.WoodLog);
+                bed.SetFaction(Faction.OfPlayer);
+                GenSpawn.Spawn(bed, new IntVec3(rect.minX + x, 0, rect.minZ + 1), map, Rot4.North, WipeMode.Vanish);
+                return bed;
+            }
+            Building_Bed bedC = Spawn(ThingDefOf.Bed, 1), bedD = Spawn(ThingDefOf.Bed, 3);
+            doubleBed = Spawn(DefDatabase<ThingDef>.GetNamed("DoubleBed"), 5);
+            // Spouses: some ideoligions only let married lovers share a bed.
+            a = MakePawn(map, doubleBed.GetSleepingSlotPos(0), Gender.Male);
+            b = MakePawn(map, doubleBed.GetSleepingSlotPos(1), Gender.Female);
+            a.relations.AddDirectRelation(PawnRelationDefOf.Spouse, b);
+            c = MakePawn(map, bedC.Position, Gender.Male);
+            d = MakePawn(map, bedD.Position, Gender.Female);
+            c.relations.AddDirectRelation(PawnRelationDefOf.Lover, d);
+            // A lover of a's who is not on the map, for the room check's "ruled out" list.
+            e = PawnGenerator.GeneratePawn(new PawnGenerationRequest(PawnKindDefOf.Colonist, Faction.OfPlayer, forceGenerateNewPawn: true, canGeneratePawnRelations: false,
+                fixedBiologicalAge: 30f, fixedChronologicalAge: 30f, fixedGender: Gender.Female));
+            Find.WorldPawns.PassToWorld(e, RimWorld.Planet.PawnDiscardDecideMode.KeepForever);
+            a.relations.AddDirectRelation(PawnRelationDefOf.Lover, e);
+            Building_Bed[] beds = { doubleBed, doubleBed, bedC, bedD };
+            for (int i = 0; i < pawns.Count; i++) pawns[i].ownership.ClaimBedIfNonMedical(beds[i]);
+            foreach (Pawn p in pawns) p.jobs.StopAll();
+            for (int i = 0; i < pawns.Count; i++) pawns[i].jobs.StartJob(JobMaker.MakeJob(JobDefOf.LayDown, beds[i]), JobCondition.InterruptForced);
+            Log.Message(P + "room at " + rect + ": " + a.LabelShort + " + " + b.LabelShort + " (spouses) share a double bed; " + c.LabelShort + " + " + d.LabelShort + " (lovers) in single beds");
+            NextStage(Stage.Wait);
+        }
+
+        private void Step()
+        {
+            int t = Now - stageTick;
+            switch (stage)
+            {
+                case Stage.Wait:
+                    if (t < 30 || (pawns.Any(p => p.CurrentBed() == null) && t < 600)) return;
+                    {
+                        if (pawns.Any(p => p.CurrentBed() == null)) { Finish("pawns not in bed: " + string.Join(", ", pawns.Select(p => p.LabelShort + "=" + (p.CurrentBed() != null)))); return; }
+
+                        List<Job> shared = GiveMany(a), sharedOther = GiveMany(b);
+                        bool sharedOk = shared.Count(j => j != null) >= Calls / 2 && shared.All(j => j == null || (j.def == JobDefOf.Lovin && j.targetA.Pawn == b && j.targetB.Thing == doubleBed))
+                                        && sharedOther.Count(j => j != null) >= Calls / 2 && sharedOther.All(j => j == null || (j.def == JobDefOf.Lovin && j.targetA.Pawn == a && j.targetB.Thing == doubleBed));
+                        Outcome("shared-bed-vanilla-job", sharedOk && CompatPatches.Calls(CompatPatches.giverCalls, a) > 0,
+                            Calls + " calls each: " + a.LabelShort + " gets " + Tally(shared) + "; " + b.LabelShort + " gets " + Tally(sharedOther)
+                            + "; vanilla JobGiver_DoLovin patch ran " + CompatPatches.Calls(CompatPatches.giverCalls, a) + " times for " + a.LabelShort);
+
+                        int giverBefore = CompatPatches.Calls(CompatPatches.giverCalls, c);
+                        List<Job> separate = GiveMany(c);
+                        bool separateOk = separate.Count(j => j != null) >= Calls / 2 && separate.All(j => j == null || (j.def.defName == "SRL_Lovin_Standard" && j.targetA.Pawn == d));
+                        Outcome("separate-beds-srl-job", separateOk && CompatPatches.Calls(CompatPatches.giverCalls, c) == giverBefore,
+                            Calls + " calls: " + c.LabelShort + " gets " + Tally(separate) + "; vanilla giver consulted " + (CompatPatches.Calls(CompatPatches.giverCalls, c) - giverBefore) + " times (expected 0)");
+
+                        CompatPatches.vetoed.Add(a);
+                        List<Job> vetoed = GiveMany(a);
+                        CompatPatches.vetoed.Clear();
+                        Outcome("shared-bed-veto-honoured", vetoed.All(j => j == null),
+                            "with a stand-in patch on JobGiver_DoLovin.TryGiveJob refusing " + a.LabelShort + ": " + Tally(vetoed) + " (expected only null)");
+
+                        string sharedLine = a.LabelShort + " shares a bed with " + b.LabelShort + ", so vanilla's lovin' job giver decides: ";
+                        int sharedGiven = DiagCount(sharedLine + "it gives vanilla's lovin' job."), sharedVetoed = DiagCount(sharedLine + "it gives no job, so no lovin'.");
+                        int separateGiven = DiagCount(c.LabelShort + " gets this mod's lovin' job with " + d.LabelShort + ", in separate beds.");
+                        Outcome("diagnostics-giver", sharedGiven >= Calls / 2 && sharedVetoed >= Calls / 2 && separateGiven >= Calls / 2,
+                            "lines for the shared bed: given " + sharedGiven + ", vetoed " + sharedVetoed + "; separate beds given " + separateGiven
+                            + "; last shared-bed line: " + LastDiag(sharedLine));
+
+                        string roomA = D + "Room check: " + a.LabelShort + " lies in ", roomC = D + "Room check: " + c.LabelShort + " lies in ";
+                        float mtbA = MtbHours(a);
+                        int linesA = DiagCount(roomA);
+                        MtbHours(a);
+                        float mtbC = MtbHours(c);
+                        string lastA = LastDiag(roomA), lastC = LastDiag(roomC);
+                        bool roomOk = mtbA > 0f && mtbC > 0f && linesA >= 1 && DiagCount(roomA) == linesA
+                                      && lastA.Contains("Lovers here who could have lovin' with them: " + b.LabelShort + " (same bed)") && lastA.Contains(e.LabelShort + " (not on this map)")
+                                      && lastA.Contains("Chance to start: on average once every") && lastC.Contains(d.LabelShort + " (another bed)");
+                        Outcome("diagnostics-room-check", roomOk, "unchanged check not logged again=" + (DiagCount(roomA) == linesA) + "; " + lastA + " || " + lastC);
+
+                        // Only the chance changes (the same lovers in the same beds), through the stand-in patch on vanilla's
+                        // GetLovinMtbHours: to none and back, then by a tenth (not logged) and by a half (logged).
+                        List<string> steps = new List<string>();
+                        bool chanceOk = true;
+                        void Step(string what, float factor, bool infinite, bool expectLogged)
+                        {
+                            CompatPatches.mtbFactor = factor;
+                            CompatPatches.mtbInfinite = infinite;
+                            int before = DiagCount(roomA);
+                            float mtb = MtbHours(a);
+                            bool logged = DiagCount(roomA) > before;
+                            string chance = infinite ? "Chance to start: none (vanilla's lovin' chance is zero for this pair)." : "Chance to start: on average once every " + mtb.ToString("0.0", CultureInfo.InvariantCulture) + " h.";
+                            bool ok = logged == expectLogged && (!expectLogged || LastDiag(roomA).EndsWith(chance));
+                            chanceOk &= ok;
+                            steps.Add(what + " (" + mtb.ToString("0.0", CultureInfo.InvariantCulture) + " h) " + (logged ? "logged" : "not logged") + (ok ? "" : " WRONG"));
+                        }
+                        Step("no chance", 1f, true, true);
+                        Step("no chance again", 1f, true, false);
+                        Step("back", 1f, false, true);
+                        Step("x1.1", 1.1f, false, false);
+                        Step("x1.5", 1.5f, false, true);
+                        Step("x1.0", 1f, false, true);
+                        CompatPatches.mtbFactor = 1f;
+                        CompatPatches.mtbInfinite = false;
+                        Outcome("diagnostics-room-check-chance", chanceOk, string.Join("; ", steps));
+
+                        Job start = Enumerable.Range(0, Calls).Select(_ => GiveLovinJob(a)).FirstOrDefault(j => j != null);
+                        Job startSeparate = Enumerable.Range(0, Calls).Select(_ => GiveLovinJob(c)).FirstOrDefault(j => j != null);
+                        if (start == null || startSeparate == null) { Finish("the giver gave no job to start: shared=" + start?.def.defName + " separate=" + startSeparate?.def.defName); return; }
+                        CompatPatches.cooldownCalls.Clear();
+                        a.jobs.StartJob(start, JobCondition.InterruptForced);
+                        c.jobs.StartJob(startSeparate, JobCondition.InterruptForced);
+                    }
+                    NextStage(Stage.Running);
+                    return;
+
+                case Stage.Running:
+                    if (t == 30)
+                    {
+                        bool vanillaPair = a.CurJobDef == JobDefOf.Lovin && b.CurJobDef == JobDefOf.Lovin && a.jobs.curDriver?.GetType() == typeof(JobDriver_Lovin) && b.jobs.curDriver?.GetType() == typeof(JobDriver_Lovin)
+                                           && b.CurJob.targetA.Pawn == a && b.CurJob.targetB.Thing == doubleBed;
+                        bool modPair = c.CurJobDef?.defName == "SRL_Lovin_Standard" && d.CurJobDef?.defName == "SRL_Lovin_Standard";
+                        Outcome("lovin-running", vanillaPair && modPair,
+                            string.Join(", ", pawns.Select(p => p.LabelShort + "=" + p.CurJobDef?.defName + "/" + p.jobs.curDriver?.GetType().Name + " with " + p.CurJob?.targetA.Pawn?.LabelShort + " in " + p.CurJob?.targetB.Thing?.def.defName)));
+                        if (!vanillaPair || !modPair) { Finish("lovin' did not run as expected"); return; }
+                    }
+                    if (t <= 30 || (pawns.Any(InLovin) && t < 4000)) return;
+                    {
+                        if (pawns.Any(InLovin)) { Finish("lovin' still running after 4000 ticks: " + string.Join(", ", pawns.Select(p => p.LabelShort + "=" + p.CurJobDef?.defName))); return; }
+                        bool sharedOutcome = Remembers(a, b) && Remembers(b, a) && a.mindState.canLovinTick > Now && b.mindState.canLovinTick > Now;
+                        Outcome("shared-bed-outcome", sharedOutcome && CompatPatches.Calls(CompatPatches.cooldownCalls, a) == 1 && CompatPatches.Calls(CompatPatches.cooldownCalls, b) == 1,
+                            "memories " + Remembers(a, b) + "/" + Remembers(b, a) + "; cooldowns set " + (a.mindState.canLovinTick > Now) + "/" + (b.mindState.canLovinTick > Now)
+                            + "; stand-in cooldown patch (VE Highmate's hook) ran " + CompatPatches.Calls(CompatPatches.cooldownCalls, a) + "/" + CompatPatches.Calls(CompatPatches.cooldownCalls, b) + " times (expected 1 each)");
+                        bool separateOutcome = Remembers(c, d) && Remembers(d, c) && c.mindState.canLovinTick > Now && d.mindState.canLovinTick > Now;
+                        Outcome("separate-beds-cooldown-patch", separateOutcome && CompatPatches.Calls(CompatPatches.cooldownCalls, c) == 1 && CompatPatches.Calls(CompatPatches.cooldownCalls, d) == 1,
+                            "memories " + Remembers(c, d) + "/" + Remembers(d, c) + "; cooldowns set " + (c.mindState.canLovinTick > Now) + "/" + (d.mindState.canLovinTick > Now)
+                            + "; stand-in cooldown patch ran " + CompatPatches.Calls(CompatPatches.cooldownCalls, c) + "/" + CompatPatches.Calls(CompatPatches.cooldownCalls, d) + " times through the mod's own job (expected 1 each)");
+                        string[] lovinLines =
+                        {
+                            c.LabelShort + " starts lovin' with " + d.LabelShort + ", in separate beds, for ",
+                            c.LabelShort + "'s lovin' with " + d.LabelShort + " ended: Succeeded; " + d.LabelShort + " is now doing ",
+                            d.LabelShort + "'s lovin' with " + c.LabelShort + " ended: ",
+                            c.LabelShort + " gets lovin' with " + d.LabelShort + ": next lovin' in ",
+                            d.LabelShort + " gets lovin' with " + c.LabelShort + ": next lovin' in ",
+                        };
+                        List<string> missingLines = lovinLines.Where(x => DiagCount(x) == 0).ToList();
+                        Outcome("diagnostics-lovin-lines", missingLines.Count == 0,
+                            (missingLines.Count == 0 ? "start, end and outcome lines logged" : "missing: " + string.Join(" | ", missingLines))
+                            + "; e.g. " + LastDiag(c.LabelShort + " gets lovin' with ") + " || " + LastDiag(d.LabelShort + "'s lovin' with "));
+                        ModType("SameRoomLovin.SRL_Settings").GetField("diagnosticLogging").SetValue(null, false);
+                        int runErrors = ErrorCount() - runErrorBaseline;
+                        Outcome("no-errors", runErrors == 0, runErrors + " error(s) logged during the run");
+                    }
+                    Finish("all stages ran");
+                    return;
+            }
+        }
+
+        private void Finish(string reason)
+        {
+            if (finished) return;
+            finished = true;
+            stage = Stage.Done;
+            quitRequested = true;
+            if (reason != "all stages ran") anyFail = true;
+            foreach (string e in Log.Messages.ToList().Where(m => m.type == LogMessageType.Error).Skip(runErrorBaseline).Take(5).Select(m => m.text.Split('\n')[0]))
+                Log.Message(P + "error seen: " + e);
+            Log.Message(P + "RESULT " + (anyFail ? "FAIL" : "PASS") + " scenario=compat tests=" + outcomes.Count + " failed=" + outcomes.Count(o => o.Contains(" FAIL: ")) + " : " + reason);
+        }
+    }
+}

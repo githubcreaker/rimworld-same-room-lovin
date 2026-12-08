@@ -1,0 +1,55 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The in-game test harness: a small mod (packageId srltest.harness) that does nothing unless RimWorld is started with
+    -srltest=<scenario>. Tests/InGame/run.sh builds it and installs it; see Tests/InGame/README.md.
+    It isn't part of the mod's solution, and it is never shipped.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>SRLTestHarness</AssemblyName>
+    <RootNamespace>SRLTest</RootNamespace>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <DebugType>none</DebugType>
+    <OutputPath>bin/</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <ProduceReferenceAssembly>false</ProduceReferenceAssembly>
+  </PropertyGroup>
+
+  <!--
+    RimWorld 1.7's managed DLLs (as for the mod itself) and the Harmony mod's 0Harmony.dll, which some scenarios use to
+    watch other mods' methods. On macOS both default to the Steam install; override with
+    dotnet build -p:RimWorldManagedDir="/path/to/folder" -p:HarmonyDll="/path/to/0Harmony.dll"
+  -->
+  <PropertyGroup Condition="'$(RimWorldManagedDir)' == '' And $([MSBuild]::IsOSPlatform('OSX'))">
+    <RimWorldManagedDir>$(HOME)/Library/Application Support/Steam/steamapps/common/RimWorld/RimWorld.app/Contents/MacOS/</RimWorldManagedDir>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(HarmonyDll)' == '' And $([MSBuild]::IsOSPlatform('OSX'))">
+    <HarmonyDll>$(HOME)/Library/Application Support/Steam/steamapps/workshop/content/294100/2009463077/1.7/Assemblies/0Harmony.dll</HarmonyDll>
+  </PropertyGroup>
+  <PropertyGroup>
+    <_RimWorldDir Condition="'$(RimWorldManagedDir)' != ''">$([MSBuild]::EnsureTrailingSlash('$(RimWorldManagedDir)'))</_RimWorldDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="Assembly-CSharp">
+      <HintPath>$(_RimWorldDir)Assembly-CSharp.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityStubs">
+      <HintPath>$(_RimWorldDir)UnityStubs.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="0Harmony">
+      <HintPath>$(HarmonyDll)</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+  <Target Name="CheckHarnessReferences" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="!Exists('$(_RimWorldDir)Assembly-CSharp.dll')" Text="RimWorld 1.7's Assembly-CSharp.dll was not found in '$(_RimWorldDir)'. Pass the folder that holds it: dotnet build -p:RimWorldManagedDir=&quot;/path/to/folder&quot;" />
+    <Error Condition="'$(HarmonyDll)' == '' Or !Exists('$(HarmonyDll)')" Text="The Harmony mod's 0Harmony.dll was not found at '$(HarmonyDll)'. Subscribe to Harmony (Steam Workshop 2009463077) or pass it: dotnet build -p:HarmonyDll=&quot;/path/to/0Harmony.dll&quot;" />
+  </Target>
+</Project>

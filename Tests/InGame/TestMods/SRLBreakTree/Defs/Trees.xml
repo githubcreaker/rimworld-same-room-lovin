@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+  <ThinkTreeDef><defName>SRLTest_UnusedTree</defName><thinkRoot Class="ThinkNode_Priority"><subNodes><li Class="SameRoomLovin.SRL_JobGiver_DoLovin_Primary"/></subNodes></thinkRoot></ThinkTreeDef>
+</Defs>

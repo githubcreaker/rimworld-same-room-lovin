@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+  <ThinkTreeDef><defName>SRLTest_SubtreeLovin</defName><thinkRoot Class="SameRoomLovin.SRL_ThinkNode_ChancePerHour"><subNodes><li Class="ThinkNode_Tagger"><tagToGive>SatisfyingNeeds</tagToGive><subNodes><li Class="SameRoomLovin.SRL_JobGiver_DoLovin_Primary"/></subNodes></li></subNodes></thinkRoot></ThinkTreeDef>
+</Defs>

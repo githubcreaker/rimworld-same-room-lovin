@@ -132,6 +132,10 @@ dotnet build Source/rimworld-same-room-lovin -c Release -p:DeployToRimWorld=true
 
 A plain build doesn't deploy. Settings are stored per mod folder, so this copy has its own, separate from a Workshop copy's.
 
+### In-game tests
+
+`Tests/InGame/run.sh` builds and deploys the mod, then starts RimWorld once per test scenario, unattended, and reports each check. It runs on macOS and puts your `Mods` folder and the game's logs back as they were afterwards. See [Tests/InGame/README.md](Tests/InGame/README.md).
+
 ## Publishing to the Steam Workshop
 
 RimWorld uploads only mods in its local `Mods` folder, from the Mods screen with Development mode on and Steam running.

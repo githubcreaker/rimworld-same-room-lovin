@@ -1,0 +1,84 @@
+# In-game tests
+
+These tests run the mod in RimWorld 1.7 itself. A small test mod, the harness (`Harness/`, packageId `srltest.harness`), starts a new colony with `-quicktest`, builds a test room with lovers in their beds, starts lovin' and checks what happens. It logs each check to the game's log and then quits the game. `run.sh` does the setup, runs each scenario and reads the results.
+
+## Running them
+
+Requirements:
+
+- macOS, with RimWorld 1.7 from Steam in its default place (or set `RIMWORLD_DIR`).
+- The .NET 10 SDK, as for building the mod.
+- A Steam subscription to [Harmony](https://steamcommunity.com/sharedfiles/filedetails/?id=2009463077): the harness is built against its `0Harmony.dll`.
+- For the `rotr` and `intimacy` scenarios, subscriptions to [Romance On The Rim](https://steamcommunity.com/sharedfiles/filedetails/?id=2654432921) and [Intimacy - Friends n' Lovers](https://steamcommunity.com/sharedfiles/filedetails/?id=3498422643). Without them, those scenarios are skipped.
+
+From the repository root, run all scenarios:
+
+```bash
+Tests/InGame/run.sh
+```
+
+Or only some:
+
+```bash
+Tests/InGame/run.sh intimacy rotr
+```
+
+Each scenario takes about 20 to 40 seconds. The script prints every check, then a summary, and exits with 1 if any scenario failed. The game's log from each scenario is kept in `$TMPDIR/srl-ingame-tests/results/player-<scenario>.log`.
+
+To show that a new check catches a bug, run it on the build from before the fix first:
+
+```bash
+git show HEAD:1.7/Assemblies/SameRoomLovin.dll > /tmp/old.dll
+```
+
+```bash
+Tests/InGame/run.sh --dll /tmp/old.dll intimacy
+```
+
+### What it changes, and puts back
+
+- It builds the mod with `-p:DeployToRimWorld=true`, which updates `1.7/Assemblies/SameRoomLovin.dll` here and replaces `Mods/SameRoomLovin-Continued`. Your copy of that folder is backed up first and put back afterwards (or removed, if there was none).
+- It adds the harness, three test mods and copies of the Workshop mods it needs to `Mods/`, in folders named `SRLTest_*`, and removes them afterwards. Copies are needed because `-mod=` loads only mods in the `Mods` folder.
+- Every launch of the game rotates `Player.log` into `Player-prev.log`. Both are backed up first and put back afterwards.
+- The game runs with a throwaway save-data folder (`-savedatafolder=$TMPDIR/srl-ingame-tests/savedata`), so your saves, mod list, settings and options aren't touched.
+
+The game must not be running when you start it, and don't start it while the tests run. If the script is killed before it can clean up, the next run puts everything back first.
+
+Environment variables: `RIMWORLD_DIR`, `WORKSHOP_DIR` and `LOG_DIR` for other install places, `SRL_TEST_DIR` for the work folder, `SRL_TEST_TIMEOUT` (seconds per scenario, default 600).
+
+## Scenarios
+
+| Scenario | Checks | Loads besides this mod | Diagnostic logging |
+| --- | --- | --- | --- |
+| `single` | A pair in separate beds has this mod's lovin', and both get the lovin' memory | | off |
+| `group` | Group lovin' of three pawns, each getting the lovin' memory | | off |
+| `fixes` | 18 checks for the fixes from the 1.7 review, including saving and loading during group lovin' | | off |
+| `settings` | 28 checks: defaults, the settings page, saving settings, translations, the group and outdoor settings, diagnostic logging | | off |
+| `compat` | 13 checks: vanilla's job for lovers sharing a bed, and stand-ins for other mods' Harmony patches on vanilla's lovin' | Harmony | on |
+| `brokentree`, `tagtree`, `subtree` | The diagnostic report's check that colonists can reach this mod's lovin' in the think tree | A test mod from `TestMods/` that rearranges the tree | on |
+| `rotr` | 10 checks for the Romance On The Rim hook | Harmony, Romance On The Rim | on |
+| `intimacy` | 15 checks for the Intimacy hooks | Harmony, Intimacy | on |
+
+Each scenario's checks are described at the top of its file in `Harness/`.
+
+Known flake: in `fixes`, the pregnancy check (`bug5-pregnancy`) fails when the random control couple is generated with fertility 0. Rerun it before suspecting the mod.
+
+### Not run by the script
+
+- **Intimacy loaded before this mod:** remove `<loadAfter>` from the deployed `About.xml` (RimWorld reorders `-mod=` by it) and load `githubcreaker.SameRoomLovin` before `LovelyDovey.Sex.WithEuterpe`. Only `startup-no-patch-errors` should fail, on Intimacy's own patch error.
+- **A real save** (`-srltest=save`, `Harness/SRLSaveTest.cs`): it loads a save and records every lovin' job through two nights and one night with every couple trying lovin', up to 25 minutes. Make a save-data folder with a copy of your `Config` folder, add `srltest.harness` to its `ModsConfig.xml` after this mod, set `devMode` to True in its `Prefs.xml`, and copy the save there as `Saves/autostart.rws`. Install the harness in `Mods/` (as `run.sh` does) and start the game with `-savedatafolder=<that folder> -srltest=save`, without `-quicktest`: with it, the game ignores the save and fails to make a map.
+
+## Writing a scenario
+
+A scenario is a `GameComponent` in `Harness/` that stays inert unless the game was started with `-srltest=<name>`. Once the map is ready (`ProgramState.Playing`, no long event running), it sets up its pawns, logs each check as `[SRLTEST] TEST <check> PASS|FAIL: <details>`, and finishes with `[SRLTEST] RESULT PASS|FAIL scenario=<name> ...`. About 30 frames later it calls `Root.Shutdown()`. Add it to `plan()` in `run.sh`, with the mods it needs.
+
+Things that have caught the tests out before:
+
+- `-quicktest` maps, colonists and ideoligions are random. Pick a clear area (a steam geyser can't be destroyed), make test couples spouses (an ideoligion may forbid unmarried lovers a shared bed), and remove traits, genes and precepts that get in the way.
+- To get pawns into their own beds: spawn each on its bed, claim the beds, call `jobs.StopAll()`, then start `LayDown`.
+- A pawn's own hourly lovin' roll can start lovin' before the test does. Hold pawns on cooldown (`mindState.canLovinTick`) until the test starts lovin' itself.
+- The single lovin' job giver picks one partner at random, so judge it over many calls (40), not one.
+- Never write a lambda over a Harmony type in the harness: the compiler caches it in a static field, and every run without Harmony then logs a `TypeLoadException` at startup.
+- `Log.Messages` keeps the last 1000 entries and folds repeats into one (`repeats`). Take a `ToList()` before logging while you read it.
+- Vanilla remembers only the last 20 of each history event; raise `maxRemembered` when counting them.
+- Saving and loading: save synchronously with `GameDataSaveLoader.SaveGame`, and load on a later frame.

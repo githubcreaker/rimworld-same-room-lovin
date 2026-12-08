@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModMetaData>
+  <name>SRLBreakTree (SRL test)</name>
+  <author>test</author>
+  <packageId>srltest.breaktree</packageId>
+  <supportedVersions><li>1.7</li></supportedVersions>
+  <loadAfter><li>githubcreaker.SameRoomLovin</li></loadAfter>
+  <description>Test mod for the in-game tests of Same Room Lovin' (Tests/InGame in its repository): rearranges the Humanlike think tree.</description>
+</ModMetaData>

@@ -1,0 +1,575 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using RimWorld;
+using Verse;
+using Verse.AI;
+
+namespace SRLTest
+{
+    // Checks the two new settings (group outcomes, beds outdoors) and the settings page. Active only with -srltest=settings.
+    public class SRLSettingsTestComponent : GameComponent
+    {
+        private const string P = "[SRLTEST] ";
+
+        private enum Stage { Start, Ui, OutdoorWait, GroupSetup, GroupWait, GroupRunning, GroupEnding, Persistence, Done }
+
+        // Group runs: the group-outcome setting and the group's size (the starter and its lovers, who aren't lovers of
+        // each other). Diagnostic logging is on for runs 1 and 2 only.
+        private static readonly (string mode, int size)[] GroupRuns = { ("Everyone", 3), ("MoodThoughtsForAll", 3), ("Everyone", 8), ("LoversOnly", 3) };
+        private string RunLabel => GroupRuns[groupModeIndex].mode + (GroupRuns[groupModeIndex].size == 3 ? "" : "-" + GroupRuns[groupModeIndex].size);
+        // Partner beds sit 4, 10, 20 and 40 cells from the tested pawn's bed.
+        private static readonly int[] PartnerOffsets = { 4, 10, 20, 40 };
+        private static readonly (string mode, int partners)[] OutdoorExpectations =
+        {
+            ("AnyDistance", 4), ("WithinLongDistance", 3), ("WithinMediumDistance", 2), ("WithinShortDistance", 1), ("EnclosedRoomsOnly", 0)
+        };
+
+        private readonly bool active;
+        private Stage stage = Stage.Start;
+        private int stageTick, uiFrames, uiErrorBaseline, runErrorBaseline, groupModeIndex, lovinBefore, nonSpouseBefore, quitFrame;
+        private bool anyFail, finished, quitRequested;
+        private Window dialog;
+        private readonly List<string> outcomes = new List<string>();
+        private readonly List<Pawn> stagePawns = new List<Pawn>();
+        private readonly List<CellRect> usedRects = new List<CellRect>();
+        private Pawn outdoorPawn, indoorPawn, indoorPartner, sharedA, sharedB;
+        private Building_Bed sharedBed;
+        private const string D = "[Same Room Lovin'] ";
+        private int diagBeforeWindow = -1, diagInWindow = -1;
+        private readonly List<Pawn> outdoorPartners = new List<Pawn>();
+        private readonly List<Building_Bed> outdoorBeds = new List<Building_Bed>();
+
+        public SRLSettingsTestComponent(Game game)
+        {
+            active = GenCommandLine.TryGetCommandLineArg("srltest", out string scenario) && scenario == "settings";
+        }
+
+        // ---------- reflection into the mod ----------
+
+        private static Type ModType(string name) => GenTypes.GetTypeInAnyAssembly(name) ?? throw new Exception("type not found: " + name);
+
+        private static object CallStatic(string type, string method, params object[] args) =>
+            (ModType(type).GetMethod(method, BindingFlags.Public | BindingFlags.Static) ?? throw new Exception("method not found: " + type + "." + method)).Invoke(null, args);
+
+        private static FieldInfo SettingField(string name) =>
+            ModType("SameRoomLovin.SRL_Settings").GetField(name, BindingFlags.Public | BindingFlags.Static) ?? throw new Exception("setting not found: " + name);
+
+        private static void SetSetting(string field, string enumType, string value) =>
+            SettingField(field).SetValue(null, Enum.Parse(ModType("SameRoomLovin." + enumType), value));
+
+        private static string GetSetting(string field) => SettingField(field).GetValue(null).ToString();
+
+        private static List<Pawn> PartnersInRoom(Pawn pawn) =>
+            ((Dictionary<Pawn, Building_Bed>)CallStatic("SameRoomLovin.SRL_LovePartnerRelationUtility", "GetPartnersInMyRoom", pawn))?.Keys.ToList() ?? new List<Pawn>();
+
+        private static bool IsOutdoors(Room room) => (bool)CallStatic("SameRoomLovin.SRL_LovePartnerRelationUtility", "IsOutdoors", room);
+
+        private static bool GetsFullGroupOutcome(Pawn a, Pawn b) => (bool)CallStatic("SameRoomLovin.SRL_LovinUtility", "GetsFullGroupOutcome", a, b);
+
+        private static Job GiveLovinJob(Pawn pawn, int groupChance)
+        {
+            SettingField("groupChance").SetValue(null, groupChance);
+            object giver = Activator.CreateInstance(ModType("SameRoomLovin.SRL_JobGiver_DoLovin_Primary"), nonPublic: true);
+            MethodInfo tryGiveJob = typeof(ThinkNode_JobGiver).GetMethod("TryGiveJob", BindingFlags.NonPublic | BindingFlags.Instance);
+            return (Job)tryGiveJob.Invoke(giver, new object[] { pawn });
+        }
+
+        private static Mod SrlMod() => LoadedModManager.ModHandles.First(m => m.GetType().FullName == "SameRoomLovin.SRL_Mod");
+
+        // ---------- helpers ----------
+
+        private static int ErrorCount() => Log.Messages.ToList().Count(m => m.type == LogMessageType.Error);
+
+        // Diagnostic lines: each LogMessage counts its identical repeats in `repeats` (1 for a single message).
+        private static List<LogMessage> DiagLines() => Log.Messages.ToList().Where(m => m.text.StartsWith(D)).ToList();
+        private static int DiagTotal() => DiagLines().Sum(m => m.repeats);
+        private static int DiagCount(string contains) => DiagLines().Where(m => m.text.Contains(contains)).Sum(m => m.repeats);
+        private static string LastDiag(string contains) => DiagLines().LastOrDefault(m => m.text.Contains(contains))?.text ?? "(none)";
+        private static void SetDiagnostics(bool on) => SettingField("diagnosticLogging").SetValue(null, on);
+
+        private static int EventCount(HistoryEventDef def) => Find.HistoryEventsManager.GetRecentCountWithinTicks(def, Find.TickManager.TicksGame + 1000);
+
+        private void Outcome(string test, bool pass, string detail)
+        {
+            if (!pass) anyFail = true;
+            string line = test + " " + (pass ? "PASS" : "FAIL") + ": " + detail;
+            outcomes.Add(line);
+            Log.Message(P + "TEST " + line);
+        }
+
+        private static int Now => Find.TickManager.TicksGame;
+
+        private void NextStage(Stage s)
+        {
+            stage = s;
+            stageTick = Now;
+        }
+
+        private static string Names(IEnumerable<Pawn> pawns) => "[" + string.Join(", ", pawns.Select(p => p?.LabelShort)) + "]";
+
+        private CellRect FindClearRect(Map map, int w, int h, bool outdoors)
+        {
+            IntVec3 center = map.mapPawns.FreeColonistsSpawned.FirstOrDefault()?.Position ?? map.Center;
+            foreach (IntVec3 c in GenRadial.RadialCellsAround(center, 60f, useCenter: true))
+            {
+                CellRect r = new CellRect(c.x + 6, c.z + 6, w, h);
+                if (!r.InBounds(map) || usedRects.Any(u => u.Overlaps(r))) continue;
+                bool ok = true;
+                foreach (IntVec3 cell in r)
+                {
+                    TerrainDef t = cell.GetTerrain(map);
+                    if (t == null || t.IsWater || t.passability != Traversability.Standable || cell.GetFirstPawn(map) != null || cell.GetEdifice(map) != null || cell.GetThingList(map).Any(x => !x.def.destroyable) || cell.Fogged(map) || (outdoors && cell.Roofed(map)))
+                    {
+                        ok = false;
+                        break;
+                    }
+                }
+                if (ok)
+                {
+                    usedRects.Add(r.ExpandedBy(2));
+                    return r;
+                }
+            }
+            throw new Exception("no clear land for a " + w + "x" + h + " test area");
+        }
+
+        private static Building_Bed SpawnBed(Map map, IntVec3 at)
+        {
+            Building_Bed bed = (Building_Bed)ThingMaker.MakeThing(ThingDefOf.Bed, ThingDefOf.WoodLog);
+            bed.SetFaction(Faction.OfPlayer);
+            GenSpawn.Spawn(bed, at, map, Rot4.North, WipeMode.Vanish);
+            return bed;
+        }
+
+        private List<Building_Bed> MakeRoom(Map map, int beds)
+        {
+            CellRect rect = FindClearRect(map, beds * 2 + 3, 6, outdoors: false);
+            foreach (IntVec3 c in rect)
+                foreach (Thing t in c.GetThingList(map).ToList())
+                    if (!(t is Pawn)) t.Destroy(DestroyMode.Vanish);
+            foreach (IntVec3 c in rect.EdgeCells)
+            {
+                Thing wall = ThingMaker.MakeThing(ThingDefOf.Wall, ThingDefOf.WoodLog);
+                wall.SetFaction(Faction.OfPlayer);
+                GenSpawn.Spawn(wall, c, map, WipeMode.Vanish);
+            }
+            foreach (IntVec3 c in rect.ContractedBy(1))
+                map.roofGrid.SetRoof(c, RoofDefOf.RoofConstructed);
+            List<Building_Bed> result = new List<Building_Bed>();
+            for (int i = 0; i < beds; i++)
+                result.Add(SpawnBed(map, new IntVec3(rect.minX + 1 + i * 2, 0, rect.minZ + 1)));
+            return result;
+        }
+
+        private Pawn MakePawn(Map map, IntVec3 at, Gender gender)
+        {
+            PawnGenerationRequest req = new PawnGenerationRequest(PawnKindDefOf.Colonist, Faction.OfPlayer,
+                forceGenerateNewPawn: true, canGeneratePawnRelations: false, allowPregnant: false, allowAddictions: false,
+                fixedBiologicalAge: 30f, fixedChronologicalAge: 30f, fixedGender: gender);
+            Pawn p = PawnGenerator.GeneratePawn(req);
+            GenSpawn.Spawn(p, at, map);
+            if (p.needs.food != null) p.needs.food.CurLevel = p.needs.food.MaxLevel;
+            if (p.needs.rest != null) p.needs.rest.CurLevel = 0.05f;
+            stagePawns.Add(p);
+            return p;
+        }
+
+        private static void LieDownAll(IList<Pawn> pawns, IList<Building_Bed> beds)
+        {
+            for (int i = 0; i < pawns.Count; i++)
+                pawns[i].ownership.ClaimBedIfNonMedical(beds[i]);
+            foreach (Pawn p in pawns) p.jobs.StopAll();
+            for (int i = 0; i < pawns.Count; i++)
+                pawns[i].jobs.StartJob(JobMaker.MakeJob(JobDefOf.LayDown, beds[i]), JobCondition.InterruptForced);
+        }
+
+        private static bool AllInBed(IEnumerable<Pawn> pawns) => pawns.All(p => p.CurrentBed() != null);
+
+        private void ClearStagePawns()
+        {
+            foreach (Pawn p in stagePawns)
+                if (!p.Destroyed) p.Destroy(DestroyMode.Vanish);
+            stagePawns.Clear();
+        }
+
+        private static IEnumerable<Pawn> LovinMemoryPartners(Pawn p) =>
+            p.needs?.mood?.thoughts?.memories?.Memories.Where(m => m.def == ThoughtDefOf.GotSomeLovin).Select(m => m.otherPawn) ?? Enumerable.Empty<Pawn>();
+
+        // ---------- driving ----------
+
+        public override void GameComponentUpdate()
+        {
+            if (!active) return;
+            if (quitRequested)
+            {
+                if (++quitFrame == 30) Root.Shutdown();
+                return;
+            }
+            if (finished || Current.ProgramState != ProgramState.Playing || Find.CurrentMap == null || LongEventHandler.ShouldWaitForEvent) return;
+            try
+            {
+                if (stage == Stage.Start) Start();
+                else if (stage == Stage.Ui) UiStep();
+                else if (Find.TickManager.CurTimeSpeed != TimeSpeed.Superfast) Find.TickManager.CurTimeSpeed = TimeSpeed.Superfast;
+            }
+            catch (Exception e) { Finish("exception in stage " + stage + ": " + e); }
+        }
+
+        public override void GameComponentTick()
+        {
+            if (!active || finished || stage == Stage.Start || stage == Stage.Ui || stage == Stage.Done) return;
+            try { Step(); }
+            catch (Exception e) { Finish("exception in stage " + stage + ": " + e); }
+        }
+
+        private void Start()
+        {
+            ModContentPack mcp = LoadedModManager.RunningModsListForReading.FirstOrDefault(m => m.PackageIdPlayerFacing.ToLowerInvariant().Contains("sameroomlovin"));
+            if (mcp == null) { Finish("Same Room Lovin' is not among the running mods"); return; }
+            foreach (Assembly asm in mcp.assemblies.loadedAssemblies)
+                Log.Message(P + "assembly " + asm.GetName().Name + " mvid=" + asm.ManifestModule.ModuleVersionId);
+            ModMetaData meta = mcp.ModMetaData;
+            Log.Message(P + "mod identity: name=" + meta.Name + " packageId=" + meta.PackageIdPlayerFacing + " authors=" + meta.AuthorsString + " url=" + meta.Url
+                + " supportedVersions=" + string.Join(",", meta.SupportedVersionsReadOnly.Select(v => v.ToString())) + " incompatibleWith=" + string.Join(",", meta.IncompatibleWith)
+                + " PublishedFileId.txt present=" + File.Exists(Path.Combine(meta.RootDir.FullName, "About", "PublishedFileId.txt")) + " folder=" + mcp.FolderName);
+            DebugSettings.alwaysDoLovin = false;
+            runErrorBaseline = ErrorCount();
+            string groupDefault = GetSetting("groupOutcomes"), outdoorDefault = GetSetting("outdoorBeds"), diagDefault = GetSetting("diagnosticLogging");
+            Outcome("settings-defaults", groupDefault == "Everyone" && outdoorDefault == "AnyDistance" && diagDefault == "False",
+                "with no saved settings, groupOutcomes=" + groupDefault + " outdoorBeds=" + outdoorDefault + " diagnosticLogging=" + diagDefault + " (expected Everyone, AnyDistance, False)");
+            // The settings page's text comes from Languages/<language>/Keyed. A German run uses a test-only German file
+            // that translates only SRL_GroupChance, so the other keys must fall back to English.
+            List<string> srlKeys = LanguageDatabase.defaultLanguage.keyedReplacements.Keys.Where(k => k.StartsWith("SRL_")).ToList();
+            string chance = "SRL_GroupChance".Translate(5);
+            string longLabel = "SRL_OutdoorBeds_WithinLongDistance".Translate("24");
+            bool english = LanguageDatabase.activeLanguage == LanguageDatabase.defaultLanguage;
+            bool textOk = english
+                ? chance == "Group Lovin' Chance: 5%" && longLabel == "Outdoors within a long distance (24 cells)"
+                : chance == "Gruppen-Lovin'-Chance: 5 %" && !"SRL_OutdoorBeds_WithinLongDistance".CanTranslate() && longLabel.Contains("24") && !longLabel.Contains("SRL_");
+            Outcome("translations", srlKeys.Count == 20 && textOk,
+                "language " + LanguageDatabase.activeLanguage.folderName + "; " + srlKeys.Count + " SRL_ keys in English (expected 20); group chance label '" + chance + "'; long-distance label '" + longLabel + "'");
+            stage = Stage.Ui;
+        }
+
+        // The settings page: open it, take a screenshot, close it, and check nothing was logged as an error.
+        private void UiStep()
+        {
+            uiFrames++;
+            if (uiFrames == 1)
+            {
+                uiErrorBaseline = ErrorCount();
+                dialog = new Dialog_ModSettings(SrlMod());
+                Find.WindowStack.Add(dialog);
+            }
+            else if (uiFrames == 90)
+            {
+                ScreenshotTaker.TakeNonSteamShot("srl-settings");
+                Log.Message(P + "screenshot requested: " + GenFilePaths.ScreenshotFolderPath + "/srl-settings.png");
+            }
+            else if (uiFrames == 150)
+            {
+                bool open = Find.WindowStack.IsOpen(dialog);
+                Find.WindowStack.TryRemove(dialog, doCloseSound: false);
+                int errors = ErrorCount() - uiErrorBaseline;
+                Outcome("settings-page", open && errors == 0, "settings dialog " + (open ? "was open" : "was NOT open") + " for 150 frames; errors while drawing it=" + errors);
+                SetupOutdoor();
+                NextStage(Stage.OutdoorWait);
+            }
+        }
+
+        private void SetupOutdoor()
+        {
+            Map map = Find.CurrentMap;
+            CellRect strip = FindClearRect(map, PartnerOffsets.Last() + 2, 3, outdoors: true);
+            IntVec3 origin = new IntVec3(strip.minX, 0, strip.minZ);
+            outdoorBeds.Clear();
+            outdoorPartners.Clear();
+            outdoorBeds.Add(SpawnBed(map, origin));
+            foreach (int offset in PartnerOffsets)
+                outdoorBeds.Add(SpawnBed(map, origin + new IntVec3(offset, 0, 0)));
+            outdoorPawn = MakePawn(map, outdoorBeds[0].Position, Gender.Male);
+            for (int i = 1; i < outdoorBeds.Count; i++)
+            {
+                Pawn partner = MakePawn(map, outdoorBeds[i].Position, Gender.Female);
+                outdoorPawn.relations.AddDirectRelation(PawnRelationDefOf.Lover, partner);
+                outdoorPartners.Add(partner);
+            }
+            List<Building_Bed> roomBeds = MakeRoom(map, 2);
+            indoorPawn = MakePawn(map, roomBeds[0].Position, Gender.Male);
+            indoorPartner = MakePawn(map, roomBeds[1].Position, Gender.Female);
+            indoorPawn.relations.AddDirectRelation(PawnRelationDefOf.Lover, indoorPartner);
+            LieDownAll(new[] { outdoorPawn }.Concat(outdoorPartners).ToList(), outdoorBeds);
+            LieDownAll(new[] { indoorPawn, indoorPartner }, roomBeds);
+            // Two lovers sharing a double bed outdoors.
+            CellRect sharedRect = FindClearRect(map, 4, 4, outdoors: true);
+            sharedBed = (Building_Bed)ThingMaker.MakeThing(DefDatabase<ThingDef>.GetNamed("DoubleBed"), ThingDefOf.WoodLog);
+            sharedBed.SetFaction(Faction.OfPlayer);
+            GenSpawn.Spawn(sharedBed, new IntVec3(sharedRect.minX + 1, 0, sharedRect.minZ + 1), map, Rot4.North, WipeMode.Vanish);
+            sharedA = MakePawn(map, sharedBed.GetSleepingSlotPos(0), Gender.Male);
+            sharedB = MakePawn(map, sharedBed.GetSleepingSlotPos(1), Gender.Female);
+            // Spouses: some ideoligions only let married lovers share a bed.
+            sharedA.relations.AddDirectRelation(PawnRelationDefOf.Spouse, sharedB);
+            LieDownAll(new[] { sharedA, sharedB }, new[] { sharedBed, sharedBed });
+            Log.Message(P + "outdoor strip at " + origin + ": " + outdoorPawn.LabelShort + " with partners " + Names(outdoorPartners) + " at 4, 10, 20, 40 cells; indoor room: " + indoorPawn.LabelShort + " + " + indoorPartner.LabelShort);
+        }
+
+        private void Step()
+        {
+            Map map = Find.CurrentMap;
+            int t = Now - stageTick;
+            switch (stage)
+            {
+                case Stage.OutdoorWait:
+                    if (t < 30 || (!AllInBed(stagePawns) && t < 600)) return;
+                    {
+                        if (!AllInBed(stagePawns)) { Finish("pawns not in bed: " + string.Join(", ", stagePawns.Select(p => p.LabelShort + "=" + (p.CurrentBed() != null)))); return; }
+                        Room room = outdoorBeds[0].GetRoom();
+                        bool sameRoom = outdoorBeds.All(b => b.GetRoom() == room);
+                        Outcome("outdoor-room", IsOutdoors(room) && sameRoom && !IsOutdoors(indoorPawn.CurrentBed().GetRoom()),
+                            "strip beds outdoors=" + IsOutdoors(room) + " (psychologically outdoors=" + room.PsychologicallyOutdoors + ", proper room=" + room.ProperRoom + "), all in one room=" + sameRoom
+                            + "; test room outdoors=" + IsOutdoors(indoorPawn.CurrentBed().GetRoom()));
+                        foreach ((string mode, int expected) in OutdoorExpectations)
+                        {
+                            SetSetting("outdoorBeds", "OutdoorBedsMode", mode);
+                            List<Pawn> offered = PartnersInRoom(outdoorPawn);
+                            List<Pawn> expectedPartners = outdoorPartners.Take(expected).ToList();
+                            bool exact = offered.Count == expected && expectedPartners.All(offered.Contains);
+                            List<Pawn> indoor = PartnersInRoom(indoorPawn);
+                            bool indoorOk = indoor.Count == 1 && indoor[0] == indoorPartner;
+                            Outcome("outdoor-" + mode, exact && indoorOk,
+                                "outdoors offered " + Names(offered) + " (expected the nearest " + expected + " of 4: " + Names(expectedPartners) + "); indoor room offered " + Names(indoor));
+                        }
+                        SetSetting("outdoorBeds", "OutdoorBedsMode", "EnclosedRoomsOnly");
+                        Job none = GiveLovinJob(outdoorPawn, 0);
+                        SetSetting("outdoorBeds", "OutdoorBedsMode", "AnyDistance");
+                        Job single = GiveLovinJob(outdoorPawn, 0);
+                        Outcome("outdoor-job-giver", none == null && single?.def.defName == "SRL_Lovin_Standard",
+                            "enclosed rooms only gives " + (none?.def.defName ?? "no job") + "; any distance gives " + (single?.def.defName ?? "no job") + " with " + single?.targetA.Pawn?.LabelShort);
+                        // Diagnostics: the giver picks one partner at random, so tally 40 calls and show each partner's checks.
+                        Dictionary<string, int> tally = new Dictionary<string, int>();
+                        for (int k = 0; k < 40; k++)
+                        {
+                            Job j = GiveLovinJob(outdoorPawn, 0);
+                            string key = j == null ? "null" : j.def.defName + ":" + j.targetA.Pawn?.LabelShort;
+                            tally[key] = tally.TryGetValue(key, out int n) ? n + 1 : 1;
+                        }
+                        Log.Message(P + "job-giver tally over 40 calls: " + string.Join(", ", tally.Select(kv => kv.Key + "=" + kv.Value)));
+                        Log.Message(P + "starter " + outdoorPawn.LabelShort + ": canBeAwake=" + outdoorPawn.health.capacities.CanBeAwake + " lovinTickLeft=" + (outdoorPawn.mindState.canLovinTick - Now) + " bed=" + (outdoorPawn.CurrentBed() != null) + " job=" + outdoorPawn.CurJobDef?.defName);
+                        foreach (Pawn op in outdoorPartners)
+                            Log.Message(P + "partner " + op.LabelShort + ": dist=" + op.Position.DistanceTo(outdoorPawn.Position).ToString("0.0") + " canBeAwake=" + op.health.capacities.CanBeAwake + " lovinTickLeft=" + (op.mindState.canLovinTick - Now)
+                                + " starterCanReserve=" + outdoorPawn.CanReserve(op) + " partnerCanReserveStarter=" + op.CanReserve(outdoorPawn)
+                                + " reserverOfPartner=" + map.reservationManager.FirstRespectedReserver(op, outdoorPawn)?.LabelShort + " reserverOfStarter=" + map.reservationManager.FirstRespectedReserver(outdoorPawn, op)?.LabelShort
+                                + " job=" + op.CurJobDef?.defName + " inBed=" + (op.CurrentBed() != null) + " downed=" + op.Downed + " mental=" + op.MentalStateDef?.defName);
+                        // Lovers sharing a bed outdoors count under every option, enclosed rooms only included.
+                        foreach (string mode in new[] { "EnclosedRoomsOnly", "WithinShortDistance", "AnyDistance" })
+                        {
+                            SetSetting("outdoorBeds", "OutdoorBedsMode", mode);
+                            List<Pawn> offered = PartnersInRoom(sharedA);
+                            Job shared = GiveLovinJob(sharedA, 0);
+                            Outcome("outdoor-shared-bed-" + mode, offered.Count == 1 && offered[0] == sharedB && shared?.def == JobDefOf.Lovin && shared.targetA.Pawn == sharedB,
+                                sharedA.LabelShort + " and " + sharedB.LabelShort + " in one double bed (outdoors=" + IsOutdoors(sharedBed.GetRoom()) + ", same bed=" + (sharedA.CurrentBed() == sharedB.CurrentBed() && sharedA.CurrentBed() == sharedBed)
+                                + "): offered " + Names(offered) + ", giver gives " + (shared?.def.defName ?? "no job") + " with " + shared?.targetA.Pawn?.LabelShort);
+                        }
+                        SetSetting("outdoorBeds", "OutdoorBedsMode", "AnyDistance");
+                    }
+                    ClearStagePawns();
+                    groupModeIndex = 0;
+                    NextStage(Stage.GroupSetup);
+                    return;
+
+                case Stage.GroupSetup:
+                    {
+                        // Vanilla remembers only the last 20 events of each kind; the 8-pawn group records 56 lovin' events.
+                        HistoryEventDefOf.GotLovin.maxRemembered = 1000;
+                        HistoryEventDefOf.GotLovin_NonSpouse.maxRemembered = 1000;
+                        SetSetting("groupOutcomes", "GroupOutcomeMode", GroupRuns[groupModeIndex].mode);
+                        if (groupModeIndex == 1)
+                        {
+                            // Diagnostic logging is on for this group run only; the rest of the run checks it stays silent while off.
+                            diagBeforeWindow = DiagTotal();
+                            SetDiagnostics(true);
+                            // This scenario runs without Harmony, so the report should say so.
+                            CallStatic("SameRoomLovin.SRL_Diagnostics", "Report");
+                            LogMessage report = DiagLines().LastOrDefault(m => m.text.StartsWith(D + "Diagnostic report"));
+                            Outcome("diagnostics-report-no-harmony", report != null && report.type == LogMessageType.Message && report.text.Contains("  Harmony isn't loaded, so no mod patches lovin' code with it.")
+                                && report.text.Contains("SRL_JobGiver_DoLovin_Primary [SameRoomLovin]") && !report.text.Contains("PROBLEM"),
+                                report == null ? "no report logged" : "report logged as " + report.type + "; Harmony line: " + report.text.Split('\n').FirstOrDefault(l => l.Contains("Harmony")));
+                        }
+                        int size = GroupRuns[groupModeIndex].size;
+                        List<Building_Bed> beds = MakeRoom(map, size);
+                        Pawn g = MakePawn(map, beds[0].Position, Gender.Male);
+                        for (int k = 1; k < size; k++)
+                            g.relations.AddDirectRelation(PawnRelationDefOf.Lover, MakePawn(map, beds[k].Position, Gender.Female));
+                        LieDownAll(stagePawns, beds);
+                        // Hold them on lovin' cooldown until the test's own giver call, so the game's hourly roll can't start
+                        // lovin' among them first and take the partners (seen once, explained by the diagnostic log).
+                        foreach (Pawn p in stagePawns) p.mindState.canLovinTick = Now + 100000;
+                        Log.Message(P + "group test " + RunLabel + ", groupOutcomes=" + GroupRuns[groupModeIndex].mode + ": starter " + g.LabelShort + " is the lover of " + Names(stagePawns.Skip(1)) + ", who are not lovers of each other");
+                    }
+                    NextStage(Stage.GroupWait);
+                    return;
+
+                case Stage.GroupWait:
+                    if (t < 30 || (!AllInBed(stagePawns) && t < 600)) return;
+                    {
+                        Pawn g = stagePawns[0], h = stagePawns[1], i = stagePawns[2];
+                        string mode = GroupRuns[groupModeIndex].mode;
+                        bool expectFull = mode == "Everyone";
+                        bool gateOk = GetsFullGroupOutcome(h, i) == expectFull && GetsFullGroupOutcome(i, h) == expectFull && GetsFullGroupOutcome(h, g) && GetsFullGroupOutcome(i, g);
+                        Outcome("group-gate-" + RunLabel, gateOk, "full outcome (and psychic bond chance) between the two non-lovers=" + GetsFullGroupOutcome(h, i) + " (expected " + expectFull + "); with the starter=" + GetsFullGroupOutcome(h, g));
+                        lovinBefore = EventCount(HistoryEventDefOf.GotLovin);
+                        nonSpouseBefore = EventCount(HistoryEventDefOf.GotLovin_NonSpouse);
+                        foreach (Pawn p in stagePawns) p.mindState.canLovinTick = 0;
+                        Job job = GiveLovinJob(g, 100);
+                        if (job == null || job.def.defName != "SRL_Lovin_Group_Primary" || job.targetQueueA?.Count != stagePawns.Count - 1) { Finish("the giver did not offer group lovin' with " + (stagePawns.Count - 1) + " partners: " + job?.def.defName + " partners=" + job?.targetQueueA?.Count); return; }
+                        g.jobs.StartJob(job, JobCondition.InterruptForced);
+                    }
+                    NextStage(Stage.GroupRunning);
+                    return;
+
+                case Stage.GroupRunning:
+                    {
+                        Pawn g = stagePawns[0];
+                        if (t == 30 && (g.CurJobDef?.defName != "SRL_Lovin_Group_Primary" || stagePawns.Skip(1).Any(p => p.CurJobDef?.defName != "SRL_Lovin_Group_Secondary")))
+                        {
+                            Finish("group lovin' was not running: " + string.Join(", ", stagePawns.Select(p => p.LabelShort + "=" + p.CurJobDef?.defName)));
+                            return;
+                        }
+                        if (g.CurJobDef?.defName == "SRL_Lovin_Group_Primary" && t < 4000) return;
+                    }
+                    NextStage(Stage.GroupEnding);
+                    return;
+
+                case Stage.GroupEnding:
+                    if (stagePawns.Skip(1).Any(p => p.CurJobDef?.defName == "SRL_Lovin_Group_Secondary") && t < 30) return;
+                    {
+                        Pawn g = stagePawns[0], h = stagePawns[1], i = stagePawns[2];
+                        List<Pawn> others = stagePawns.Skip(1).ToList();
+                        int n = stagePawns.Count;
+                        string mode = GroupRuns[groupModeIndex].mode;
+                        bool expectThought = mode != "LoversOnly";
+                        // Everyone gets the full outcome with everyone; otherwise only the starter's pairs do, both ways.
+                        int expectedEvents = mode == "Everyone" ? n * (n - 1) : 2 * (n - 1);
+                        int lovin = EventCount(HistoryEventDefOf.GotLovin) - lovinBefore;
+                        int nonSpouse = EventCount(HistoryEventDefOf.GotLovin_NonSpouse) - nonSpouseBefore;
+                        bool withStarter = others.All(p => LovinMemoryPartners(p).Contains(g) && LovinMemoryPartners(g).Contains(p));
+                        int otherPairs = 0, otherPairsRemembered = 0;
+                        foreach (Pawn a in others)
+                            foreach (Pawn b in others)
+                                if (a != b)
+                                {
+                                    otherPairs++;
+                                    if (LovinMemoryPartners(a).Contains(b)) otherPairsRemembered++;
+                                }
+                        int expectedRemembered = expectThought ? otherPairs : 0;
+                        bool cooldowns = stagePawns.All(p => p.mindState.canLovinTick > Now);
+                        Outcome("group-" + RunLabel, withStarter && otherPairsRemembered == expectedRemembered && lovin == expectedEvents && nonSpouse == expectedEvents && cooldowns,
+                            "everyone remembers lovin' with the starter=" + withStarter + "; the non-lovers remember each other in " + otherPairsRemembered + " of " + otherPairs + " pairs (expected " + expectedRemembered + "); "
+                            + "lovin' history events=" + lovin + ", non-spouse events=" + nonSpouse + " (expected " + expectedEvents + " each); cooldowns set=" + cooldowns);
+                        if (groupModeIndex == 1)
+                        {
+                            string G = g.LabelShort, H = h.LabelShort, I = i.LabelShort;
+                            string[] lines =
+                            {
+                                G + " rolled group lovin' (100% chance).",
+                                G + " starts group lovin' with ",
+                                G + "'s group lovin' ends with ",
+                                G + "'s group lovin' ended: Succeeded.",
+                                H + "'s part in " + G + "'s group lovin' ended: ",
+                                I + "'s part in " + G + "'s group lovin' ended: ",
+                            };
+                            List<string> missing = lines.Where(x => DiagCount(x) == 0).ToList();
+                            bool giverOk = LastDiag(G + " rolled group lovin'").Contains(H + " joins.") && LastDiag(G + " rolled group lovin'").Contains(I + " joins.");
+                            // One outcome message per member, each covering every other member.
+                            string gOut = LastDiag(D + G + "'s group lovin' outcomes."), hOut = LastDiag(D + H + "'s group lovin' outcomes."), iOut = LastDiag(D + I + "'s group lovin' outcomes.");
+                            string notLovers = ": only the mood thought (they aren't lovers, and group outcomes are set to MoodThoughtsForAll).";
+                            bool outcomesOk = gOut.Contains(" With " + H + ": the full outcome; pregnancy ") && gOut.Contains(" With " + I + ": the full outcome; pregnancy ")
+                                && hOut.Contains(" With " + G + ": the full outcome; pregnancy ") && hOut.Contains(" With " + I + notLovers)
+                                && iOut.Contains(" With " + G + ": the full outcome; pregnancy ") && iOut.Contains(" With " + H + notLovers)
+                                && new[] { gOut, hOut, iOut }.All(x => x.EndsWith(" at the earliest."));
+                            int outcomeMessages = new[] { G, H, I }.Sum(x => DiagCount(D + x + "'s group lovin' outcomes."));
+                            int perPair = new[] { G, H, I }.Sum(x => DiagCount(D + x + " gets lovin' with ") + DiagCount(D + x + " gets only the mood thought") + DiagCount(D + x + " gets nothing"));
+                            Outcome("diagnostics-group-lines", missing.Count == 0 && giverOk && outcomesOk && outcomeMessages == 3 && perPair == 0 && !LastDiag(D + G + "'s group lovin' ends with ").Contains("left early"),
+                                (missing.Count == 0 ? "all expected lines logged" : "missing: " + string.Join(" | ", missing)) + "; outcome messages=" + outcomeMessages + " (expected 3), per-pair lines=" + perPair + " (expected 0); "
+                                + LastDiag(G + " rolled group lovin'") + " || " + LastDiag(D + G + "'s group lovin' ends with ") + " || " + gOut + " || " + hOut);
+                        }
+                        if (groupModeIndex == 2)
+                        {
+                            SetDiagnostics(false);
+                            diagInWindow = DiagTotal();
+                            // What the group's end wrote: one outcome message and one job-end line per member, plus the starter's
+                            // summary. The per-pair version wrote n(n-1) outcome lines instead of n.
+                            string G = g.LabelShort;
+                            int outcomeMessages = stagePawns.Sum(p => DiagCount(D + p.LabelShort + "'s group lovin' outcomes."));
+                            int endedLines = DiagCount(D + G + "'s group lovin' ended: ") + others.Sum(p => DiagCount(D + p.LabelShort + "'s part in " + G + "'s group lovin' ended: "));
+                            int summary = DiagCount(D + G + "'s group lovin' ends with ");
+                            int perPair = stagePawns.Sum(p => DiagCount(D + p.LabelShort + " gets lovin' with ") + DiagCount(D + p.LabelShort + " gets only the mood thought") + DiagCount(D + p.LabelShort + " gets nothing"));
+                            bool everyoneListed = stagePawns.All(p => stagePawns.Where(q => q != p).All(q => LastDiag(D + p.LabelShort + "'s group lovin' outcomes.").Contains(" With " + q.LabelShort + ": the full outcome; ")));
+                            int longest = stagePawns.Max(p => LastDiag(D + p.LabelShort + "'s group lovin' outcomes.").Length);
+                            int written = outcomeMessages + endedLines + summary;
+                            Outcome("diagnostics-big-group", outcomeMessages == n && endedLines == n && summary == 1 && perPair == 0 && everyoneListed,
+                                "group of " + n + ": the end wrote " + written + " messages (expected " + (2 * n + 1) + "; one per pair would be " + (n * (n - 1) + n + 1) + "): outcome messages=" + outcomeMessages
+                                + ", job-end lines=" + endedLines + ", summaries=" + summary + ", per-pair lines=" + perPair + "; every message lists every other member=" + everyoneListed
+                                + "; longest outcome message " + longest + " chars; e.g. " + LastDiag(D + G + "'s group lovin' outcomes."));
+                        }
+                    }
+                    ClearStagePawns();
+                    groupModeIndex++;
+                    NextStage(groupModeIndex < GroupRuns.Length ? Stage.GroupSetup : Stage.Persistence);
+                    return;
+
+                case Stage.Persistence:
+                    {
+                        Mod mod = SrlMod();
+                        SetSetting("groupOutcomes", "GroupOutcomeMode", "LoversOnly");
+                        SetSetting("outdoorBeds", "OutdoorBedsMode", "WithinMediumDistance");
+                        SettingField("groupChance").SetValue(null, 5);
+                        mod.WriteSettings();
+                        string file = (string)typeof(LoadedModManager).GetMethod("GetSettingsFilename", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, new object[] { mod.Content.FolderName, mod.GetType().Name });
+                        string xml = File.ReadAllText(file);
+                        bool written = xml.Contains("<SRL_group_outcomes>LoversOnly</SRL_group_outcomes>") && xml.Contains("<SRL_outdoor_beds>WithinMediumDistance</SRL_outdoor_beds>");
+                        bool quietWhileOff = diagBeforeWindow == 0 && diagInWindow >= 0 && DiagTotal() == diagInWindow;
+                        Outcome("diagnostics-off-quiet", quietWhileOff,
+                            "diagnostic lines before switching it on=" + diagBeforeWindow + " (expected 0); after switching it off again=" + (DiagTotal() - diagInWindow) + " (expected 0)");
+                        SetDiagnostics(true);
+                        mod.WriteSettings();
+                        bool diagWritten = File.ReadAllText(file).Contains("<SRL_diagnostic_logging>True</SRL_diagnostic_logging>");
+                        SetDiagnostics(false);
+                        typeof(LoadedModManager).GetMethod("ReadModSettings").MakeGenericMethod(ModType("SameRoomLovin.SRL_Settings")).Invoke(null, new object[] { mod.Content.FolderName, mod.GetType().Name });
+                        string diagRead = GetSetting("diagnosticLogging");
+                        SetDiagnostics(false);
+                        Outcome("diagnostics-setting-saved", diagWritten && diagRead == "True", "written=" + diagWritten + "; read back=" + diagRead);
+                        SetSetting("groupOutcomes", "GroupOutcomeMode", "Everyone");
+                        SetSetting("outdoorBeds", "OutdoorBedsMode", "AnyDistance");
+                        typeof(LoadedModManager).GetMethod("ReadModSettings").MakeGenericMethod(ModType("SameRoomLovin.SRL_Settings")).Invoke(null, new object[] { mod.Content.FolderName, mod.GetType().Name });
+                        string readGroup = GetSetting("groupOutcomes"), readOutdoor = GetSetting("outdoorBeds");
+                        Outcome("settings-saved", written && readGroup == "LoversOnly" && readOutdoor == "WithinMediumDistance",
+                            "written to " + Path.GetFileName(file) + "=" + written + "; read back groupOutcomes=" + readGroup + " outdoorBeds=" + readOutdoor);
+                        SetSetting("groupOutcomes", "GroupOutcomeMode", "Everyone");
+                        SetSetting("outdoorBeds", "OutdoorBedsMode", "AnyDistance");
+                        mod.WriteSettings();
+                        int runErrors = ErrorCount() - runErrorBaseline;
+                        Outcome("no-errors", runErrors == 0, runErrors + " error(s) logged during the whole run");
+                    }
+                    Finish("all stages ran");
+                    return;
+            }
+        }
+
+        private void Finish(string reason)
+        {
+            if (finished) return;
+            finished = true;
+            stage = Stage.Done;
+            quitRequested = true;
+            if (reason != "all stages ran") anyFail = true;
+            List<string> errors = Log.Messages.ToList().Where(m => m.type == LogMessageType.Error).Skip(runErrorBaseline).Take(5).Select(m => m.text.Split('\n')[0]).ToList();
+            foreach (string e in errors)
+                Log.Message(P + "error seen: " + e);
+            Log.Message(P + "RESULT " + (anyFail ? "FAIL" : "PASS") + " scenario=settings tests=" + outcomes.Count + " failed=" + outcomes.Count(o => o.Contains(" FAIL: ")) + " : " + reason);
+        }
+    }
+}
