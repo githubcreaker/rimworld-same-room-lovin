@@ -582,6 +582,18 @@ namespace SRLTest
                                              && SameSet(Partners(e), f, g) && SameSet(Partners(f), e, g) && SameSet(Partners(g), e, f) && (bystander == null || Partners(bystander).Count == 0);
                         Outcome("current-lovin-partners", partnersRight,
                             string.Join(", ", pawns.Select(p => p.LabelShort + "=" + Names(Partners(p)))) + (bystander == null ? "" : "; bystander " + bystander.LabelShort + "=" + Names(Partners(bystander))));
+                        // Called through a delegate, as a mod would after looking the method up once, so only the
+                        // method's own allocations count. A pawn not in lovin', and null, get no new list.
+                        Pawn idle = Find.CurrentMap.mapPawns.AllPawnsSpawned.FirstOrDefault(p => !pawns.Contains(p) && !InLovin(p));
+                        var current = (Func<Pawn, IReadOnlyList<Pawn>>)Delegate.CreateDelegate(typeof(Func<Pawn, IReadOnlyList<Pawn>>),
+                            ApiTestRegistration.Api.GetMethod("CurrentLovinPartners", BindingFlags.Public | BindingFlags.Static));
+                        int found = current(idle).Count + current(null).Count;
+                        long before = GC.GetAllocatedBytesForCurrentThread();
+                        for (int i = 0; i < 1000; i++) found += current(idle).Count + current(null).Count;
+                        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+                        Outcome("current-lovin-partners-no-garbage", idle != null && found == 0 && allocated == 0,
+                            "2,000 calls for " + (idle?.LabelShort ?? "(no pawn out of lovin')") + ", not in lovin', and for null: " + found + " partners, " + allocated
+                            + " bytes allocated (0 and 0 expected)");
                     }
                     if (t <= 30 || (pawns.Any(InLovin) && t < 6000)) return;
                     {

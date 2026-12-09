@@ -130,7 +130,7 @@ The methods of `SameRoomLovinAPI`:
 | `AddLovinFinished(string owner, Action<Pawn, IReadOnlyList<Pawn>> finished)` | Called when one of this mod's lovin' jobs ends, once for each pawn that got the full outcome (the mood memory, the cooldown and a pregnancy roll), after it, with the pawns it got it with. |
 | `AddPregnancyHandler(string owner, Func<Pawn, Pawn, bool> handled)` | Called where this mod would roll pregnancy, with the pawn and its partner. Return true when you have dealt with pregnancy, so this mod doesn't roll, or false to leave it the roll. |
 | `bool IsLovinJob(JobDef def)` | True for vanilla's lovin' job and this mod's three. |
-| `IReadOnlyList<Pawn> CurrentLovinPartners(Pawn pawn)` | Who is in lovin' with the pawn right now, in vanilla's job or this mod's: its partner, or everyone else still in its group (not all of whom need be its lovers). Empty when it isn't in lovin', and once its partner's side of the lovin' has ended, even before its own job ends at its next tick. |
+| `IReadOnlyList<Pawn> CurrentLovinPartners(Pawn pawn)` | Who is in lovin' with the pawn right now, in vanilla's job or this mod's: its partner, or everyone else still in its group (not all of whom need be its lovers). Empty when it isn't in lovin', and once its partner's side of the lovin' has ended, even before its own job ends at its next tick. The list is read-only and may be shared, so copy it to keep or change it. |
 
 Things to know:
 

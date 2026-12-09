@@ -42,7 +42,8 @@ Scenarios (all of them when none is given):
   settings         the settings page, defaults, saving, translations, diagnostics
   german           the settings scenario in German, with a test-only translation of one key
   compat           vanilla's job for shared beds; cooldown and job giver patches (needs Harmony)
-  reservations     reservations during group lovin': beds, a partner who leaves, and the starter
+  reservations     reservations during group lovin': beds, partners who leave, the starter, and a save and
+                   reload of a group as v1.4.0 saved it
   brokentree, tagtree, subtree
                    the diagnostic report's think-tree check, with a test mod that rearranges the tree
   api              SameRoomLovinAPI, used by reflection as other mods would, through a save and reload

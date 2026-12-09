@@ -161,6 +161,31 @@ namespace SameRoomLovin
             return partner != null && partner.CurJob != null && partner.CurJob.def == SRL_JobDefOf.SRL_Lovin_Group_Secondary && partner.CurJob.targetA.Thing == pawn;
         }
 
+        /// <summary>
+        /// Why <paramref name="partner"/> can't join this pawn's group lovin' in <paramref name="bed"/> now, or null if it
+        /// can. Asked when the group starts, as the job giver's checks may be out of date by then.
+        /// </summary>
+        private string WhyCantJoin(Pawn partner, Building_Bed bed)
+        {
+            if (partner == null || bed == null || !partner.Spawned || !bed.Spawned || partner.Map != pawn.Map)
+            {
+                return "they or their bed are no longer here";
+            }
+            if (partner.CurrentBed() != bed)
+            {
+                return "they have left their bed";
+            }
+            if (SameRoomLovinAPI.IsLovinJob(partner.CurJobDef))
+            {
+                return "they are in lovin' already";
+            }
+            if (!partner.CanReserve(bed, bed.SleepingSlotsCount, 0))
+            {
+                return SRL_Diagnostics.Enabled ? "their bed is reserved by " + SRL_Diagnostics.ReservedBy(partner, bed) : "bed reserved";
+            }
+            return null;
+        }
+
         /// <summary>Whether any partner is still in this pawn's group lovin'. Checked every tick, so it builds no list.</summary>
         private bool AnyActivePartner()
         {
@@ -253,33 +278,84 @@ namespace SameRoomLovin
                 ticksLeft = SRL_LovinUtility.RandomLovinDurationTicks();
                 List<LocalTargetInfo> partners = job.GetTargetQueue(TargetIndex.A);
                 List<LocalTargetInfo> beds = job.GetTargetQueue(TargetIndex.B);
-                // Only partners who actually join are in the group each of them is given.
-                List<LocalTargetInfo> joining = new List<LocalTargetInfo>();
-                List<LocalTargetInfo> joiningBeds = new List<LocalTargetInfo>();
+                // A partner can leave its bed between the job giver's choice and now, and another pawn can then
+                // reserve the bed, so each is checked again before it is asked, as the pair job checks its partner.
+                List<Pawn> joining = new List<Pawn>();
+                List<Building_Bed> joiningBeds = new List<Building_Bed>();
                 for (int i = 0; i < partners.Count && i < beds.Count; i++)
                 {
-                    if (partners[i].Pawn != null && beds[i].Thing != null)
+                    Pawn partner = partners[i].Pawn;
+                    Building_Bed bed = beds[i].Thing as Building_Bed;
+                    string problem = WhyCantJoin(partner, bed);
+                    if (problem == null)
                     {
-                        joining.Add(partners[i]);
-                        joiningBeds.Add(beds[i]);
+                        joining.Add(partner);
+                        joiningBeds.Add(bed);
+                    }
+                    else if (SRL_Diagnostics.Enabled)
+                    {
+                        SRL_Diagnostics.Write(SRL_Diagnostics.Name(partner) + " can't join " + SRL_Diagnostics.Name(pawn) + "'s group lovin': " + problem + ".");
                     }
                 }
                 List<LocalTargetInfo> group = new List<LocalTargetInfo> { pawn };
-                group.AddRange(joining);
+                group.AddRange(joining.Select(p => (LocalTargetInfo)p));
+                List<Pawn> joined = new List<Pawn>();
+                List<LocalTargetInfo> joinedBeds = new List<LocalTargetInfo>();
                 for (int i = 0; i < joining.Count; i++)
                 {
-                    Pawn partner = joining[i].Pawn;
                     Job newJob = JobMaker.MakeJob(SRL_JobDefOf.SRL_Lovin_Group_Secondary, pawn, joiningBeds[i]);
                     newJob.targetQueueA = new List<LocalTargetInfo>(group);
-                    partner.jobs.StartJob(newJob, JobCondition.InterruptForced);
+                    joining[i].jobs.StartJob(newJob, JobCondition.InterruptForced);
+                    // Not a check that the partner's current job is this one: a job that fails to start goes back to the
+                    // game's pool, and the job the partner gets next can be the same object.
+                    if (IsActivePartner(joining[i]))
+                    {
+                        joined.Add(joining[i]);
+                        joinedBeds.Add(joiningBeds[i]);
+                    }
+                }
+                // Only partners who joined stay in this job and in each partner's group, and only they are reserved.
+                if (joined.Count < partners.Count)
+                {
+                    foreach (LocalTargetInfo target in partners)
+                    {
+                        Pawn partner = target.Pawn;
+                        if (partner != null && !joined.Contains(partner) && pawn.Map.reservationManager.ReservedBy(partner, pawn, job))
+                        {
+                            pawn.Map.reservationManager.Release(partner, pawn, job);
+                        }
+                    }
+                    job.targetQueueA = joined.Select(p => (LocalTargetInfo)p).ToList();
+                    job.targetQueueB = joinedBeds;
+                }
+                if (joined.Count < joining.Count)
+                {
+                    List<LocalTargetInfo> joinedGroup = new List<LocalTargetInfo>(job.targetQueueA);
+                    joinedGroup.Insert(0, pawn);
+                    foreach (Pawn partner in joined)
+                    {
+                        partner.CurJob.targetQueueA = new List<LocalTargetInfo>(joinedGroup);
+                    }
+                }
+                if (joined.Count == 0)
+                {
+                    if (SRL_Diagnostics.Enabled)
+                    {
+                        SRL_Diagnostics.Write(SRL_Diagnostics.Name(pawn) + "'s group lovin' can't start: no partner could join.");
+                    }
+                    EndJobWith(JobCondition.Incompletable);
+                    return;
+                }
+                foreach (Pawn partner in joined)
+                {
                     Find.HistoryEventsManager.RecordEvent(new HistoryEvent(HistoryEventDefOf.InitiatedLovin, pawn.Named(HistoryEventArgsNames.Doer)));
                     SRL_LovinUtility.TryCreatePsychicBond(pawn, partner);
                 }
-                float longer = SRL_ModHooks.LovinDurationFactor(pawn, joining.Select(t => t.Pawn));
+                float longer = SRL_ModHooks.LovinDurationFactor(pawn, joined);
                 ticksLeft = (int)(ticksLeft * longer);
                 if (SRL_Diagnostics.Enabled)
                 {
-                    SRL_Diagnostics.Write(SRL_Diagnostics.Name(pawn) + " starts group lovin' with " + SRL_Diagnostics.Names(joining.Select(t => t.Pawn)) + ", for " + SRL_Diagnostics.Hours(ticksLeft)
+                    SRL_Diagnostics.Write(SRL_Diagnostics.Name(pawn) + " starts group lovin' with " + SRL_Diagnostics.Names(joined) + ", for " + SRL_Diagnostics.Hours(ticksLeft)
                         + SRL_ModHooks.DescribeDurationFactor(longer) + ".");
                 }
             };
@@ -344,6 +420,27 @@ namespace SameRoomLovin
         private TargetIndex BedInd = TargetIndex.B;
 
         private Pawn initiator => (Pawn)(Thing)job.GetTarget(InitiatorInd);
+
+        /// <summary>
+        /// Whether this job's hold on its bed has been checked since the job started or was loaded. Not saved: v1.4.0
+        /// and earlier didn't reserve the bed, and a job loaded from their saves resumes without
+        /// <see cref="TryMakePreToilReservations"/>, so each job checks once.
+        /// </summary>
+        private bool bedChecked;
+
+        /// <summary>
+        /// Makes sure this pawn holds its bed, reserving it if no one does. False if another pawn holds it, which can
+        /// only happen to a job loaded from a v1.4.0 or earlier save.
+        /// </summary>
+        private bool HoldBed()
+        {
+            Building_Bed bed = job.GetTarget(BedInd).Thing as Building_Bed;
+            if (bed == null || pawn.Map.reservationManager.ReservedBy(bed, pawn, job))
+            {
+                return true;
+            }
+            return pawn.Reserve(bed, job, bed.SleepingSlotsCount, 0, null, errorOnFailed: false);
+        }
 
         public override void ExposeData()
         {
@@ -426,6 +523,20 @@ namespace SameRoomLovin
             toil2.FailOn(() => !InitiatorStillLeading());
             toil2.AddPreTickAction(delegate
             {
+                if (!bedChecked)
+                {
+                    bedChecked = true;
+                    if (!HoldBed())
+                    {
+                        if (SRL_Diagnostics.Enabled)
+                        {
+                            SRL_Diagnostics.Write(SRL_Diagnostics.Name(pawn) + " leaves " + SRL_Diagnostics.Name(initiator) + "'s group lovin': " + SRL_Diagnostics.Name(pawn) + "'s bed is reserved by "
+                                + SRL_Diagnostics.ReservedBy(pawn, job.GetTarget(BedInd).Thing) + ".");
+                        }
+                        EndJobWith(JobCondition.Incompletable);
+                        return;
+                    }
+                }
                 ticksLeft--;
                 if (ticksLeft <= 0)
                 {
