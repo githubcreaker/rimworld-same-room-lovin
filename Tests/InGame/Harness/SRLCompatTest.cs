@@ -251,6 +251,9 @@ namespace SRLTest
             for (int i = 0; i < pawns.Count; i++) pawns[i].ownership.ClaimBedIfNonMedical(beds[i]);
             foreach (Pawn p in pawns) p.jobs.StopAll();
             for (int i = 0; i < pawns.Count; i++) pawns[i].jobs.StartJob(JobMaker.MakeJob(JobDefOf.LayDown, beds[i]), JobCondition.InterruptForced);
+            // Held off until the checks: the game's own lovin' chance could otherwise start lovin' while the pawns settle in,
+            // and every check would then find the partner in lovin' already.
+            foreach (Pawn p in pawns) p.mindState.canLovinTick = Now + 10000000;
             Log.Message(P + "room at " + rect + ": " + a.LabelShort + " + " + b.LabelShort + " (spouses) share a double bed; " + c.LabelShort + " + " + d.LabelShort + " (lovers) in single beds; " + cleared);
             NextStage(Stage.Wait);
         }
@@ -264,6 +267,8 @@ namespace SRLTest
                     if (t < 30 || (pawns.Any(p => p.CurrentBed() == null) && t < 600)) return;
                     {
                         if (pawns.Any(p => p.CurrentBed() == null)) { Finish("pawns not in bed: " + string.Join(", ", pawns.Select(p => p.LabelShort + "=" + (p.CurrentBed() != null)))); return; }
+                        // The checks and the jobs they start all run in this tick, so the game's own lovin' can't come between.
+                        foreach (Pawn p in pawns) p.mindState.canLovinTick = 0;
 
                         List<Job> shared = GiveMany(a), sharedOther = GiveMany(b);
                         bool sharedOk = shared.Count(j => j != null) >= Calls / 2 && shared.All(j => j == null || (j.def == JobDefOf.Lovin && j.targetA.Pawn == b && j.targetB.Thing == doubleBed))
