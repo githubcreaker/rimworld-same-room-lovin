@@ -263,8 +263,8 @@ namespace SRLTest
             bool textOk = english
                 ? chance == "Group Lovin' Chance: 5%" && longLabel == "Outdoors within a long distance (24 cells)"
                 : chance == "Gruppen-Lovin'-Chance: 5 %" && !"SRL_OutdoorBeds_WithinLongDistance".CanTranslate() && longLabel.Contains("24") && !longLabel.Contains("SRL_");
-            Outcome("translations", srlKeys.Count == 31 && textOk,
-                "language " + LanguageDatabase.activeLanguage.folderName + "; " + srlKeys.Count + " SRL_ keys in English (expected 31); group chance label '" + chance + "'; long-distance label '" + longLabel + "'");
+            Outcome("translations", srlKeys.Count == 32 && textOk,
+                "language " + LanguageDatabase.activeLanguage.folderName + "; " + srlKeys.Count + " SRL_ keys in English (expected 32); group chance label '" + chance + "'; long-distance label '" + longLabel + "'");
             stage = Stage.Ui;
         }
 

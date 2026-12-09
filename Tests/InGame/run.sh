@@ -322,10 +322,11 @@ run_scenario() {
   local result="$RESULTS/player-$scenario.log" mod_arg=() window_arg=()
   read -r harness diag lang _ mods <<<"$(plan "$scenario")"
   if [ -n "$headless" ]; then
-    # A headless game never runs the UI's drawing code (OnGUI) and doesn't draw pawns. The settings scenario draws the
-    # settings page, and the yayo scenario reads what Yayo's Animation works out as pawns are drawn.
+    # A headless game never runs the UI's drawing code (OnGUI) and doesn't draw pawns. The settings and removal-prep
+    # scenarios draw the settings page, and the yayo scenario reads what Yayo's Animation works out as pawns are drawn.
     case "$harness" in
       settings) echo "  in a window: it draws the settings page" ;;
+      removal-prep) echo "  in a window: it draws the settings page as at the title screen" ;;
       yayo) echo "  in a window: it checks pawns as they are drawn" ;;
       *) window_arg=(-Headless) ;;
     esac

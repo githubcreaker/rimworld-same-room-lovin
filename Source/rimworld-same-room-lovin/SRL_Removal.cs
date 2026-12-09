@@ -11,7 +11,8 @@ namespace SameRoomLovin
     /// by their own def and driver (see <see cref="SRL_JobSaving"/>), and a save made during them leaves those pawns with
     /// a broken job once this mod is gone. While the setting is on, this mod starts no lovin' of its own and ends any
     /// already in progress, so a save made then loads cleanly without it. Lovers sharing a bed still get vanilla's
-    /// lovin', which the game saves itself. The setting isn't saved, so it is off whenever the game starts.
+    /// lovin', which the game saves itself. The setting isn't saved, can be turned on only while a game is loaded, and is
+    /// turned off whenever a game is loaded or started.
     /// </summary>
     internal static class SRL_Removal
     {
@@ -19,6 +20,12 @@ namespace SameRoomLovin
 
         /// <summary>Whether the setting is shown: only when this mod's lovin' jobs are saved by their own def and driver.</summary>
         internal static bool Shown => !SRL_JobSaving.Active;
+
+        /// <summary>
+        /// Whether the setting can be turned on: when it is shown and a game is loaded. It applies only to the game in
+        /// progress, and loading a game turns it off, so at the title screen the settings say to load the game first.
+        /// </summary>
+        internal static bool CanTurnOn => Shown && Current.ProgramState == ProgramState.Playing;
 
         internal static bool Preparing => SRL_Settings.prepareRemoval && Shown;
 

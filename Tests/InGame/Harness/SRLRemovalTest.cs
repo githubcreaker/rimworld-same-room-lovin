@@ -61,6 +61,17 @@ namespace SRLTest
         public static bool PrepareShown() =>
             (bool)ModType("SameRoomLovin.SRL_Removal").GetProperty("Shown", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
 
+        // Whether the setting's checkbox is offered, for the given program state (Entry is the title screen). Restored at once.
+        public static bool PrepareCanTurnOn(ProgramState state)
+        {
+            ProgramState was = Current.ProgramState;
+            Current.ProgramState = state;
+            try { return (bool)ModType("SameRoomLovin.SRL_Removal").GetProperty("CanTurnOn", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static).GetValue(null); }
+            finally { Current.ProgramState = was; }
+        }
+
+        public static Mod SrlMod() => LoadedModManager.ModHandles.First(m => m.GetType().FullName == "SameRoomLovin.SRL_Mod");
+
         // The status line about Harmony from the hooks part of the diagnostic report, or why there is none.
         public static string HarmonyLine()
         {
@@ -477,12 +488,14 @@ namespace SRLTest
         private const int Calls = 40, WatchTicks = 2500;
         private const string EndReason = "this mod is being prepared for removal";
 
-        private enum Stage { Start, Wait, Running, SaveOther, Ending, Watch, Saving, Off, LoadingOther, AfterLoadOther, OtherCheck, Done }
+        private enum Stage { Start, TitleScreen, Wait, Running, SaveOther, Ending, Watch, Saving, Off, LoadingOther, AfterLoadOther, OtherCheck, Done }
         private const string OtherSaveName = "srltest-removal-prep-other";
 
         private static Stage stage = Stage.Start;
         private static int stageTick, runErrorBaseline, quitFrame, pausedAt, endFrames, loadedAt, otherFrames;
         private static bool onAfterLoad;
+        private static int titleFrames, titleErrorBaseline;
+        private static TitleScreenSettingsDialog titleDialog;
         // The loadID of each job in this mod's lovin' in the other save, by pawn.
         private static readonly Dictionary<int, int> otherJobs = new Dictionary<int, int>();
         private static bool anyFail, finished, quitRequested;
@@ -540,6 +553,7 @@ namespace SRLTest
             try
             {
                 if (stage == Stage.Start) Start();
+                else if (stage == Stage.TitleScreen) TitleScreenStep();
                 else if (stage == Stage.SaveOther) SaveOtherThenTurnOn();
                 else if (stage == Stage.Ending) Ending();
                 else if (stage == Stage.Saving) Saving();
@@ -592,7 +606,69 @@ namespace SRLTest
             bool shown = PrepareShown(), on = Preparing;
             Outcome("setting-shown", harmonyLine.Contains("]: not loaded") && shown && !on && settingsLine.EndsWith(", prepare to remove this mod off"),
                 harmonyLine + "; shown=" + shown + ", on=" + on + " (expected shown and off); report: " + settingsLine.Trim());
+            titleFrames = 0;
+            stage = Stage.TitleScreen; // GameComponentUpdate opens the settings page, drawn as at the title screen
+        }
 
+        // The settings page as drawn at the title screen: the program state is Entry while its contents are drawn, and
+        // Playing again right after.
+        private sealed class TitleScreenSettingsDialog : Dialog_ModSettings
+        {
+            public int Drawn;
+            public bool StateRestored = true;
+
+            public TitleScreenSettingsDialog(Mod mod) : base(mod) { }
+
+            public override void DoWindowContents(UnityEngine.Rect inRect)
+            {
+                Drawn++;
+                ProgramState was = Current.ProgramState;
+                Current.ProgramState = ProgramState.Entry;
+                try { base.DoWindowContents(inRect); }
+                finally
+                {
+                    Current.ProgramState = was;
+                    StateRestored &= Current.ProgramState == ProgramState.Playing;
+                }
+            }
+        }
+
+        // With the setting left on from an earlier game, as it would be after going back to the title screen: the page
+        // there offers no checkbox, only a line saying to load the game first. The screenshot shows it.
+        private void TitleScreenStep()
+        {
+            titleFrames++;
+            if (titleFrames == 1)
+            {
+                titleErrorBaseline = Errors().Count;
+                Preparing = true;
+                titleDialog = new TitleScreenSettingsDialog(SrlMod());
+                Find.WindowStack.Add(titleDialog);
+            }
+            else if (titleFrames == 90)
+            {
+                ScreenshotTaker.TakeNonSteamShot("srl-settings-title");
+                Log.Message(P + "screenshot requested: " + GenFilePaths.ScreenshotFolderPath + "/srl-settings-title.png");
+            }
+            else if (titleFrames == 150)
+            {
+                bool open = Find.WindowStack.IsOpen(titleDialog);
+                Find.WindowStack.TryRemove(titleDialog, doCloseSound: false);
+                Preparing = false;
+                int errors = Errors().Count - titleErrorBaseline;
+                bool inGame = PrepareCanTurnOn(ProgramState.Playing), atTitle = PrepareCanTurnOn(ProgramState.Entry);
+                string note = "SRL_PrepareRemoval_LoadGameFirst".Translate();
+                // run.sh draws this scenario in a window even with --headless: a headless game draws no UI.
+                Outcome("title-screen", inGame && !atTitle && open && titleDialog.Drawn > 0 && titleDialog.StateRestored && errors == 0 && note.StartsWith("Prepare to remove this mod - "),
+                    "checkbox offered in a game " + inGame + " (expected true), at the title screen " + atTitle + " (expected false, the page says '" + note + "' instead); "
+                    + "settings page drawn as at the title screen " + titleDialog.Drawn + " time(s) over 150 frames, open " + open + ", program state restored " + titleDialog.StateRestored
+                    + ", errors while drawing " + errors);
+            }
+            else if (titleFrames > 150) BuildRoomAndWait();
+        }
+
+        private void BuildRoomAndWait()
+        {
             pawns.Clear();
             pawns.AddRange(BuildRoom(out string room));
             a = pawns[0]; b = pawns[1]; c = pawns[2]; d = pawns[3]; e = pawns[4]; f = pawns[5]; g = pawns[6];

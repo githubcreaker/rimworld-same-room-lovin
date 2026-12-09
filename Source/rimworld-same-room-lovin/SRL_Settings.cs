@@ -144,7 +144,18 @@ namespace SameRoomLovin
             if (SRL_Removal.Shown)
             {
                 listingStandard.GapLine();
-                listingStandard.CheckboxLabeled("SRL_PrepareRemoval".Translate(), ref prepareRemoval, "SRL_PrepareRemoval_Desc".Translate());
+                if (SRL_Removal.CanTurnOn)
+                {
+                    listingStandard.CheckboxLabeled("SRL_PrepareRemoval".Translate(), ref prepareRemoval, "SRL_PrepareRemoval_Desc".Translate());
+                }
+                else
+                {
+                    // At the title screen: the setting applies only to the game in progress, and loading one turns it
+                    // off, so a box ticked here would do nothing.
+                    GUI.color = Color.gray;
+                    listingStandard.Label("SRL_PrepareRemoval_LoadGameFirst".Translate(), tooltip: "SRL_PrepareRemoval_Desc".Translate());
+                    GUI.color = Color.white;
+                }
             }
             listingStandard.End();
         }
