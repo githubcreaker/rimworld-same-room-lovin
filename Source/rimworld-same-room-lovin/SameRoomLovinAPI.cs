@@ -91,7 +91,8 @@ namespace SameRoomLovin
 
         /// <summary>
         /// Adds a check on whether a pawn may start lovin'. This mod's job giver asks it before any lovin' it gives:
-        /// in separate beds, in groups, and in a shared bed (before it hands that to vanilla's lovin' job giver).
+        /// in separate beds, in groups, and in a shared bed (before it hands that to vanilla's lovin' job giver). Group
+        /// lovin' asks it again as it starts, with the pawn still lying in its bed.
         /// <paramref name="whyNot"/> gets the pawn that would start lovin', and returns null to allow it, or a short
         /// reason not to, which diagnostic logging writes to the log. <paramref name="owner"/> is your mod's package ID.
         /// </summary>
@@ -101,7 +102,8 @@ namespace SameRoomLovin
         }
 
         /// <summary>
-        /// Adds a check on whether a lover may be chosen for lovin', alone or as one of a group. <paramref name="whyNot"/>
+        /// Adds a check on whether a lover may be chosen for lovin', alone or as one of a group. Group lovin' asks it
+        /// again for each partner as it starts, with the starter still lying in its bed. <paramref name="whyNot"/>
         /// gets the pawn starting lovin' and the lover, and returns null to allow it, or a short reason not to, which
         /// diagnostic logging writes to the log. <paramref name="owner"/> is your mod's package ID.
         /// </summary>

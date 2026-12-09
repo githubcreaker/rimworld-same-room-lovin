@@ -42,50 +42,39 @@ namespace SameRoomLovin
             {
                 return null;
             }
+            float outdoorRange = OutdoorRangeIn(room);
             IEnumerable<Building_Bed> RoomBeds;
-            float outdoorRange = float.PositiveInfinity;
-            if (IsOutdoors(room))
+            if (!IsOutdoors(room))
             {
-                outdoorRange = SRL_Settings.OutdoorRange(SRL_Settings.outdoorBeds);
-                // When beds outdoors don't count, lovers sharing this pawn's bed still do: this mod's think-tree patch
-                // replaces vanilla's lovin', so nothing else would give it to them.
-                RoomBeds = outdoorRange <= 0f ? new[] { building_Bed } : BedsInRoom(pawn.Map, room);
+                RoomBeds = room.ContainedBeds;
             }
             else
             {
-                RoomBeds = room.ContainedBeds;
+                // When beds outdoors don't count, lovers sharing this pawn's bed still do: this mod's think-tree patch
+                // replaces vanilla's lovin', so nothing else would give it to them. WhyBedRuledOut would rule the
+                // other beds out anyway; this skips looking for them.
+                RoomBeds = outdoorRange <= 0f ? new[] { building_Bed } : BedsInRoom(pawn.Map, room);
             }
             Dictionary<Pawn, Building_Bed> curOccupants = new Dictionary<Pawn, Building_Bed>();
             foreach (Building_Bed bed in RoomBeds)
             {
-                // Patients in hospital beds are left alone, as vanilla does for the pawn starting lovin'.
-                if (bed.Medical)
+                string bedRuledOut = WhyBedRuledOut(building_Bed, bed, outdoorRange);
+                if (bedRuledOut != null)
                 {
                     if (ruledOut != null)
                     {
-                        SRL_Diagnostics.RuleOutBed(pawn, bed, ruledOut, "in a hospital bed");
-                    }
-                    continue;
-                }
-                if (bed != building_Bed && !float.IsPositiveInfinity(outdoorRange) && !bed.Position.InHorDistOf(building_Bed.Position, outdoorRange))
-                {
-                    if (ruledOut != null)
-                    {
-                        SRL_Diagnostics.RuleOutBed(pawn, bed, ruledOut, "in a bed outdoors " + Mathf.RoundToInt(bed.Position.DistanceTo(building_Bed.Position))
-                            + " cells away; the outdoor-beds setting allows " + Mathf.RoundToInt(outdoorRange));
+                        SRL_Diagnostics.RuleOutBed(pawn, bed, ruledOut, bedRuledOut);
                     }
                     continue;
                 }
                 foreach (Pawn curOccupant in bed.CurOccupants)
                 {
-                    if (curOccupant == pawn || !LovePartnerRelationUtility.LovePartnerRelationExists(pawn, curOccupant))
+                    if (curOccupant == pawn)
                     {
                         continue;
                     }
-                    // GetLovinMtbHours is negative when vanilla would rule lovin' out for this pair:
-                    // either pawn starving, bleeding or in labor.
-                    float mtbHours = LovePartnerRelationUtility.GetLovinMtbHours(pawn, curOccupant);
-                    if (mtbHours > 0f)
+                    string loverRuledOut = WhyLoverRuledOut(pawn, curOccupant, out float mtbHours);
+                    if (loverRuledOut == null)
                     {
                         if (curOccupants.Count == 0)
                         {
@@ -93,9 +82,9 @@ namespace SameRoomLovin
                         }
                         curOccupants.Add(curOccupant, bed);
                     }
-                    else if (ruledOut != null)
+                    else if (ruledOut != null && loverRuledOut != NotALover)
                     {
-                        ruledOut[curOccupant] = SRL_Diagnostics.WhyNoLovinChance(pawn, curOccupant);
+                        ruledOut[curOccupant] = loverRuledOut;
                     }
                 }
             }
@@ -105,6 +94,87 @@ namespace SameRoomLovin
             }
 
             return curOccupants;
+        }
+
+        /// <summary>
+        /// Why <paramref name="partner"/>, lying in <paramref name="partnerBed"/>, isn't a lover that
+        /// <see cref="FindPartnersInMyRoom"/> would find for <paramref name="pawn"/>, lying in <paramref name="bed"/>, or
+        /// null if it is: asked again when group lovin' starts, with the same rules. The details are worked out only for
+        /// diagnostic logging.
+        /// </summary>
+        internal static string WhyNotPartnerHere(Pawn pawn, Building_Bed bed, Pawn partner, Building_Bed partnerBed)
+        {
+            Room room = bed.GetRoom();
+            if (room == null || partnerBed.GetRoom() != room)
+            {
+                return "in a bed in another room";
+            }
+            return WhyBedRuledOut(bed, partnerBed, OutdoorRangeIn(room)) ?? WhyLoverRuledOut(pawn, partner, out _);
+        }
+
+        /// <summary>
+        /// The reason <see cref="WhyLoverRuledOut"/> gives for a pawn that isn't a love partner. The room search doesn't
+        /// log it: most pawns in the room's beds aren't lovers.
+        /// </summary>
+        private const string NotALover = "not a lover";
+
+        /// <summary>
+        /// Why a lover lying in <paramref name="partnerBed"/> can't have lovin' with a pawn lying in <paramref name="bed"/>,
+        /// both in a room where beds count as far apart as <paramref name="outdoorRange"/> (see <see cref="OutdoorRangeIn"/>),
+        /// or null if the bed doesn't stop it.
+        /// </summary>
+        private static string WhyBedRuledOut(Building_Bed bed, Building_Bed partnerBed, float outdoorRange)
+        {
+            // Patients in hospital beds are left alone, as vanilla does for the pawn starting lovin'.
+            if (partnerBed.Medical)
+            {
+                return "in a hospital bed";
+            }
+            if (partnerBed == bed || float.IsPositiveInfinity(outdoorRange) || partnerBed.Position.InHorDistOf(bed.Position, outdoorRange))
+            {
+                return null;
+            }
+            if (!SRL_Diagnostics.Enabled)
+            {
+                return "in a bed outdoors, too far away";
+            }
+            if (outdoorRange <= 0f)
+            {
+                return "in another bed outdoors, and the outdoor-beds setting counts only lovers sharing a bed there";
+            }
+            return "in a bed outdoors " + Mathf.RoundToInt(partnerBed.Position.DistanceTo(bed.Position)) + " cells away; the outdoor-beds setting allows "
+                + Mathf.RoundToInt(outdoorRange);
+        }
+
+        /// <summary>
+        /// Why <paramref name="partner"/> can't have lovin' with <paramref name="pawn"/> now, wherever they lie, or null if it
+        /// can: it must be a love partner, and vanilla must allow lovin' for the pair. <paramref name="mtbHours"/> is the
+        /// mean time between lovin', in hours, for the two; -1 when it isn't worked out.
+        /// </summary>
+        private static string WhyLoverRuledOut(Pawn pawn, Pawn partner, out float mtbHours)
+        {
+            mtbHours = -1f;
+            if (!LovePartnerRelationUtility.LovePartnerRelationExists(pawn, partner))
+            {
+                return NotALover;
+            }
+            // GetLovinMtbHours is negative when vanilla would rule lovin' out for this pair:
+            // either pawn starving, bleeding or in labor.
+            mtbHours = LovePartnerRelationUtility.GetLovinMtbHours(pawn, partner);
+            if (mtbHours <= 0f)
+            {
+                return SRL_Diagnostics.Enabled ? SRL_Diagnostics.WhyNoLovinChance(pawn, partner) : "no lovin' chance";
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// How far apart, in cells, two beds in <paramref name="room"/> may be and still count as the same room: no limit
+        /// indoors; outdoors, what the outdoor-beds setting allows (see <see cref="SRL_Settings.OutdoorRange"/>).
+        /// </summary>
+        private static float OutdoorRangeIn(Room room)
+        {
+            return IsOutdoors(room) ? SRL_Settings.OutdoorRange(SRL_Settings.outdoorBeds) : float.PositiveInfinity;
         }
 
         /// <summary>

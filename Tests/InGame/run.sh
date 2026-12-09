@@ -43,7 +43,7 @@ Scenarios (all of them when none is given):
   german           the settings scenario in German, with a test-only translation of one key
   compat           vanilla's job for shared beds; cooldown and job giver patches (needs Harmony)
   reservations     reservations during group lovin': beds, partners who leave, the starter, and a save and
-                   reload of a group as v1.4.0 saved it
+                   reload of a group as v1.4.0 saved it (needs Harmony)
   brokentree, tagtree, subtree
                    the diagnostic report's think-tree check, with a test mod that rearranges the tree
   api              SameRoomLovinAPI, used by reflection as other mods would, through a save and reload
@@ -88,7 +88,7 @@ plan() {
     fixes) echo "fixes off English - $SRL,srltest.harness" ;;
     german) echo "settings off German - $SRL,srltest.harness" ;;
     compat) echo "compat on English - $harmony,$SRL,srltest.harness" ;;
-    reservations) echo "reservations on English - $SRL,srltest.harness" ;;
+    reservations) echo "reservations on English - $harmony,$SRL,srltest.harness" ;;
     brokentree) echo "brokentree on English - $SRL,srltest.breaktree,srltest.harness" ;;
     tagtree | subtree) echo "$1 on English - $SRL,srltest.$1,srltest.harness" ;;
     api) echo "api on English - $SRL,srltest.harness,srltest.apiother" ;;

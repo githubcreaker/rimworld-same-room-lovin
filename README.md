@@ -125,8 +125,8 @@ The methods of `SameRoomLovinAPI`:
 | Method | What it does |
 | --- | --- |
 | `int Version` | The API's version: 1. It goes up whenever the API changes. |
-| `AddStartCheck(string owner, Func<Pawn, string> whyNot)` | Asked before a pawn in bed starts lovin'. Return null to allow it, or a reason to rule the pawn out. |
-| `AddPartnerCheck(string owner, Func<Pawn, Pawn, string> whyNot)` | Asked for each lover the pawn could start lovin' with, alone or in a group, with the pawn and that lover. Return null to allow the lover, or a reason to leave them out. |
+| `AddStartCheck(string owner, Func<Pawn, string> whyNot)` | Asked before a pawn in bed starts lovin', and again as its group lovin' starts. Return null to allow it, or a reason to rule the pawn out. |
+| `AddPartnerCheck(string owner, Func<Pawn, Pawn, string> whyNot)` | Asked for each lover the pawn could start lovin' with, alone or in a group, with the pawn and that lover, and again for each partner as group lovin' starts. Return null to allow the lover, or a reason to leave them out. |
 | `AddLovinFinished(string owner, Action<Pawn, IReadOnlyList<Pawn>> finished)` | Called when one of this mod's lovin' jobs ends, once for each pawn that got the full outcome (the mood memory, the cooldown and a pregnancy roll), after it, with the pawns it got it with. |
 | `AddPregnancyHandler(string owner, Func<Pawn, Pawn, bool> handled)` | Called where this mod would roll pregnancy, with the pawn and its partner. Return true when you have dealt with pregnancy, so this mod doesn't roll, or false to leave it the roll. |
 | `bool IsLovinJob(JobDef def)` | True for vanilla's lovin' job and this mod's three. |

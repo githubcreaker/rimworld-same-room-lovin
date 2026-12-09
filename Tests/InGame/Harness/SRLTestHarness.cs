@@ -145,7 +145,7 @@ namespace SRLTest
                 foreach (IntVec3 cell in r)
                 {
                     TerrainDef t = cell.GetTerrain(map);
-                    if (t == null || t.IsWater || t.passability != Traversability.Standable || cell.GetFirstPawn(map) != null) { ok = false; break; }
+                    if (t == null || t.IsWater || t.passability != Traversability.Standable || cell.GetFirstPawn(map) != null || cell.GetEdifice(map) != null || cell.GetThingList(map).Any(x => !x.def.destroyable)) { ok = false; break; }
                 }
                 if (ok) return r;
             }

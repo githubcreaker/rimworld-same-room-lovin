@@ -18,10 +18,18 @@ namespace SameRoomLovin
 
         private Building_Bed Bed => (Building_Bed)(Thing)job.GetTarget(BedInd);
 
+        /// <summary>
+        /// Whether the lovin' has started: the pawn starting it sets it for both once its partner has taken the job. A
+        /// partner whose lovin' never started, as the starter was taken away while asking it, gets no outcomes. Saved,
+        /// and true when missing: lovin' is saved only once it has started, and v1.4.0 and earlier didn't save it.
+        /// </summary>
+        private bool lovinStarted;
+
         public override void ExposeData()
         {
             base.ExposeData();
             Scribe_Values.Look(ref ticksLeft, "ticksLeft", 0);
+            Scribe_Values.Look(ref lovinStarted, "lovinStarted", defaultValue: true);
         }
 
         public override bool TryMakePreToilReservations(bool errorOnFailed)
@@ -56,30 +64,64 @@ namespace SameRoomLovin
             Toil toil = ToilMaker.MakeToil("MakeNewToils");
             toil.initAction = delegate
             {
-                if (Partner.CurJob == null || Partner.CurJob.def != SRL_JobDefOf.SRL_Lovin_Standard)
+                Pawn partner = Partner;
+                if (partner.CurJob == null || partner.CurJob.def != SRL_JobDefOf.SRL_Lovin_Standard)
                 {
                     // The partner joins from their own bed; if they have left it, there is no lovin' to have.
-                    Building_Bed partnerBed = Partner.CurrentBed();
+                    Building_Bed partnerBed = partner.CurrentBed();
                     if (partnerBed == null)
                     {
                         if (SRL_Diagnostics.Enabled)
                         {
-                            SRL_Diagnostics.Write(SRL_Diagnostics.Name(pawn) + "'s lovin' with " + SRL_Diagnostics.Name(Partner) + " can't start: they have left their bed.");
+                            SRL_Diagnostics.Write(SRL_Diagnostics.Name(pawn) + "'s lovin' with " + SRL_Diagnostics.Name(partner) + " can't start: they have left their bed.");
                         }
                         EndJobWith(JobCondition.Incompletable);
                         return;
                     }
                     Job newJob = JobMaker.MakeJob(SRL_JobDefOf.SRL_Lovin_Standard, pawn, partnerBed);
-                    Partner.jobs.StartJob(newJob, JobCondition.InterruptForced);
-                    float longer = SRL_ModHooks.LovinDurationFactor(pawn, new[] { Partner });
+                    partner.jobs.StartJob(newJob, JobCondition.InterruptForced);
+                    // What runs as the partner's old job ends can take this pawn away (drafting it, say). This job is then
+                    // over, and nothing more is read from it: it may already be back in the game's pool.
+                    if (pawn.jobs.curDriver != this)
+                    {
+                        if (SRL_Diagnostics.Enabled)
+                        {
+                            SRL_Diagnostics.Write(SRL_Diagnostics.Name(pawn) + "'s lovin' with " + SRL_Diagnostics.Name(partner) + " can't start: " + SRL_Diagnostics.Name(pawn)
+                                + " was interrupted while asking " + SRL_Diagnostics.Name(partner) + ", and is now " + SRL_Diagnostics.Doing(pawn) + ".");
+                        }
+                        if (partner.jobs.curDriver is JobDriver_Lovin_Standard asked && asked.Partner == pawn)
+                        {
+                            partner.jobs.EndCurrentJob(JobCondition.Incompletable);
+                        }
+                        return;
+                    }
+                    // The partner may not have the job any more: it can fail to start, or end as it starts.
+                    if (!(partner.jobs.curDriver is JobDriver_Lovin_Standard partnerDriver) || partnerDriver.Partner != pawn)
+                    {
+                        if (SRL_Diagnostics.Enabled)
+                        {
+                            SRL_Diagnostics.Write(SRL_Diagnostics.Name(pawn) + "'s lovin' with " + SRL_Diagnostics.Name(partner) + " can't start: " + SRL_Diagnostics.Name(partner)
+                                + " didn't take it, and is now " + SRL_Diagnostics.Doing(partner) + ".");
+                        }
+                        EndJobWith(JobCondition.Incompletable);
+                        return;
+                    }
+                    lovinStarted = true;
+                    partnerDriver.lovinStarted = true;
+                    float longer = SRL_ModHooks.LovinDurationFactor(pawn, new[] { partner });
                     ticksLeft = (int)(SRL_LovinUtility.RandomLovinDurationTicks() * longer);
                     if (SRL_Diagnostics.Enabled)
                     {
-                        SRL_Diagnostics.Write(SRL_Diagnostics.Name(pawn) + " starts lovin' with " + SRL_Diagnostics.Name(Partner) + (partnerBed == Bed ? ", in a shared bed" : ", in separate beds")
+                        SRL_Diagnostics.Write(SRL_Diagnostics.Name(pawn) + " starts lovin' with " + SRL_Diagnostics.Name(partner) + (partnerBed == Bed ? ", in a shared bed" : ", in separate beds")
                             + ", for " + SRL_Diagnostics.Hours(ticksLeft) + SRL_ModHooks.DescribeDurationFactor(longer) + ".");
                     }
+                    // As vanilla's lovin' does, right after asking the partner. What runs as the event is recorded can
+                    // take either pawn away; then there is no bond, and the lovin' toil ends on its own.
                     Find.HistoryEventsManager.RecordEvent(new HistoryEvent(HistoryEventDefOf.InitiatedLovin, pawn.Named(HistoryEventArgsNames.Doer)));
-                    SRL_LovinUtility.TryCreatePsychicBond(pawn, Partner);
+                    if (pawn.jobs.curDriver == this && partner.jobs.curDriver == partnerDriver)
+                    {
+                        SRL_LovinUtility.TryCreatePsychicBond(pawn, partner);
+                    }
                 }
                 else
                 {
@@ -104,7 +146,10 @@ namespace SameRoomLovin
             });
             toil2.AddFinishAction(delegate
             {
-                SRL_LovinUtility.ApplyLovinOutcome(pawn, Partner);
+                if (lovinStarted)
+                {
+                    SRL_LovinUtility.ApplyLovinOutcome(pawn, Partner);
+                }
             });
             toil2.socialMode = RandomSocialMode.Off;
             SRL_ModHooks.ModifyLovinToil(toil2, pawn, Partner);
@@ -163,7 +208,9 @@ namespace SameRoomLovin
 
         /// <summary>
         /// Why <paramref name="partner"/> can't join this pawn's group lovin' in <paramref name="bed"/> now, or null if it
-        /// can. Asked when the group starts, as the job giver's checks may be out of date by then.
+        /// can. Asked when the group starts, as the job giver's checks may be out of date by then: the partner must still
+        /// lie in its bed, still count as a lover here (see <see cref="SRL_LovePartnerRelationUtility.WhyNotPartnerHere"/>),
+        /// pass every check the job giver makes on a partner (cooldown, other mods' checks), and be able to hold its bed.
         /// </summary>
         private string WhyCantJoin(Pawn partner, Building_Bed bed)
         {
@@ -175,15 +222,57 @@ namespace SameRoomLovin
             {
                 return "they have left their bed";
             }
-            if (SameRoomLovinAPI.IsLovinJob(partner.CurJobDef))
+            string problem = SRL_LovePartnerRelationUtility.WhyNotPartnerHere(pawn, Bed, partner, bed) ?? SRL_JobGiver_DoLovin_Primary.WhyNotWith(pawn, partner);
+            if (problem != null)
             {
-                return "they are in lovin' already";
+                return problem;
             }
             if (!partner.CanReserve(bed, bed.SleepingSlotsCount, 0))
             {
                 return SRL_Diagnostics.Enabled ? "their bed is reserved by " + SRL_Diagnostics.ReservedBy(partner, bed) : "bed reserved";
             }
             return null;
+        }
+
+        /// <summary>Whether <paramref name="partner"/> can join now (see <see cref="WhyCantJoin"/>); diagnostic logging says why not.</summary>
+        private bool CanJoin(Pawn partner, Building_Bed bed)
+        {
+            string problem = WhyCantJoin(partner, bed);
+            if (problem != null && SRL_Diagnostics.Enabled)
+            {
+                SRL_Diagnostics.Write(SRL_Diagnostics.Name(partner) + " can't join " + SRL_Diagnostics.Name(pawn) + "'s group lovin': " + problem + ".");
+            }
+            return problem == null;
+        }
+
+        /// <summary>
+        /// Ends the jobs of the <paramref name="asked"/> partners still in this pawn's group, when this pawn was taken
+        /// away while asking them. Their group never started, so they get no outcomes. Reads nothing from this job: it
+        /// is over, and may already be back in the game's pool.
+        /// </summary>
+        private void CallOff(List<Pawn> asked)
+        {
+            if (SRL_Diagnostics.Enabled)
+            {
+                SRL_Diagnostics.Write(SRL_Diagnostics.Name(pawn) + "'s group lovin' can't start: " + SRL_Diagnostics.Name(pawn) + " was interrupted while asking its partners, and is now "
+                    + SRL_Diagnostics.Doing(pawn) + ".");
+            }
+            foreach (Pawn partner in asked)
+            {
+                if (IsActivePartner(partner))
+                {
+                    partner.jobs.EndCurrentJob(JobCondition.Incompletable);
+                }
+            }
+        }
+
+        /// <summary>Logs, with diagnostic logging on, why the group can't start.</summary>
+        private void NoGroup(string why)
+        {
+            if (SRL_Diagnostics.Enabled)
+            {
+                SRL_Diagnostics.Write(SRL_Diagnostics.Name(pawn) + "'s group lovin' can't start: " + why + ".");
+            }
         }
 
         /// <summary>Whether any partner is still in this pawn's group lovin'. Checked every tick, so it builds no list.</summary>
@@ -240,7 +329,10 @@ namespace SameRoomLovin
             }
         }
 
-        /// <summary>The partners still in this pawn's group lovin'.</summary>
+        /// <summary>
+        /// The partners taking part in this pawn's group lovin' as it ends: still in it, and in their beds. One still on
+        /// its way to its bed has had no lovin' yet, so it counts for no one, as one who left early doesn't.
+        /// </summary>
         private List<Pawn> ActivePartners()
         {
             List<Pawn> active = new List<Pawn>();
@@ -250,7 +342,7 @@ namespace SameRoomLovin
             }
             foreach (LocalTargetInfo target in job.targetQueueA)
             {
-                if (IsActivePartner(target.Pawn))
+                if (IsActivePartner(target.Pawn) && JobDriver_Lovin_Group_Secondary.ReachedBed(target.Pawn))
                 {
                     active.Add(target.Pawn);
                 }
@@ -276,38 +368,84 @@ namespace SameRoomLovin
             toil.initAction = delegate
             {
                 ticksLeft = SRL_LovinUtility.RandomLovinDurationTicks();
+                // The pawn is in its bed (the toil before this one saw to it), but a job starts with the pawn standing,
+                // until its lovin' toil lays it down. The checks below, other mods' partner checks among them, and
+                // vanilla's job giver on the pair path find the pawn's bed by its posture, as they did when the job giver
+                // chose the partners, so the pawn lies down now.
+                pawn.jobs.posture = PawnPosture.LayingInBed;
+                // The job giver's checks on this pawn may be out of date too (a cooldown, another mod's start check).
+                string cantStart = SRL_JobGiver_DoLovin_Primary.WhyCantStart(pawn, Bed);
+                if (cantStart != null)
+                {
+                    NoGroup(cantStart);
+                    EndJobWith(JobCondition.Incompletable);
+                    return;
+                }
                 List<LocalTargetInfo> partners = job.GetTargetQueue(TargetIndex.A);
                 List<LocalTargetInfo> beds = job.GetTargetQueue(TargetIndex.B);
-                // A partner can leave its bed between the job giver's choice and now, and another pawn can then
-                // reserve the bed, so each is checked again before it is asked, as the pair job checks its partner.
+                // Between the job giver's choice and now, a partner can leave its bed, another pawn can reserve that bed,
+                // or the job giver's checks can come out otherwise (no longer lovers, a cooldown, another mod's check), so
+                // each partner is checked again before any is asked.
                 List<Pawn> joining = new List<Pawn>();
                 List<Building_Bed> joiningBeds = new List<Building_Bed>();
                 for (int i = 0; i < partners.Count && i < beds.Count; i++)
                 {
-                    Pawn partner = partners[i].Pawn;
-                    Building_Bed bed = beds[i].Thing as Building_Bed;
-                    string problem = WhyCantJoin(partner, bed);
-                    if (problem == null)
+                    if (CanJoin(partners[i].Pawn, beds[i].Thing as Building_Bed))
                     {
-                        joining.Add(partner);
-                        joiningBeds.Add(bed);
+                        joining.Add(partners[i].Pawn);
+                        joiningBeds.Add((Building_Bed)beds[i].Thing);
                     }
-                    else if (SRL_Diagnostics.Enabled)
+                }
+                if (joining.Count == 0)
+                {
+                    NoGroup("no partner can join");
+                    EndJobWith(JobCondition.Incompletable);
+                    return;
+                }
+                // With one partner left, the two try lovin' as a pair, as the job giver gives one partner who can join:
+                // lovers sharing a bed then get vanilla's job, through vanilla's job giver and the mods patching it.
+                if (joining.Count == 1)
+                {
+                    NoGroup("only " + SRL_Diagnostics.Name(joining[0]) + " can still join, so the two try lovin' as a pair");
+                    Job pair = SRL_JobGiver_DoLovin_Primary.PairJob(pawn, Bed, joining[0], joiningBeds[0]);
+                    if (pair != null)
                     {
-                        SRL_Diagnostics.Write(SRL_Diagnostics.Name(partner) + " can't join " + SRL_Diagnostics.Name(pawn) + "'s group lovin': " + problem + ".");
+                        pawn.jobs.StartJob(pair, JobCondition.InterruptForced);
                     }
+                    else
+                    {
+                        EndJobWith(JobCondition.Incompletable);
+                    }
+                    return;
                 }
                 List<LocalTargetInfo> group = new List<LocalTargetInfo> { pawn };
                 group.AddRange(joining.Select(p => (LocalTargetInfo)p));
+                for (int i = 0; i < joining.Count; i++)
+                {
+                    // Asking a partner ends its job, and whatever runs then can change another partner's state, so each
+                    // is checked again just before it is asked. One that can't join now keeps its own job.
+                    if (i > 0 && !CanJoin(joining[i], joiningBeds[i]))
+                    {
+                        continue;
+                    }
+                    Job newJob = JobMaker.MakeJob(SRL_JobDefOf.SRL_Lovin_Group_Secondary, pawn, joiningBeds[i]);
+                    newJob.targetQueueA = new List<LocalTargetInfo>(group);
+                    joining[i].jobs.StartJob(newJob, JobCondition.InterruptForced);
+                    // What runs as the partner's old job ends can take this pawn away too (drafting it, say).
+                    if (pawn.jobs.curDriver != this)
+                    {
+                        CallOff(joining.GetRange(0, i + 1));
+                        return;
+                    }
+                }
+                // The group is who is in it once every partner has been asked: asking one can take an earlier one out
+                // again, through what runs as its old job ends. Not a check that a partner's current job is the one it
+                // was given: a job that fails to start goes back to the game's pool, and the partner's next job can be
+                // the same object.
                 List<Pawn> joined = new List<Pawn>();
                 List<LocalTargetInfo> joinedBeds = new List<LocalTargetInfo>();
                 for (int i = 0; i < joining.Count; i++)
                 {
-                    Job newJob = JobMaker.MakeJob(SRL_JobDefOf.SRL_Lovin_Group_Secondary, pawn, joiningBeds[i]);
-                    newJob.targetQueueA = new List<LocalTargetInfo>(group);
-                    joining[i].jobs.StartJob(newJob, JobCondition.InterruptForced);
-                    // Not a check that the partner's current job is this one: a job that fails to start goes back to the
-                    // game's pool, and the job the partner gets next can be the same object.
                     if (IsActivePartner(joining[i]))
                     {
                         joined.Add(joining[i]);
@@ -339,17 +477,50 @@ namespace SameRoomLovin
                 }
                 if (joined.Count == 0)
                 {
-                    if (SRL_Diagnostics.Enabled)
+                    NoGroup("no partner could join");
+                    EndJobWith(JobCondition.Incompletable);
+                    return;
+                }
+                // One InitiatedLovin for each partner, as vanilla records one for each lovin' it starts. What runs then
+                // can take this pawn or a partner away too, so each is checked before its event.
+                foreach (Pawn partner in joined)
+                {
+                    if (pawn.jobs.curDriver != this)
                     {
-                        SRL_Diagnostics.Write(SRL_Diagnostics.Name(pawn) + "'s group lovin' can't start: no partner could join.");
+                        break;
                     }
+                    if (IsActivePartner(partner))
+                    {
+                        Find.HistoryEventsManager.RecordEvent(new HistoryEvent(HistoryEventDefOf.InitiatedLovin, pawn.Named(HistoryEventArgsNames.Doer)));
+                    }
+                }
+                if (pawn.jobs.curDriver != this)
+                {
+                    CallOff(joined);
+                    return;
+                }
+                joined.RemoveAll(partner => !IsActivePartner(partner));
+                if (joined.Count == 0)
+                {
+                    NoGroup("no partner is still in it");
                     EndJobWith(JobCondition.Incompletable);
                     return;
                 }
                 foreach (Pawn partner in joined)
                 {
-                    Find.HistoryEventsManager.RecordEvent(new HistoryEvent(HistoryEventDefOf.InitiatedLovin, pawn.Named(HistoryEventArgsNames.Doer)));
-                    SRL_LovinUtility.TryCreatePsychicBond(pawn, partner);
+                    ((JobDriver_Lovin_Group_Secondary)partner.jobs.curDriver).groupStarted = true;
+                }
+                // Psychic bonds only now that the group is final, so a partner who was asked but didn't join bonds with no
+                // one, and only for members who have reached their beds: one still on its way bonds when it gets there
+                // (see JobDriver_Lovin_Group_Secondary.BondWithGroup), and not at all if it leaves first.
+                List<Pawn> inBed = new List<Pawn>();
+                foreach (Pawn partner in joined)
+                {
+                    if (JobDriver_Lovin_Group_Secondary.TakesPart(partner, pawn))
+                    {
+                        JobDriver_Lovin_Group_Secondary.BondWithGroup(pawn, partner, inBed);
+                        inBed.Add(partner);
+                    }
                 }
                 float longer = SRL_ModHooks.LovinDurationFactor(pawn, joined);
                 ticksLeft = (int)(ticksLeft * longer);
@@ -429,6 +600,68 @@ namespace SameRoomLovin
         private bool bedChecked;
 
         /// <summary>
+        /// Whether the group has started: the starter sets it once every partner has been asked. A partner whose group
+        /// never started, as the starter was interrupted while asking its partners, gets no outcomes. Saved, and true
+        /// when missing: a group is saved only once it has started, and v1.4.0 and earlier didn't save it.
+        /// </summary>
+        internal bool groupStarted;
+
+        /// <summary>
+        /// Whether this pawn has reached its bed for the lovin'. A partner can join while still on its way there (its
+        /// sleeping spot can change, as when the bed gets another owner), and bonds only once there. Saved, and true when
+        /// missing: v1.4.0 and earlier bonded at the start.
+        /// </summary>
+        private bool arrived;
+
+        /// <summary>Whether <paramref name="member"/> has reached its bed for the group lovin' it is in.</summary>
+        internal static bool ReachedBed(Pawn member)
+        {
+            return member?.jobs?.curDriver is JobDriver_Lovin_Group_Secondary driver && driver.arrived;
+        }
+
+        /// <summary>Whether <paramref name="member"/> takes part in <paramref name="starter"/>'s started group lovin' and has reached its bed.</summary>
+        internal static bool TakesPart(Pawn member, Pawn starter)
+        {
+            return member != null && member.jobs?.curDriver is JobDriver_Lovin_Group_Secondary driver && driver.initiator == starter && driver.groupStarted && driver.arrived
+                   && starter.CurJob != null && starter.CurJob.def == SRL_JobDefOf.SRL_Lovin_Group_Primary;
+        }
+
+        /// <summary>
+        /// Psychic bonds for <paramref name="member"/>, now taking part in <paramref name="starter"/>'s group lovin': with
+        /// the starter, both ways, and each way with each of <paramref name="others"/> also taking part that gets the full
+        /// outcome with the other, as both sides of vanilla's lovin' try. What runs as a bond forms can take a pawn away,
+        /// so both are checked before each one.
+        /// </summary>
+        internal static void BondWithGroup(Pawn starter, Pawn member, IEnumerable<Pawn> others)
+        {
+            if (!TakesPart(member, starter))
+            {
+                return;
+            }
+            SRL_LovinUtility.TryCreatePsychicBond(starter, member);
+            if (!TakesPart(member, starter))
+            {
+                return;
+            }
+            SRL_LovinUtility.TryCreatePsychicBond(member, starter);
+            foreach (Pawn other in others)
+            {
+                if (other == member || other == starter)
+                {
+                    continue;
+                }
+                if (SRL_LovinUtility.GetsFullGroupOutcome(member, other) && TakesPart(member, starter) && TakesPart(other, starter))
+                {
+                    SRL_LovinUtility.TryCreatePsychicBond(member, other);
+                }
+                if (SRL_LovinUtility.GetsFullGroupOutcome(other, member) && TakesPart(member, starter) && TakesPart(other, starter))
+                {
+                    SRL_LovinUtility.TryCreatePsychicBond(other, member);
+                }
+            }
+        }
+
+        /// <summary>
         /// Makes sure this pawn holds its bed, reserving it if no one does. False if another pawn holds it, which can
         /// only happen to a job loaded from a v1.4.0 or earlier save.
         /// </summary>
@@ -446,6 +679,8 @@ namespace SameRoomLovin
         {
             base.ExposeData();
             Scribe_Values.Look(ref ticksLeft, "ticksLeft", 0);
+            Scribe_Values.Look(ref groupStarted, "groupStarted", defaultValue: true);
+            Scribe_Values.Look(ref arrived, "arrived", defaultValue: true);
         }
 
         public override bool TryMakePreToilReservations(bool errorOnFailed)
@@ -508,12 +743,11 @@ namespace SameRoomLovin
                     return;
                 }
                 ticksLeft = 9999999;
-                foreach (Pawn member in OtherMembers())
+                arrived = true;
+                // Psychic bonds: arriving before the group has started, this pawn bonds when the starter starts it.
+                if (groupStarted)
                 {
-                    if (SRL_LovinUtility.GetsFullGroupOutcome(pawn, member))
-                    {
-                        SRL_LovinUtility.TryCreatePsychicBond(pawn, member);
-                    }
+                    BondWithGroup(initiator, pawn, OtherMembers());
                 }
             };
             toil.defaultCompleteMode = ToilCompleteMode.Instant;
@@ -550,8 +784,9 @@ namespace SameRoomLovin
             toil2.AddFinishAction(delegate
             {
                 // Leaving while the starter still leads is leaving early: no outcomes for this pawn, and the starter
-                // leaves it out of the final group, so no one else gets any with it either.
-                if (InitiatorStillLeading())
+                // leaves it out of the final group, so no one else gets any with it either. A group that never started
+                // gives none.
+                if (!groupStarted || InitiatorStillLeading())
                 {
                     return;
                 }

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using HarmonyLib;
 using RimWorld;
 using Verse;
 using Verse.AI;
@@ -11,8 +12,45 @@ namespace SRLTest
     // Reservations during group lovin', as vanilla's lovin' holds them for a pair. S has three lovers in single beds in
     // one room: P1 and P2 join S's group lovin'; X is on lovin' cooldown when it starts. D is a colonist standing in the
     // room, as a doctor or builder would.
-    //   partner-left-before-start: after the job giver chose P1 and P2, P1 gets up and D reserves P1's bed. The group
-    //     starts with P2 only, with no reservation error, and S doesn't keep P1 reserved.
+    //   partner-left-before-start: after the job giver chose P1 and P2, P1 gets up and D reserves P1's bed. With only P2
+    //     left, S and P2 get this mod's lovin' job for a pair in separate beds, with no reservation error, and S doesn't
+    //     keep P1 reserved.
+    //   late-leaver-keeps-job, no-bond-with-non-member: asking the first partner ends its job, whose finish action has
+    //     the second get up and D take its bed. The second keeps its new job (no reservation error), and with Biotech,
+    //     the second has the psychic-bonding gene and bonds with no one, as it never joined.
+    //   departed-member-not-counted: asking the second partner ends its job, whose finish action takes the first,
+    //     already in the group, out again. The group goes on with the second only: S holds only the second, both
+    //     have the second-only group, and with Biotech, the first has the psychic-bonding gene and bonds with no one.
+    //   pair-cooldown-refused, pair-veto-refused: after the job giver chose P1 and P2, P1 gets up, and P2 goes on lovin'
+    //     cooldown, or another mod's partner check rules P2 out. As a fresh call of the job giver would, the start
+    //     refuses P2, so with no partner left there is no lovin'.
+    //   starter-cooldown-refused, starter-veto-refused, lover-gone-refused, lover-starving-refused,
+    //     lover-medical-refused: after the job giver chose P1 and P2, P1 gets up, and then S goes on lovin' cooldown, or
+    //     the test's start check rules S out, or P2 is no longer S's lover, starts starving, or has its bed made a
+    //     hospital bed. As a fresh call of the job giver would, the start refuses, so there is no lovin' and P2 gets no
+    //     outcome (its cooldown isn't set).
+    //   starter-interrupted: asking the second partner ends its job, whose finish action drafts S after the first
+    //     partner has joined. The start stops with no error, the first partner leaves the group, and no one gets an
+    //     outcome (no lovin' memory, no cooldown).
+    //   walker-gets-no-outcome: the second partner is stunned as the group starts, so it joins but hasn't reached its
+    //     bed's lovin' step; S is drafted then, which ends the group. S and the first partner get their outcomes with
+    //     each other, and no one gets any with the second.
+    //   group-event-starter-left: the test's hook on InitiatedLovin drafts S at the group's first event. No more events
+    //     are recorded for S, the group doesn't start, and no one gets an outcome.
+    //   pair-event-starter-left, pair-event-partner-left: with only P2 left, S and P2 try lovin' as a pair; with Biotech,
+    //     P2 has the psychic-bonding gene. The hook drafts S, or P2, at the pair's event: there is no bond.
+    //   no-bond-before-arrival, no-bond-if-never-arrived, bond-on-arrival: with Biotech, the second partner has the
+    //     psychic-bonding gene and is stunned as the group starts, so it joins but can't yet reach its bed's lovin' step
+    //     (as when its sleeping spot moves and it walks there). It has no bond with S then. Drafted before it gets there,
+    //     it never bonds; left alone, it bonds with S once it gets there.
+    //   pair-starter-interrupted: with only P2 left, S and P2 try lovin' as a pair in separate beds, and asking P2 ends
+    //     its job, whose finish action drafts S. The pair's start stops with no error, and neither gets an outcome.
+    //   partner-check-sees-starter-in-bed: the test's partner check, registered for the whole run, rules a partner out
+    //     when the starter has no bed (CurrentBed() is null), as another mod's check may. Every time it was asked, at
+    //     the job giver's choice or when a group starts, the starter lay in its bed, so it ruled no one out that way.
+    //   one-left-pair-job: in a second room, T shares a double bed with its spouse SP and has a lover L in a single bed.
+    //     After the job giver chose SP and L, L gets up: T and SP get vanilla's lovin' job, as the job giver gives a
+    //     couple sharing a bed, not this mod's group jobs.
     //   member-bed-held: each member holds its own bed during the lovin', so no one can take the bed away.
     //   left-partner-released: when P1 is drafted out, S releases P1 (others can rescue or tend it), and still holds P2.
     //   starter-not-taken: X, off cooldown, doesn't choose S while S leads the group; the reason is logged.
@@ -25,7 +63,7 @@ namespace SRLTest
         private const string P = "[SRLTEST] ";
         private const string D = "[Same Room Lovin'] ";
         private const string SaveName = "srltest-reservations";
-        private enum Stage { Start, WaitBeds, SkipCheck, WaitBedsGroup, Grouped, AfterDraft, AfterX, WaitBedsReload, ReloadGrouped, Saving, Loading, AfterLoad, Done }
+        private enum Stage { Start, WaitBeds, SkipCheck, WaitBedsLate, LateCheck, WaitBedsDeparted, DepartedCheck, WaitBedsCooldown, CooldownCheck, WaitBedsVeto, VetoCheck, WaitBedsRefuse, RefuseCheck, WaitBedsInterrupt, InterruptCheck, WaitBedsWalker, WalkerCheck, WaitBedsGroupEvent, GroupEventCheck, WaitBedsPairEvent, PairEventCheck, WaitBedsArrive, ArriveCheck, WaitBedsPairInterrupt, PairInterruptCheck, WaitBedsShared, SharedCheck, WaitBedsGroup, Grouped, AfterDraft, AfterX, WaitBedsReload, ReloadGrouped, Saving, Loading, AfterLoad, Done }
 
         private readonly bool active;
         private static Stage stage = Stage.Start;
@@ -35,6 +73,41 @@ namespace SRLTest
         private static SRLLogMark runMark, stageMark, loadMark;
         private static Pawn s, p1, p2, x, d;
         private static Building_Bed bedS, bedP1, bedP2, bedX;
+        // The late-leaver stage: the first and second partner asked, the second's bed, its job once it got up, its gene.
+        private static Pawn first, second;
+        private static Building_Bed secondBed;
+        private static Job secondWait;
+        private static Gene bondGene;
+        // The departed-member stage: the first partner's bed, and whether the second's finish action has run.
+        private static Building_Bed firstBed;
+        private static bool departedDone;
+        // The veto stage: the partner the test's partner check rules out, when set.
+        private const string VetoOwner = "srltest.reservations", VetoReason = "ruled out by the reservations test's partner check";
+        private const string NoBedReason = "the reservations test's partner check needs the starter in its bed";
+        private static Pawn vetoed;
+        private static bool vetoRegistered;
+        // How often the test's partner check was asked, and how often the starter had no bed then.
+        private static int checkCalls, checkNoBed;
+        // The refused-start stages, in order, and the one running; the pawn the test's start check rules out, when set.
+        private static readonly string[] refusals = { "starter-cooldown", "starter-veto", "lover-gone", "lover-starving", "lover-medical" };
+        private static int refusal;
+        private const string StartVetoReason = "ruled out by the reservations test's start check";
+        private static Pawn startVetoed;
+        // The interrupted-start stage: whether the second partner's finish action has drafted S.
+        private static bool draftedS;
+        // The arrival stages, in order, and the one running: the second partner is stunned for StunTicks as the group
+        // starts; what was seen a few ticks in, before it could get to its bed.
+        private static readonly string[] arrivals = { "drafted", "arrives" };
+        private static int arrival;
+        private const int StunTicks = 40;
+        private static bool earlySeen;
+        private static string earlyJob, earlyBonds;
+        // The pair-event stages, in order, and the one running: who the hook drafts at the pair's InitiatedLovin.
+        private static readonly string[] pairEvents = { "starter", "partner" };
+        private static int pairEvent;
+        // The second room: T and its spouse SP share bedT; T's lover L lies in bedL.
+        private static Pawn tp, sp, lp;
+        private static Building_Bed bedT, bedL;
         private static readonly Dictionary<string, string> ids = new Dictionary<string, string>();
 
         public SRLReservationsTestComponent(Game game)
@@ -43,6 +116,34 @@ namespace SRLTest
         }
 
         private static Type ModType(string name) => GenTypes.GetTypeInAnyAssembly(name) ?? throw new Exception("type not found: " + name);
+
+        // Rules out the partner the veto stage sets, and, like a mod that reads the starter's bed, any partner of a
+        // starter with no bed.
+        private static string Veto(Pawn pawn, Pawn partner)
+        {
+            checkCalls++;
+            if (partner != null && partner == vetoed) return VetoReason;
+            if (pawn.CurrentBed() != null) return null;
+            checkNoBed++;
+            return NoBedReason;
+        }
+
+        private static bool InLovin(Pawn p) => JobOf(p).Contains("Lovin");
+
+        private static string StartVeto(Pawn pawn) => pawn != null && pawn == startVetoed ? StartVetoReason : null;
+
+        private static bool LovinMemory(Pawn p) => p.needs.mood.thoughts.memories.Memories.Any(m => m.def == ThoughtDefOf.GotSomeLovin);
+
+        private static bool LovinMemoryWith(Pawn p, Pawn other) =>
+            p.needs.mood.thoughts.memories.Memories.Any(m => m.def == ThoughtDefOf.GotSomeLovin && m.otherPawn == other);
+
+        private static void ClearLovinMemories(params Pawn[] pawns)
+        {
+            foreach (Pawn p in pawns) p.needs.mood.thoughts.memories.RemoveMemoriesOfDef(ThoughtDefOf.GotSomeLovin);
+        }
+
+        private static string Bonds(params Pawn[] pawns) =>
+            string.Join(", ", pawns.SelectMany(p => p.health.hediffSet.hediffs.OfType<Hediff_PsychicBond>().Select(h => p.LabelShort + "-" + h.target?.LabelShort)));
         private static int Now => Find.TickManager.TicksGame;
 
         private static Job GiveLovinJob(Pawn pawn, int groupChance)
@@ -99,9 +200,9 @@ namespace SRLTest
             return p;
         }
 
-        private static Building_Bed SpawnBed(Map map, IntVec3 at)
+        private static Building_Bed SpawnBed(Map map, IntVec3 at, ThingDef def = null)
         {
-            Building_Bed bed = (Building_Bed)ThingMaker.MakeThing(ThingDefOf.Bed, ThingDefOf.WoodLog);
+            Building_Bed bed = (Building_Bed)ThingMaker.MakeThing(def ?? ThingDefOf.Bed, ThingDefOf.WoodLog);
             bed.SetFaction(Faction.OfPlayer);
             GenSpawn.Spawn(bed, at, map, Rot4.North, WipeMode.Vanish);
             return bed;
@@ -123,7 +224,32 @@ namespace SRLTest
         // Held off lovin' until the test gives it, so no pawn's own hourly roll starts any first.
         private static void HoldOffLovin()
         {
-            foreach (Pawn p in new[] { s, p1, p2, x }) p.mindState.canLovinTick = Now + 10000000;
+            foreach (Pawn p in new[] { s, p1, p2, x, tp, sp, lp }) p.mindState.canLovinTick = Now + 10000000;
+        }
+
+        // Moves p two cells in front of its bed, standing.
+        private static void GetUp(Pawn p, Building_Bed bed)
+        {
+            p.jobs.StopAll();
+            p.Position = new IntVec3(bed.Position.x, 0, bed.Position.z + 2);
+            p.Notify_Teleported();
+            Stand(p);
+        }
+
+        private static CellRect BuildRoom(Map map, int w, int h)
+        {
+            CellRect rect = FindClearRect(map, w, h);
+            foreach (IntVec3 c in rect)
+                foreach (Thing t in c.GetThingList(map).ToList())
+                    if (!(t is Pawn)) t.Destroy(DestroyMode.Vanish);
+            foreach (IntVec3 c in rect.EdgeCells)
+            {
+                Thing wall = ThingMaker.MakeThing(ThingDefOf.Wall, ThingDefOf.WoodLog);
+                wall.SetFaction(Faction.OfPlayer);
+                GenSpawn.Spawn(wall, c, map, WipeMode.Vanish);
+            }
+            foreach (IntVec3 c in rect.ContractedBy(1)) map.roofGrid.SetRoof(c, RoofDefOf.RoofConstructed);
+            return rect;
         }
 
         // Ends any lovin', puts the four back to bed and has D stand by again, holding nothing.
@@ -200,18 +326,17 @@ namespace SRLTest
                 Log.Message(P + "assembly " + asm.GetName().Name + " " + asm.GetName().Version + " mvid=" + asm.ManifestModule.ModuleVersionId);
             DebugSettings.alwaysDoLovin = false;
             runMark = new SRLLogMark();
-            Map map = Find.CurrentMap;
-            CellRect rect = FindClearRect(map, 13, 6);
-            foreach (IntVec3 c in rect)
-                foreach (Thing t in c.GetThingList(map).ToList())
-                    if (!(t is Pawn)) t.Destroy(DestroyMode.Vanish);
-            foreach (IntVec3 c in rect.EdgeCells)
+            if (!vetoRegistered)
             {
-                Thing wall = ThingMaker.MakeThing(ThingDefOf.Wall, ThingDefOf.WoodLog);
-                wall.SetFaction(Faction.OfPlayer);
-                GenSpawn.Spawn(wall, c, map, WipeMode.Vanish);
+                ModType("SameRoomLovin.SameRoomLovinAPI").GetMethod("AddPartnerCheck", BindingFlags.Public | BindingFlags.Static)
+                    .Invoke(null, new object[] { VetoOwner, new Func<Pawn, Pawn, string>(Veto) });
+                ModType("SameRoomLovin.SameRoomLovinAPI").GetMethod("AddStartCheck", BindingFlags.Public | BindingFlags.Static)
+                    .Invoke(null, new object[] { VetoOwner, new Func<Pawn, string>(StartVeto) });
+                ReservationsPatches.Apply();
+                vetoRegistered = true;
             }
-            foreach (IntVec3 c in rect.ContractedBy(1)) map.roofGrid.SetRoof(c, RoofDefOf.RoofConstructed);
+            Map map = Find.CurrentMap;
+            CellRect rect = BuildRoom(map, 13, 6);
             int z = rect.minZ + 1;
             bedS = SpawnBed(map, new IntVec3(rect.minX + 1, 0, z));
             bedP1 = SpawnBed(map, new IntVec3(rect.minX + 3, 0, z));
@@ -223,6 +348,19 @@ namespace SRLTest
             x = MakePawn(map, bedX.Position, Gender.Female);
             d = MakePawn(map, new IntVec3(rect.minX + 10, 0, z + 2), Gender.Male);
             foreach (Pawn lover in new[] { p1, p2, x }) s.relations.AddDirectRelation(PawnRelationDefOf.Lover, lover);
+            CellRect rect2 = BuildRoom(map, 9, 6);
+            bedT = SpawnBed(map, new IntVec3(rect2.minX + 2, 0, rect2.minZ + 1), DefDatabase<ThingDef>.GetNamed("DoubleBed"));
+            bedL = SpawnBed(map, new IntVec3(rect2.minX + 5, 0, rect2.minZ + 1));
+            tp = MakePawn(map, bedT.GetSleepingSlotPos(0), Gender.Male);
+            sp = MakePawn(map, bedT.GetSleepingSlotPos(1), Gender.Female);
+            lp = MakePawn(map, bedL.Position, Gender.Female);
+            tp.relations.AddDirectRelation(PawnRelationDefOf.Spouse, sp);
+            tp.relations.AddDirectRelation(PawnRelationDefOf.Lover, lp);
+            string cleared = SRLTestIdeo.ClearBedSharingBans(new[] { tp, sp });
+            LieDown(tp, bedT);
+            LieDown(sp, bedT);
+            LieDown(lp, bedL);
+            Log.Message(P + "room " + rect2 + ": T=" + tp.LabelShort + " and its spouse SP=" + sp.LabelShort + " share a double bed; T's lover L=" + lp.LabelShort + " in a single bed. " + cleared);
             ResetRoom();
             Log.Message(P + "room " + rect + ": S=" + s.LabelShort + " with lovers P1=" + p1.LabelShort + ", P2=" + p2.LabelShort + ", X=" + x.LabelShort + " in single beds; D="
                         + d.LabelShort + " stands by");
@@ -254,21 +392,532 @@ namespace SRLTest
                 case Stage.SkipCheck:
                 {
                     if (t < 5) return;
-                    List<LocalTargetInfo> queue = s.CurJob?.targetQueueA;
-                    List<LocalTargetInfo> p2Group = p2.CurJob?.targetQueueA;
                     string skipped = D + p1.LabelShort + " can't join " + s.LabelShort + "'s group lovin': they have left their bed.";
+                    string onlyOne = D + s.LabelShort + "'s group lovin' can't start: only " + p2.LabelShort + " can still join, so the two try lovin' as a pair.";
                     int skips = stageMark.Count(m => m.text == skipped);
-                    string started = stageMark.Last(D, s.LabelShort + " starts group lovin' with ");
-                    bool startNamesP2Only = started.StartsWith(D + s.LabelShort + " starts group lovin' with " + p2.LabelShort + ", for ", StringComparison.Ordinal);
+                    int onlyOnes = stageMark.Count(m => m.text == onlyOne);
                     int errors = Errors(stageMark);
-                    bool pass = JobOf(s) == "SRL_Lovin_Group_Primary" && JobOf(p2) == "SRL_Lovin_Group_Secondary" && JobOf(p1) == "Wait"
-                                && queue != null && queue.Count == 1 && queue[0].Thing == p2 && p2Group != null && p2Group.Count == 2 && p2Group[0].Thing == s && p2Group[1].Thing == p2
-                                && d.CanReserve(p1) && skips == 1 && startNamesP2Only && errors == 0;
+                    Thing sWith = s.CurJob?.targetA.Thing, p2With = p2.CurJob?.targetA.Thing;
+                    bool pass = JobOf(s) == "SRL_Lovin_Standard" && sWith == p2 && JobOf(p2) == "SRL_Lovin_Standard" && p2With == s && JobOf(p1) == "Wait"
+                                && d.CanReserve(p1) && skips == 1 && onlyOnes == 1 && errors == 0;
                     Outcome("partner-left-before-start", pass,
-                        "P1 got up and D reserved P1's bed after the job giver chose P1 and P2; then S " + JobOf(s) + " with " + Names(queue) + " ([P2] expected), P1 " + JobOf(p1)
-                        + " (Wait expected), P2 " + JobOf(p2) + " with group " + Names(p2Group) + " ([S, P2] expected); can D reserve P1: " + d.CanReserve(p1) + " (held by "
-                        + Holder(p1, d) + "; true expected); \"" + skipped + "\" logged " + skips + " time(s) (1 expected); start message: \"" + started + "\" (P2 only expected); "
+                        "P1 got up and D reserved P1's bed after the job giver chose P1 and P2; then S " + JobOf(s) + " with " + sWith?.LabelShort + ", P2 " + JobOf(p2) + " with "
+                        + p2With?.LabelShort + " (SRL_Lovin_Standard with each other expected), P1 " + JobOf(p1) + " (Wait expected); can D reserve P1: " + d.CanReserve(p1)
+                        + " (held by " + Holder(p1, d) + "; true expected); \"" + skipped + "\" logged " + skips + " time(s), \"" + onlyOne + "\" " + onlyOnes
+                        + " (1 and 1 expected); " + errors + " error(s) (0 expected)");
+                    ResetRoom();
+                    Next(Stage.WaitBedsLate);
+                    return;
+                }
+
+                case Stage.WaitBedsLate:
+                {
+                    if (!AllInBed(t)) return;
+                    Job group = GroupJob();
+                    if (group == null) return;
+                    first = group.targetQueueA[0].Pawn;
+                    second = group.targetQueueA[1].Pawn;
+                    secondBed = (Building_Bed)group.targetQueueB[1].Thing;
+                    GeneDef bonding = ModsConfig.BiotechActive ? DefDatabase<GeneDef>.GetNamedSilentFail("PsychicBonding") : null;
+                    bondGene = bonding == null || second.genes == null ? null : second.genes.AddGene(bonding, xenogene: true);
+                    secondWait = null;
+                    // Asking the first partner ends its job; that job's finish action has the second get up and D take its bed.
+                    first.jobs.curDriver.AddFinishAction(_ =>
+                    {
+                        if (secondWait != null) return;
+                        GetUp(second, secondBed);
+                        secondWait = second.CurJob;
+                        d.Reserve(secondBed, d.CurJob);
+                    });
+                    stageMark = new SRLLogMark();
+                    s.jobs.StartJob(group, JobCondition.InterruptForced);
+                    Next(Stage.LateCheck);
+                    return;
+                }
+
+                case Stage.LateCheck:
+                {
+                    if (t < 5) return;
+                    List<LocalTargetInfo> queue = s.CurJob?.targetQueueA;
+                    string skipped = D + second.LabelShort + " can't join " + s.LabelShort + "'s group lovin': they have left their bed.";
+                    int skips = stageMark.Count(m => m.text == skipped);
+                    int errors = Errors(stageMark);
+                    bool keptJob = secondWait != null && second.CurJob == secondWait && JobOf(second) == "Wait";
+                    bool dHolds = d.CurJob != null && Find.CurrentMap.reservationManager.ReservedBy(secondBed, d, d.CurJob);
+                    Outcome("late-leaver-keeps-job", keptJob && JobOf(s) == "SRL_Lovin_Group_Primary" && JobOf(first) == "SRL_Lovin_Group_Secondary" && queue != null && queue.Count == 1
+                                                     && queue[0].Thing == first && dHolds && skips == 1 && errors == 0,
+                        "the second partner asked, " + second.LabelShort + ", got up when the first, " + first.LabelShort + ", was asked; it kept its job: " + keptJob + " (now "
+                        + JobOf(second) + "; true expected); S " + JobOf(s) + " with " + Names(queue) + " (the first only expected), the first " + JobOf(first) + "; D still holds the second's bed: "
+                        + dHolds + "; \"" + skipped + "\" logged " + skips + " time(s) (1 expected); " + errors + " error(s) (0 expected)");
+                    if (bondGene != null)
+                    {
+                        string bonds = Bonds(s, first, second);
+                        Outcome("no-bond-with-non-member", bonds.Length == 0,
+                            "the second partner, with the psychic-bonding gene, never joined; psychic bonds among S and the two: " + (bonds.Length == 0 ? "none" : bonds) + " (none expected)");
+                        second.genes.RemoveGene(bondGene);
+                    }
+                    else Log.Message(P + "TEST no-bond-with-non-member SKIP: Biotech isn't active");
+                    ResetRoom();
+                    Next(Stage.WaitBedsDeparted);
+                    return;
+                }
+
+                case Stage.WaitBedsDeparted:
+                {
+                    if (!AllInBed(t)) return;
+                    Job group = GroupJob();
+                    if (group == null) return;
+                    first = group.targetQueueA[0].Pawn;
+                    firstBed = (Building_Bed)group.targetQueueB[0].Thing;
+                    second = group.targetQueueA[1].Pawn;
+                    GeneDef bonding = ModsConfig.BiotechActive ? DefDatabase<GeneDef>.GetNamedSilentFail("PsychicBonding") : null;
+                    bondGene = bonding == null || first.genes == null ? null : first.genes.AddGene(bonding, xenogene: true);
+                    departedDone = false;
+                    // Asking the second partner ends its job; that job's finish action takes the first, already asked, out.
+                    second.jobs.curDriver.AddFinishAction(_ =>
+                    {
+                        if (departedDone) return;
+                        departedDone = true;
+                        GetUp(first, firstBed);
+                    });
+                    stageMark = new SRLLogMark();
+                    s.jobs.StartJob(group, JobCondition.InterruptForced);
+                    Next(Stage.DepartedCheck);
+                    return;
+                }
+
+                case Stage.DepartedCheck:
+                {
+                    if (t < 5) return;
+                    List<LocalTargetInfo> queue = s.CurJob?.targetQueueA;
+                    List<LocalTargetInfo> secondGroup = second.CurJob?.targetQueueA;
+                    string started = stageMark.Last(D, s.LabelShort + " starts group lovin' with ");
+                    bool startNamesSecondOnly = started.StartsWith(D + s.LabelShort + " starts group lovin' with " + second.LabelShort + ", for ", StringComparison.Ordinal);
+                    int errors = Errors(stageMark);
+                    bool pass = departedDone && JobOf(s) == "SRL_Lovin_Group_Primary" && JobOf(second) == "SRL_Lovin_Group_Secondary" && !InLovin(first)
+                                && queue != null && queue.Count == 1 && queue[0].Thing == second && secondGroup != null && secondGroup.Count == 2 && secondGroup[0].Thing == s
+                                && secondGroup[1].Thing == second && d.CanReserve(first) && startNamesSecondOnly && errors == 0;
+                    Outcome("departed-member-not-counted", pass,
+                        "the first partner, " + first.LabelShort + ", was taken out of the group as the second, " + second.LabelShort + ", was asked (" + departedDone + "); then S " + JobOf(s)
+                        + " with " + Names(queue) + " (the second only expected), the second " + JobOf(second) + " with group " + Names(secondGroup) + " ([S, the second] expected), the first "
+                        + JobOf(first) + "; can D reserve the first: " + d.CanReserve(first) + " (held by " + Holder(first, d) + "; true expected); start message: \"" + started
+                        + "\" (the second only expected); " + errors + " error(s) (0 expected)");
+                    if (bondGene != null)
+                    {
+                        string bonds = Bonds(s, first, second);
+                        Outcome("departed-member-no-bond", bonds.Length == 0,
+                            "the first partner, with the psychic-bonding gene, left before the group started; psychic bonds among S and the two: " + (bonds.Length == 0 ? "none" : bonds)
+                            + " (none expected)");
+                        first.genes.RemoveGene(bondGene);
+                    }
+                    else Log.Message(P + "TEST departed-member-no-bond SKIP: Biotech isn't active");
+                    ResetRoom();
+                    Next(Stage.WaitBedsCooldown);
+                    return;
+                }
+
+                case Stage.WaitBedsCooldown:
+                case Stage.WaitBedsVeto:
+                {
+                    if (!AllInBed(t)) return;
+                    Job group = GroupJob();
+                    if (group == null) return;
+                    // P1 gets up after the job giver chose it; P2, the one partner left, can no longer have lovin' with S.
+                    GetUp(p1, bedP1);
+                    if (stage == Stage.WaitBedsCooldown) p2.mindState.canLovinTick = Now + 60000;
+                    else vetoed = p2;
+                    stageMark = new SRLLogMark();
+                    s.jobs.StartJob(group, JobCondition.InterruptForced);
+                    Next(stage == Stage.WaitBedsCooldown ? Stage.CooldownCheck : Stage.VetoCheck);
+                    return;
+                }
+
+                case Stage.CooldownCheck:
+                case Stage.VetoCheck:
+                {
+                    if (t < 5) return;
+                    bool cooldown = stage == Stage.CooldownCheck;
+                    string refused = D + p2.LabelShort + " can't join " + s.LabelShort + "'s group lovin': " + (cooldown ? "they are on lovin' cooldown for another " : VetoReason);
+                    string noOne = D + s.LabelShort + "'s group lovin' can't start: no partner can join.";
+                    int refusals = stageMark.Count(m => m.text.StartsWith(refused, StringComparison.Ordinal));
+                    int noOnes = stageMark.Count(m => m.text == noOne);
+                    int errors = Errors(stageMark);
+                    Outcome(cooldown ? "pair-cooldown-refused" : "pair-veto-refused", !InLovin(s) && !InLovin(p2) && refusals == 1 && noOnes == 1 && errors == 0,
+                        "after the job giver chose P1 and P2, P1 got up and " + (cooldown ? "P2 went on lovin' cooldown" : "the test's partner check rules P2 out") + "; then S " + JobOf(s)
+                        + ", P2 " + JobOf(p2) + " (no lovin' expected); \"" + refused + "...\" logged " + refusals + " time(s), \"" + noOne + "\" " + noOnes + " (1 and 1 expected); "
                         + errors + " error(s) (0 expected)");
+                    vetoed = null;
+                    ResetRoom();
+                    refusal = 0;
+                    Next(cooldown ? Stage.WaitBedsVeto : Stage.WaitBedsRefuse);
+                    return;
+                }
+
+                case Stage.WaitBedsRefuse:
+                {
+                    if (!AllInBed(t)) return;
+                    Job group = GroupJob();
+                    if (group == null) return;
+                    // P1 gets up after the job giver chose it; then S, or P2, the one partner left, no longer qualifies.
+                    // Earlier stages' groups got their outcomes when they were interrupted, so the memories go first.
+                    foreach (Pawn p in new[] { s, p2 }) p.needs.mood.thoughts.memories.RemoveMemoriesOfDef(ThoughtDefOf.GotSomeLovin);
+                    GetUp(p1, bedP1);
+                    switch (refusals[refusal])
+                    {
+                        case "starter-cooldown": s.mindState.canLovinTick = Now + 60000; break;
+                        case "starter-veto": startVetoed = s; break;
+                        case "lover-gone": s.relations.RemoveDirectRelation(PawnRelationDefOf.Lover, p2); break;
+                        case "lover-starving": p2.needs.food.CurLevel = 0f; break;
+                        case "lover-medical": bedP2.Medical = true; break;
+                    }
+                    stageMark = new SRLLogMark();
+                    s.jobs.StartJob(group, JobCondition.InterruptForced);
+                    Next(Stage.RefuseCheck);
+                    return;
+                }
+
+                case Stage.RefuseCheck:
+                {
+                    if (t < 5) return;
+                    string name = refusals[refusal];
+                    bool starter = name.StartsWith("starter", StringComparison.Ordinal);
+                    string refused = starter
+                        ? D + s.LabelShort + "'s group lovin' can't start: " + (name == "starter-cooldown" ? "on lovin' cooldown for another " : StartVetoReason)
+                        : D + p2.LabelShort + " can't join " + s.LabelShort + "'s group lovin': " + (name == "lover-gone" ? "not a lover"
+                            : name == "lover-starving" ? "no lovin' chance: " + p2.LabelShort + " is starving" : "in a hospital bed");
+                    string noOne = D + s.LabelShort + "'s group lovin' can't start: no partner can join.";
+                    int refusedLines = stageMark.Count(m => m.text.StartsWith(refused, StringComparison.Ordinal));
+                    int noOnes = stageMark.Count(m => m.text == noOne);
+                    int errors = Errors(stageMark);
+                    bool p2NoOutcome = p2.mindState.canLovinTick <= Now && !LovinMemory(p2);
+                    Outcome(name + "-refused", !InLovin(s) && !InLovin(p2) && p2NoOutcome && refusedLines == 1 && noOnes == (starter ? 0 : 1) && errors == 0,
+                        "after the job giver chose P1 and P2, P1 got up, then " + name + "; S " + JobOf(s) + ", P2 " + JobOf(p2) + " (no lovin' expected); P2 got no outcome: " + p2NoOutcome
+                        + " (true expected); \"" + refused + "...\" logged " + refusedLines + " time(s) (1 expected), \"" + noOne + "\" " + noOnes + " (" + (starter ? 0 : 1) + " expected); "
+                        + errors + " error(s) (0 expected)");
+                    startVetoed = null;
+                    if (!LovePartnerRelationUtility.LovePartnerRelationExists(s, p2)) s.relations.AddDirectRelation(PawnRelationDefOf.Lover, p2);
+                    p2.needs.food.CurLevel = p2.needs.food.MaxLevel;
+                    bedP2.Medical = false;
+                    ResetRoom();
+                    if (++refusal < refusals.Length) Next(Stage.WaitBedsRefuse);
+                    else Next(Stage.WaitBedsInterrupt);
+                    return;
+                }
+
+                case Stage.WaitBedsInterrupt:
+                {
+                    if (!AllInBed(t)) return;
+                    Job group = GroupJob();
+                    if (group == null) return;
+                    first = group.targetQueueA[0].Pawn;
+                    second = group.targetQueueA[1].Pawn;
+                    foreach (Pawn p in new[] { s, first, second }) p.needs.mood.thoughts.memories.RemoveMemoriesOfDef(ThoughtDefOf.GotSomeLovin);
+                    draftedS = false;
+                    // Asking the second partner ends its job; that job's finish action drafts S, after the first has joined.
+                    second.jobs.curDriver.AddFinishAction(_ =>
+                    {
+                        if (draftedS) return;
+                        draftedS = true;
+                        s.drafter.Drafted = true;
+                    });
+                    stageMark = new SRLLogMark();
+                    s.jobs.StartJob(group, JobCondition.InterruptForced);
+                    Next(Stage.InterruptCheck);
+                    return;
+                }
+
+                case Stage.InterruptCheck:
+                {
+                    if (t < 5) return;
+                    string interrupted = D + s.LabelShort + "'s group lovin' can't start: " + s.LabelShort + " was interrupted while asking its partners, and is now ";
+                    int lines = stageMark.Count(m => m.text.StartsWith(interrupted, StringComparison.Ordinal));
+                    int errors = Errors(stageMark);
+                    Pawn[] three = { s, first, second };
+                    string outcomes = string.Join(", ", three.Where(p => LovinMemory(p) || p.mindState.canLovinTick > Now).Select(p => p.LabelShort));
+                    Outcome("starter-interrupted", draftedS && s.Drafted && three.All(p => !InLovin(p)) && outcomes.Length == 0 && lines == 1 && errors == 0,
+                        "the second partner's old job drafted S (" + draftedS + ") after the first, " + first.LabelShort + ", had joined; then S " + JobOf(s) + " (drafted: " + s.Drafted + "), the first "
+                        + JobOf(first) + ", the second " + JobOf(second) + " (no lovin' expected); got an outcome (lovin' memory or cooldown): " + (outcomes.Length == 0 ? "no one" : outcomes)
+                        + " (no one expected); \"" + interrupted + "...\" logged " + lines + " time(s) (1 expected); " + errors + " error(s) (0 expected)");
+                    s.drafter.Drafted = false;
+                    ResetRoom();
+                    Next(Stage.WaitBedsWalker);
+                    return;
+                }
+
+                case Stage.WaitBedsWalker:
+                {
+                    if (!AllInBed(t)) return;
+                    Job group = GroupJob();
+                    if (group == null) return;
+                    first = group.targetQueueA[0].Pawn;
+                    second = group.targetQueueA[1].Pawn;
+                    ClearLovinMemories(s, first, second);
+                    // Stunned, the second partner takes its new job but can't get to its bed's lovin' step until the stun ends.
+                    second.stances.stunner.StunFor(StunTicks, null, addBattleLog: false, showMote: false);
+                    earlySeen = false;
+                    stageMark = new SRLLogMark();
+                    s.jobs.StartJob(group, JobCondition.InterruptForced);
+                    Next(Stage.WalkerCheck);
+                    return;
+                }
+
+                case Stage.WalkerCheck:
+                {
+                    if (!earlySeen)
+                    {
+                        if (t < 5) return;
+                        earlySeen = true;
+                        earlyJob = JobOf(second);
+                        // Drafting S ends the group while the second partner is still on its way.
+                        s.drafter.Drafted = true;
+                        return;
+                    }
+                    if (t < StunTicks + 30) return;
+                    string ended = D + s.LabelShort + "'s group lovin' ends with " + first.LabelShort;
+                    string endLine = stageMark.Last(D, s.LabelShort + "'s group lovin' ends with ");
+                    bool firstOnly = endLine.StartsWith(ended + ";", StringComparison.Ordinal) || endLine == ended + ".";
+                    string aboutSecond = string.Join(", ", new[] { s, first }.Where(p => LovinMemoryWith(p, second)).Select(p => p.LabelShort));
+                    bool eachOther = LovinMemoryWith(s, first) && LovinMemoryWith(first, s);
+                    int errors = Errors(stageMark);
+                    Outcome("walker-gets-no-outcome", earlyJob == "SRL_Lovin_Group_Secondary" && firstOnly && aboutSecond.Length == 0 && eachOther && !LovinMemory(second) && errors == 0,
+                        "the second partner, " + second.LabelShort + ", joined while stunned (" + earlyJob + "; SRL_Lovin_Group_Secondary expected), and S was drafted before it got to its bed; "
+                        + "end message: \"" + endLine + "\" (the first, " + first.LabelShort + ", only expected); a lovin' memory with the second: " + (aboutSecond.Length == 0 ? "no one" : aboutSecond)
+                        + " (no one expected); S and the first with each other: " + eachOther + " (true expected); the second has one: " + LovinMemory(second) + " (false expected); "
+                        + errors + " error(s) (0 expected)");
+                    s.drafter.Drafted = false;
+                    ResetRoom();
+                    Next(Stage.WaitBedsGroupEvent);
+                    return;
+                }
+
+                case Stage.WaitBedsGroupEvent:
+                {
+                    if (!AllInBed(t)) return;
+                    Job group = GroupJob();
+                    if (group == null) return;
+                    first = group.targetQueueA[0].Pawn;
+                    second = group.targetQueueA[1].Pawn;
+                    ClearLovinMemories(s, first, second);
+                    ReservationsPatches.Watch(s, () => s.drafter.Drafted = true);
+                    stageMark = new SRLLogMark();
+                    s.jobs.StartJob(group, JobCondition.InterruptForced);
+                    Next(Stage.GroupEventCheck);
+                    return;
+                }
+
+                case Stage.GroupEventCheck:
+                {
+                    if (t < 5) return;
+                    int events = ReservationsPatches.Stop();
+                    string startedLine = D + s.LabelShort + " starts group lovin' with ";
+                    int starts = stageMark.Count(m => m.text.StartsWith(startedLine, StringComparison.Ordinal));
+                    Pawn[] three = { s, first, second };
+                    string outcomes = string.Join(", ", three.Where(p => LovinMemory(p) || p.mindState.canLovinTick > Now).Select(p => p.LabelShort));
+                    int errors = Errors(stageMark);
+                    Outcome("group-event-starter-left", s.Drafted && three.All(p => !InLovin(p)) && events == 1 && starts == 0 && outcomes.Length == 0 && errors == 0,
+                        "the hook drafted S at its group's first InitiatedLovin; S " + JobOf(s) + " (drafted: " + s.Drafted + "), the first " + JobOf(first) + ", the second " + JobOf(second)
+                        + " (no lovin' expected); InitiatedLovin recorded for S " + events + " time(s) (1 expected); \"" + startedLine + "...\" logged " + starts + " time(s) (0 expected); "
+                        + "got an outcome (lovin' memory or cooldown): " + (outcomes.Length == 0 ? "no one" : outcomes) + " (no one expected); " + errors + " error(s) (0 expected)");
+                    s.drafter.Drafted = false;
+                    ResetRoom();
+                    pairEvent = 0;
+                    Next(Stage.WaitBedsPairEvent);
+                    return;
+                }
+
+                case Stage.WaitBedsPairEvent:
+                {
+                    if (!AllInBed(t)) return;
+                    GeneDef bonding = ModsConfig.BiotechActive ? DefDatabase<GeneDef>.GetNamedSilentFail("PsychicBonding") : null;
+                    if (bonding == null || p2.genes == null)
+                    {
+                        foreach (string name in pairEvents) Log.Message(P + "TEST pair-event-" + name + "-left SKIP: Biotech isn't active");
+                        arrival = 0;
+                        Next(Stage.WaitBedsArrive);
+                        return;
+                    }
+                    Job group = GroupJob();
+                    if (group == null) return;
+                    ClearLovinMemories(s, p2);
+                    // P1 gets up after the job giver chose it, so S and P2 try lovin' as a pair.
+                    GetUp(p1, bedP1);
+                    bondGene = p2.genes.AddGene(bonding, xenogene: true);
+                    Pawn leaver = pairEvents[pairEvent] == "starter" ? s : p2;
+                    ReservationsPatches.Watch(s, () => leaver.drafter.Drafted = true);
+                    stageMark = new SRLLogMark();
+                    s.jobs.StartJob(group, JobCondition.InterruptForced);
+                    Next(Stage.PairEventCheck);
+                    return;
+                }
+
+                case Stage.PairEventCheck:
+                {
+                    if (t < 5) return;
+                    int events = ReservationsPatches.Stop();
+                    string name = pairEvents[pairEvent];
+                    Pawn leaver = name == "starter" ? s : p2;
+                    string bonds = Bonds(s, p1, p2);
+                    int errors = Errors(stageMark);
+                    Outcome("pair-event-" + name + "-left", events == 1 && leaver.Drafted && !InLovin(leaver) && bonds.Length == 0 && errors == 0,
+                        "with only P2 left, S and P2 tried lovin' as a pair, and the hook drafted " + (name == "starter" ? "S" : "P2") + " at its InitiatedLovin (" + events
+                        + " recorded for S; 1 expected); then S " + JobOf(s) + ", P2 " + JobOf(p2) + " (the drafted one out of lovin' expected); psychic bonds among S, P1 and P2: "
+                        + (bonds.Length == 0 ? "none" : bonds) + " (none expected); " + errors + " error(s) (0 expected)");
+                    leaver.drafter.Drafted = false;
+                    p2.genes.RemoveGene(bondGene);
+                    ResetRoom();
+                    if (++pairEvent < pairEvents.Length) Next(Stage.WaitBedsPairEvent);
+                    else
+                    {
+                        arrival = 0;
+                        Next(Stage.WaitBedsArrive);
+                    }
+                    return;
+                }
+
+                case Stage.WaitBedsArrive:
+                {
+                    if (!AllInBed(t)) return;
+                    GeneDef bonding = ModsConfig.BiotechActive ? DefDatabase<GeneDef>.GetNamedSilentFail("PsychicBonding") : null;
+                    if (bonding == null)
+                    {
+                        foreach (string test in new[] { "no-bond-before-arrival", "no-bond-if-never-arrived", "bond-on-arrival" })
+                            Log.Message(P + "TEST " + test + " SKIP: Biotech isn't active");
+                        Next(Stage.WaitBedsPairInterrupt);
+                        return;
+                    }
+                    Job group = GroupJob();
+                    if (group == null) return;
+                    first = group.targetQueueA[0].Pawn;
+                    second = group.targetQueueA[1].Pawn;
+                    if (second.genes == null) throw new Exception("the second partner has no genes");
+                    bondGene = second.genes.AddGene(bonding, xenogene: true);
+                    // Stunned, the second partner takes its new job but can't start any of its steps until the stun ends.
+                    second.stances.stunner.StunFor(StunTicks, null, addBattleLog: false, showMote: false);
+                    earlySeen = false;
+                    stageMark = new SRLLogMark();
+                    s.jobs.StartJob(group, JobCondition.InterruptForced);
+                    Next(Stage.ArriveCheck);
+                    return;
+                }
+
+                case Stage.ArriveCheck:
+                {
+                    string name = arrivals[arrival];
+                    if (!earlySeen)
+                    {
+                        if (t < 5) return;
+                        earlySeen = true;
+                        earlyJob = JobOf(second);
+                        earlyBonds = Bonds(s, first, second);
+                        if (name == "drafted") second.drafter.Drafted = true;
+                        if (name == "arrives")
+                            Outcome("no-bond-before-arrival", earlyJob == "SRL_Lovin_Group_Secondary" && second.stances.stunner.Stunned && earlyBonds.Length == 0,
+                                "the second partner, " + second.LabelShort + ", with the psychic-bonding gene, joined while stunned: " + earlyJob + " (SRL_Lovin_Group_Secondary expected), stunned "
+                                + second.stances.stunner.Stunned + "; psychic bonds among S and the two before it got to its bed: " + (earlyBonds.Length == 0 ? "none" : earlyBonds) + " (none expected)");
+                        return;
+                    }
+                    if (t < StunTicks + 30) return;
+                    string bonds = Bonds(s, first, second);
+                    int errors = Errors(stageMark);
+                    if (name == "drafted")
+                    {
+                        Outcome("no-bond-if-never-arrived", earlyJob == "SRL_Lovin_Group_Secondary" && !InLovin(second) && earlyBonds.Length == 0 && bonds.Length == 0 && errors == 0,
+                            "the second partner, " + second.LabelShort + ", with the psychic-bonding gene, joined while stunned (" + earlyJob + "; SRL_Lovin_Group_Secondary expected), and was drafted "
+                            + "before it got to its bed; now " + JobOf(second) + " (no lovin' expected); psychic bonds among S and the two: before " + (earlyBonds.Length == 0 ? "none" : earlyBonds)
+                            + ", now " + (bonds.Length == 0 ? "none" : bonds) + " (none expected); " + errors + " error(s) (0 expected)");
+                        second.drafter.Drafted = false;
+                        second.genes.RemoveGene(bondGene);
+                    }
+                    else
+                    {
+                        string expected = second.LabelShort + "-" + s.LabelShort;
+                        bool bonded = bonds.Split(new[] { ", " }, StringSplitOptions.RemoveEmptyEntries).Contains(expected);
+                        Outcome("bond-on-arrival", JobOf(second) == "SRL_Lovin_Group_Secondary" && JobOf(s) == "SRL_Lovin_Group_Primary" && bonded && errors == 0,
+                            "the second partner, " + second.LabelShort + ", with the psychic-bonding gene, joined while stunned and got to its bed once the stun ended; S " + JobOf(s) + ", the second "
+                            + JobOf(second) + " (both in the group expected); psychic bonds among S and the two: " + (bonds.Length == 0 ? "none" : bonds) + " (" + expected + " expected); "
+                            + errors + " error(s) (0 expected)");
+                        // The bond and the gene stay: removing the gene would tear the bond. No later stage looks at bonds.
+                    }
+                    ResetRoom();
+                    if (++arrival < arrivals.Length) Next(Stage.WaitBedsArrive);
+                    else Next(Stage.WaitBedsPairInterrupt);
+                    return;
+                }
+
+                case Stage.WaitBedsPairInterrupt:
+                {
+                    if (!AllInBed(t)) return;
+                    Job group = GroupJob();
+                    if (group == null) return;
+                    foreach (Pawn p in new[] { s, p2 }) p.needs.mood.thoughts.memories.RemoveMemoriesOfDef(ThoughtDefOf.GotSomeLovin);
+                    // P1 gets up after the job giver chose it, so S and P2 try lovin' as a pair; asking P2 ends its job,
+                    // whose finish action drafts S.
+                    GetUp(p1, bedP1);
+                    draftedS = false;
+                    p2.jobs.curDriver.AddFinishAction(_ =>
+                    {
+                        if (draftedS) return;
+                        draftedS = true;
+                        s.drafter.Drafted = true;
+                    });
+                    stageMark = new SRLLogMark();
+                    s.jobs.StartJob(group, JobCondition.InterruptForced);
+                    Next(Stage.PairInterruptCheck);
+                    return;
+                }
+
+                case Stage.PairInterruptCheck:
+                {
+                    if (t < 5) return;
+                    string interrupted = D + s.LabelShort + "'s lovin' with " + p2.LabelShort + " can't start: " + s.LabelShort + " was interrupted while asking " + p2.LabelShort + ", and is now ";
+                    int lines = stageMark.Count(m => m.text.StartsWith(interrupted, StringComparison.Ordinal));
+                    int errors = Errors(stageMark);
+                    Pawn[] two = { s, p2 };
+                    string outcomes = string.Join(", ", two.Where(p => LovinMemory(p) || p.mindState.canLovinTick > Now).Select(p => p.LabelShort));
+                    Outcome("pair-starter-interrupted", draftedS && s.Drafted && two.All(p => !InLovin(p)) && outcomes.Length == 0 && lines == 1 && errors == 0,
+                        "with only P2 left, S and P2 tried lovin' as a pair, and P2's old job drafted S (" + draftedS + "); then S " + JobOf(s) + " (drafted: " + s.Drafted + "), P2 " + JobOf(p2)
+                        + " (no lovin' expected); got an outcome (lovin' memory or cooldown): " + (outcomes.Length == 0 ? "no one" : outcomes) + " (no one expected); \"" + interrupted
+                        + "...\" logged " + lines + " time(s) (1 expected); " + errors + " error(s) (0 expected)");
+                    s.drafter.Drafted = false;
+                    ResetRoom();
+                    Next(Stage.WaitBedsShared);
+                    return;
+                }
+
+                case Stage.WaitBedsShared:
+                {
+                    if (t < 30 || (new[] { tp, sp, lp }.Any(p => p.CurrentBed() == null) && t < 600)) return;
+                    foreach (Pawn p in new[] { tp, sp, lp }) p.mindState.canLovinTick = 0;
+                    Job group = GiveLovinJob(tp, 100);
+                    List<Pawn> partners = group?.targetQueueA?.Select(q => q.Pawn).ToList() ?? new List<Pawn>();
+                    if (group?.def.defName != "SRL_Lovin_Group_Primary" || !partners.Contains(sp) || !partners.Contains(lp))
+                    {
+                        Finish("T got no group lovin' job with SP and L: " + (group?.def.defName ?? "null") + " with " + Names(group?.targetQueueA));
+                        return;
+                    }
+                    GetUp(lp, bedL);
+                    stageMark = new SRLLogMark();
+                    tp.jobs.StartJob(group, JobCondition.InterruptForced);
+                    Next(Stage.SharedCheck);
+                    return;
+                }
+
+                case Stage.SharedCheck:
+                {
+                    if (t < 5) return;
+                    string onlyOne = D + tp.LabelShort + "'s group lovin' can't start: only " + sp.LabelShort + " can still join, so the two try lovin' as a pair.";
+                    string vanilla = D + tp.LabelShort + " shares a bed with " + sp.LabelShort + ", so vanilla's lovin' job giver decides: it gives vanilla's lovin' job.";
+                    int onlyOnes = stageMark.Count(m => m.text == onlyOne);
+                    int vanillas = stageMark.Count(m => m.text == vanilla);
+                    int errors = Errors(stageMark);
+                    bool pair = JobOf(tp) == "Lovin" && tp.CurJob.targetA.Thing == sp && JobOf(sp) == "Lovin" && sp.CurJob.targetA.Thing == tp;
+                    Outcome("one-left-pair-job", pair && JobOf(lp) == "Wait" && onlyOnes == 1 && vanillas == 1 && errors == 0,
+                        "L got up after the job giver chose SP and L; then T " + JobOf(tp) + " with " + tp.CurJob?.targetA.Thing?.LabelShort + ", SP " + JobOf(sp) + " with "
+                        + sp.CurJob?.targetA.Thing?.LabelShort + " (vanilla's Lovin with each other expected), L " + JobOf(lp) + "; \"" + onlyOne + "\" logged " + onlyOnes
+                        + " time(s), \"" + vanilla + "\" " + vanillas + " (1 and 1 expected); " + errors + " error(s) (0 expected)");
+                    LieDown(tp, bedT);
+                    LieDown(sp, bedT);
+                    LieDown(lp, bedL);
                     ResetRoom();
                     Next(Stage.WaitBedsGroup);
                     return;
@@ -386,11 +1035,54 @@ namespace SRLTest
                     Outcome("resume-bed-taken", JobOf(p1) != "SRL_Lovin_Group_Secondary" && JobOf(s) == "SRL_Lovin_Group_Primary" && dHolds && leaves == 1 && errors == 0,
                         "P1, whose bed D held when the game was saved, is now " + JobOf(p1) + " (out of the group expected); S " + JobOf(s) + " (the group goes on); D still holds P1's bed: "
                         + dHolds + "; \"" + left + "...\" logged " + leaves + " time(s) (1 expected); " + errors + " error(s) since loading (0 expected)");
+                    int noBedLines = runMark.Count(m => m.text.Contains(NoBedReason));
+                    Outcome("partner-check-sees-starter-in-bed", checkCalls > 0 && checkNoBed == 0 && noBedLines == 0,
+                        "the test's partner check was asked " + checkCalls + " time(s) (some expected); the starter had no bed in " + checkNoBed + " of them (0 expected); \""
+                        + NoBedReason + "\" logged " + noBedLines + " time(s) (0 expected)");
                     int runErrors = Errors(runMark);
                     Outcome("no-errors", runErrors == 0, runErrors + " error(s) logged during the run");
                     Finish("all stages ran");
                     return;
                 }
+            }
+        }
+
+        // The test's hook on vanilla's history events: counts the InitiatedLovin events of the watched pawn, and runs the
+        // watched action once, at the first InitiatedLovin, as another mod's callback could.
+        private static class ReservationsPatches
+        {
+            private static Pawn doer;
+            private static Action atFirstEvent;
+            private static int events;
+
+            internal static void Apply()
+            {
+                MethodInfo target = typeof(HistoryEventsManager).GetMethod("RecordEvent", new[] { typeof(HistoryEvent), typeof(bool) });
+                new Harmony("srltest.reservations").Patch(target, postfix: new HarmonyMethod(typeof(ReservationsPatches), nameof(Postfix)));
+            }
+
+            internal static void Watch(Pawn pawn, Action action)
+            {
+                doer = pawn;
+                atFirstEvent = action;
+                events = 0;
+            }
+
+            // Stops watching; how many InitiatedLovin events the watched pawn had.
+            internal static int Stop()
+            {
+                doer = null;
+                atFirstEvent = null;
+                return events;
+            }
+
+            private static void Postfix(HistoryEvent historyEvent)
+            {
+                if (doer == null || historyEvent.def != HistoryEventDefOf.InitiatedLovin) return;
+                if (historyEvent.args.TryGetArg(HistoryEventArgsNames.Doer, out Pawn by) && by == doer) events++;
+                Action action = atFirstEvent;
+                atFirstEvent = null;
+                action?.Invoke();
             }
         }
 

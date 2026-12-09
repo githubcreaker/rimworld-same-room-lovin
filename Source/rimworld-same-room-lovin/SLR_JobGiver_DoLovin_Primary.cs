@@ -19,28 +19,12 @@ namespace SameRoomLovin
             int groupChance = SRL_Settings.groupChance;
 
 
-            if (Find.TickManager.TicksGame < pawn.mindState.canLovinTick)
+            string cantStart = WhyCantStart(pawn, pawn.CurrentBed());
+            if (cantStart != null)
             {
                 if (SRL_Diagnostics.Enabled)
                 {
-                    SRL_Diagnostics.Write(Name(pawn) + " starts no lovin': on lovin' cooldown for another " + SRL_Diagnostics.CooldownLeft(pawn) + ".");
-                }
-                return null;
-            }
-            if (pawn.CurrentBed() == null || pawn.CurrentBed().Medical || !pawn.health.capacities.CanBeAwake)
-            {
-                if (SRL_Diagnostics.Enabled)
-                {
-                    SRL_Diagnostics.Write(Name(pawn) + " starts no lovin': " + (pawn.CurrentBed() == null ? "not in a bed" : pawn.CurrentBed().Medical ? "in a hospital bed" : "can't be awake") + ".");
-                }
-                return null;
-            }
-            string ruledOut = SameRoomLovinAPI.WhyRuledOutStarting(pawn);
-            if (ruledOut != null)
-            {
-                if (SRL_Diagnostics.Enabled)
-                {
-                    SRL_Diagnostics.Write(Name(pawn) + " starts no lovin': " + ruledOut + ".");
+                    SRL_Diagnostics.Write(Name(pawn) + " starts no lovin': " + cantStart + ".");
                 }
                 return null;
             }
@@ -68,7 +52,7 @@ namespace SameRoomLovin
                     }
                     return null;
                 }
-                return PairJob(pawn, partnerInMyRoom, chosen.Value);
+                return PairJob(pawn, pawn.CurrentBed(), partnerInMyRoom, chosen.Value);
             }
 
             // Group lovin': the partners and their beds travel in the job's target queues, so they are saved with it.
@@ -110,18 +94,19 @@ namespace SameRoomLovin
             }
             if (job == null && first.Key != null)
             {
-                return PairJob(pawn, first.Key, first.Value);
+                return PairJob(pawn, pawn.CurrentBed(), first.Key, first.Value);
             }
             return job;
         }
 
         /// <summary>
-        /// Lovin' between <paramref name="pawn"/> and <paramref name="partner"/>, who lies in <paramref name="partnerBed"/>:
-        /// vanilla's job when they share a bed, else this mod's.
+        /// Lovin' between <paramref name="pawn"/>, who lies in <paramref name="bed"/>, and <paramref name="partner"/>, who lies in
+        /// <paramref name="partnerBed"/>: vanilla's job when they share a bed, else this mod's. Also used by group lovin' left
+        /// with one partner when it starts.
         /// </summary>
-        private static Job PairJob(Pawn pawn, Pawn partner, Building_Bed partnerBed)
+        internal static Job PairJob(Pawn pawn, Building_Bed bed, Pawn partner, Building_Bed partnerBed)
         {
-            bool sharedBed = partnerBed == pawn.CurrentBed();
+            bool sharedBed = partnerBed == bed;
             // Intimacy replaces vanilla's lovin', so vanilla's job would give these lovers nothing of Intimacy's.
             if (sharedBed && !SRL_ModHooks.IntimacyActive)
             {
@@ -132,7 +117,7 @@ namespace SameRoomLovin
                 SRL_Diagnostics.Write(Name(pawn) + " gets this mod's lovin' job with " + Name(partner)
                     + (sharedBed ? ", in a shared bed: Intimacy is active, and it replaces vanilla's lovin'." : ", in separate beds."));
             }
-            return JobMaker.MakeJob(SRL_JobDefOf.SRL_Lovin_Standard, partner, pawn.CurrentBed());
+            return JobMaker.MakeJob(SRL_JobDefOf.SRL_Lovin_Standard, partner, bed);
         }
 
         private static string Name(Pawn pawn)
@@ -141,10 +126,35 @@ namespace SameRoomLovin
         }
 
         /// <summary>
-        /// Why <paramref name="pawn"/> can't start lovin' with <paramref name="partner"/> now, or null if it can.
-        /// The details are worked out only for diagnostic logging.
+        /// Why <paramref name="pawn"/>, lying in <paramref name="bed"/>, can't start lovin' now, or null if it can. The
+        /// details are worked out only for diagnostic logging. Also asked again when group lovin' starts.
         /// </summary>
-        private static string WhyNotWith(Pawn pawn, Pawn partner)
+        internal static string WhyCantStart(Pawn pawn, Building_Bed bed)
+        {
+            if (Find.TickManager.TicksGame < pawn.mindState.canLovinTick)
+            {
+                return SRL_Diagnostics.Enabled ? "on lovin' cooldown for another " + SRL_Diagnostics.CooldownLeft(pawn) : "cooldown";
+            }
+            if (bed == null)
+            {
+                return "not in a bed";
+            }
+            if (bed.Medical)
+            {
+                return "in a hospital bed";
+            }
+            if (!pawn.health.capacities.CanBeAwake)
+            {
+                return "can't be awake";
+            }
+            return SameRoomLovinAPI.WhyRuledOutStarting(pawn);
+        }
+
+        /// <summary>
+        /// Why <paramref name="pawn"/> can't start lovin' with <paramref name="partner"/> now, or null if it can.
+        /// The details are worked out only for diagnostic logging. Also asked again when group lovin' starts.
+        /// </summary>
+        internal static string WhyNotWith(Pawn pawn, Pawn partner)
         {
             if (partner == null)
             {
