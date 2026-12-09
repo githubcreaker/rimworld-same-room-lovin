@@ -141,9 +141,41 @@ class CommentExtractionTests(unittest.TestCase):
                 self.assertEqual(converted.rstrip(), text.rstrip())
 
     def test_default_run_leaves_the_fixtures_out(self):
-        files = lint.tracked_files()
+        files = lint.repository_files()
         self.assertIn("README.md", files)
         self.assertEqual([f for f in files if f.startswith(".vale/tests/")], [])
+
+    def test_default_run_takes_new_files_but_not_ignored_ones(self):
+        with tempfile.TemporaryDirectory() as root:
+
+            def write(name, text="x\n"):
+                os.makedirs(os.path.dirname(os.path.join(root, name)), exist_ok=True)
+                with open(os.path.join(root, name), "w", encoding="utf-8") as f:
+                    f.write(text)
+
+            def git(*args):
+                subprocess.run(
+                    ["git", *args], cwd=root, check=True, capture_output=True
+                )
+
+            git("init", "-q")
+            write(".gitignore", "obj/\n")
+            for name in [
+                "Tracked.md",
+                "Gone.xml",
+                "New file.cs",
+                "Sub/New.xml",
+                "obj/Generated.cs",
+                "Notes.txt",
+                ".vale/tests/fixtures/New.md",
+            ]:
+                write(name)
+            git("add", "Tracked.md", "Gone.xml")
+            os.remove(os.path.join(root, "Gone.xml"))
+            self.assertEqual(
+                lint.repository_files(root),
+                ["New file.cs", "Sub/New.xml", "Tracked.md"],
+            )
 
 
 @unittest.skipUnless(shutil.which("vale"), "Vale isn't installed")

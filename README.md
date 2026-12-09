@@ -5,7 +5,7 @@ Also lovin' with single beds.
 
 This is an update of Same Room Lovin' for RimWorld 1.7. The previous version, "Same Room Lovin' (1.5, 1.6)" by MarximusMaximus (`marximus.SameRoomLovin`, last released as v1.0.3), hasn't been updated for 1.7. Version 1.1.0 carries it on with bug fixes and new settings. The new settings default to the old behavior.
 
-- Version: 1.4.1, for RimWorld 1.7
+- Version: 1.5.0, for RimWorld 1.7
 - Package ID: `githubcreaker.SameRoomLovin`
 - Source: <https://github.com/githubcreaker/rimworld-same-room-lovin>
 - Steam Workshop: <https://steamcommunity.com/sharedfiles/filedetails/?id=3852634194>
@@ -38,6 +38,18 @@ Switching with a save made while nobody is in the middle of lovin' is the safest
 
 Players on RimWorld 1.5 or 1.6 can keep using the previous version.
 
+## Adding or removing it mid-game
+
+The mod is safe to add to an existing save. It needs no setup, and pawns start using it the next time they lie down in bed.
+
+With [Harmony](https://steamcommunity.com/sharedfiles/filedetails/?id=2009463077) loaded, as it is in most modded games, the mod is also safe to remove at any time. It saves a pawn in the middle of its lovin' as doing the game's own Wait job, and keeps its own part of the job in a separate entry that RimWorld skips once the mod is gone. Loaded without the mod, those pawns end the wait within a moment and go on as usual. The mod doesn't need Harmony for anything else, and without it, it saves its lovin' as before.
+
+Whenever the mod settings show **Prepare to remove this mod**, turn it on before removing the mod, and save while it is on. It is shown when the mod can't save its lovin' as above, which is without Harmony, or if its Harmony patch failed. While it is on, the mod starts no lovin' of its own and ends any in progress, even with the game paused, and lovers sharing a bed still get vanilla's lovin', which loads without the mod. Then load that save without the mod. The setting applies only to the game in progress. It isn't saved, and loading a save, starting a new colony or restarting the game turns it off, so the mod works as usual if it is added back later.
+
+Either way, the first load without the mod logs a one-time error, "Could not find class SameRoomLovin.SRL_WorldComp", and a warning, "Could not find think node with key", for each pawn whose lovin' this mod started and that was still going when the game was saved, vanilla's lovin' in a shared bed included. Both are harmless and don't come back after the next save.
+
+A save made in the middle of this mod's lovin' with neither of these doesn't load cleanly without the mod. That includes saves made with version 1.4.1 or earlier, so load such a save once with this version and save it again, with Harmony or with the setting on, before removing the mod. RimWorld can't end a job whose mod is gone, so pawns saved in the middle of this mod's lovin' keep a broken job and log errors every tick. They are left half-loaded, still on the map but missing from the colonist bar and the colony's count. Drafting them doesn't help, as the draft button fails on the broken job too. Saving that game keeps the damage, even if the mod is added back. If it happens, go back to a save from before the removal, load it with the mod still active, save it with Harmony or with the setting on, and then remove the mod.
+
 ## Settings
 
 In Options > Mod settings > SameRoomLovin:
@@ -51,6 +63,7 @@ In Options > Mod settings > SameRoomLovin:
   - also no lovin' that either pawn's ideoligion penalizes, such as between those spouses. A lover sharing the bed whose lovin' is penalized is left out of group lovin', which only this mod gives. Only the two pawns' own ideoligions count: those who follow another can still disapprove when they learn of it.
 - **No ideoligion penalties for this mod's lovin'** (shown only with Ideology; default off): this mod's lovin' records no "got lovin'" history events, so ideoligions give no mood or opinion penalty for it, to the pawns or to those who know of it. Anything else that reacts to those events, such as another mod's precept, doesn't see this mod's lovin' either. It covers lovin' in separate beds and groups, and, while Intimacy is active, in shared beds too.
 - **Diagnostic logging** (default off): writes what the mod decides to the game's log, for reporting problems (see [Reporting a problem](#reporting-a-problem)).
+- **Prepare to remove this mod** (shown only when needed, which is without Harmony; off whenever a game is loaded or started): ends this mod's lovin' and starts none, so that a save made while it is on loads without the mod (see [Adding or removing it mid-game](#adding-or-removing-it-mid-game)).
 
 ## Compatibility with other mods
 
@@ -192,10 +205,10 @@ RimWorld 1.7 runs on .NET 10, so you need the .NET 10 SDK (or Visual Studio 2026
 dotnet build Source/rimworld-same-room-lovin -c Release
 ```
 
-This writes `1.7/Assemblies/SameRoomLovin.dll`. The project compiles against the game's own `Assembly-CSharp.dll`, `UnityStubs.dll` and `Waylith.dll`. On macOS it finds them in the default Steam install. Anywhere else, pass the folder that holds them:
+This writes `1.7/Assemblies/SameRoomLovin.dll`. The project compiles against the game's own `Assembly-CSharp.dll`, `UnityStubs.dll` and `Waylith.dll`, and against Harmony's `0Harmony.dll` from the [Harmony](https://steamcommunity.com/sharedfiles/filedetails/?id=2009463077) mod, which the mod uses only when Harmony is loaded and doesn't ship. On macOS the build finds them in the default Steam install and Workshop folder. Anywhere else, pass the folder that holds the game's files and the path to `0Harmony.dll` (in the Harmony mod's `1.7/Assemblies` folder):
 
 ```bash
-dotnet build Source/rimworld-same-room-lovin -c Release -p:RimWorldManagedDir="/path/to/folder"
+dotnet build Source/rimworld-same-room-lovin -c Release -p:RimWorldManagedDir="/path/to/folder" -p:HarmonyAssembly="/path/to/0Harmony.dll"
 ```
 
 Edit the XML in `Source/rimworld-same-room-lovin/Defs` and `Patches`; each build copies it into `1.7/Defs` and `1.7/Patches`. A file deleted from the source must also be deleted from `1.7` by hand.
@@ -228,7 +241,7 @@ A plain build doesn't deploy. Settings are stored per mod folder, so this copy h
 python3 .vale/lint.py
 ```
 
-With no arguments it checks every tracked Markdown, XML and C# file except the script's test fixtures; name files to check only those. From a subfolder, give the script's path instead (`python3 ../../.vale/lint.py`); file names are relative to the folder you run it from. It prints one line per alert, `file:line:column: level: rule: message`, and exits 1 if any alert is an error. It needs Python 3 and no packages. The script reads the C# comments itself, because Vale on its own skips the rest of a line after a `<see/>` or `<paramref/>` tag and all of `<param>` and `<returns>`. On Markdown and XML files plain `vale` (`vale README.md`) works the same. For XML, Vale runs `xsltproc`, which macOS includes; on Linux, install it from your distribution's packages.
+With no arguments it checks every Markdown, XML and C# file in the repository, new ones not yet added to git included, except what git ignores and the script's test fixtures; name files to check only those. From a subfolder, give the script's path instead (`python3 ../../.vale/lint.py`); file names are relative to the folder you run it from. It prints one line per alert, `file:line:column: level: rule: message`, and exits 1 if any alert is an error. It needs Python 3 and no packages. The script reads the C# comments itself, because Vale on its own skips the rest of a line after a `<see/>` or `<paramref/>` tag and all of `<param>` and `<returns>`. On Markdown and XML files plain `vale` (`vale README.md`) works the same. For XML, Vale runs `xsltproc`, which macOS includes; on Linux, install it from your distribution's packages.
 
 The settings are in `.vale.ini`. They use Vale's built-in rules and two of this repository's own, in `.vale/styles/SameRoomLovin`: lovin' keeps its apostrophe, and quotes are straight. Nothing is downloaded, so don't run `vale sync`. Add words Vale doesn't know to `.vale/styles/config/vocabularies/SameRoomLovin/accept.txt`, one per line. Vale then also holds the text to the case written there, so `GitHub` in that list flags `github` in the docs. Mark code names as code instead: backticks in Markdown and `//` comments, `<c>` in `///` doc comments.
 

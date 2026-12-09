@@ -143,6 +143,11 @@ namespace SameRoomLovin
         /// </summary>
         private static string WhyBedRuledOut(Building_Bed bed, Building_Bed partnerBed, float outdoorRange)
         {
+            string removal = SRL_Removal.WhyRuledOut(bed, partnerBed);
+            if (removal != null)
+            {
+                return removal;
+            }
             // Patients in hospital beds are left alone, as vanilla does for the pawn starting lovin'.
             if (partnerBed.Medical)
             {

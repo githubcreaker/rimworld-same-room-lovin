@@ -6,45 +6,55 @@
         <li>MarximusMaximus</li>
         <li>Unreal</li>
     </authors>
-    <modVersion>v1.4.1</modVersion>
+    <modVersion>v1.5.0</modVersion>
     <url>https://github.com/githubcreaker/rimworld-same-room-lovin</url>
     <supportedVersions>
         <li>1.7</li>
     </supportedVersions>
     <packageId>githubcreaker.SameRoomLovin</packageId>
     <incompatibleWith>
-        <!-- MarximusMaximus's version: the same jobs and AI patch, so only one can run. -->
+        <!-- MarximusMaximus's version has the same jobs and AI patch, so only one can run. -->
         <li>marximus.SameRoomLovin</li>
     </incompatibleWith>
     <loadAfter>
         <!-- Intimacy removes vanilla's lovin' job giver, which this mod's patch replaces; loaded first, its removal still finds it. -->
         <li>LovelyDovey.Sex.WithEuterpe</li>
+        <!-- Not required: used, when loaded, to save this mod's lovin' jobs so that a save made during them loads without this mod. -->
+        <li>brrainz.harmony</li>
     </loadAfter>
     <description>
 Allows pawns to initiate lovin' with any (or every) lover they share a bedroom with.
 Also lovin' with single beds.
 
-This continues Same Room Lovin' for RimWorld 1.7, with bug fixes and new settings. It replaces MarximusMaximus's version (marximus.SameRoomLovin, ID: 3235762925): don't run both. Existing colonies can switch over.
+This continues Same Room Lovin' for RimWorld 1.7, with bug fixes and new settings. It replaces MarximusMaximus's version (marximus.SameRoomLovin, ID: 3235762925), so don't run both. Existing colonies can switch over.
 
 New in this version:
 - RimWorld 1.7 support
 - Group lovin' survives saving and loading
 - Partners are checked like vanilla's lovin' (no starving, bleeding, in-labor or hospital-bed partners), and pregnancy follows vanilla's gene rules
 - Works better with other lovin' mods (see How it works below)
-- Settings (Options > Mod settings): the group lovin' chance, what group members get from each other, whether beds outdoors count as being in the same room, with Ideology how ideoligions limit lovin' and whether they penalize it, and diagnostic logging for reporting problems
+- Settings (Options > Mod settings): the group lovin' chance, what group members get from each other, whether beds outdoors count as being in the same room, with Ideology how ideoligions limit lovin' and whether they penalize it, diagnostic logging for reporting problems, and, when needed, a setting to prepare for removing the mod
 
 How it works:
 - A pawn in bed can start lovin' with a lover in bed in the same room, even in a separate bed, and sometimes with all of those lovers at once (group lovin')
 - Lovers sharing a bed get vanilla's own lovin', so mods that change vanilla's lovin' work for them as they do without this mod
-- Lovers in separate beds, and groups, get this mod's own lovin' instead. They get only what this mod gives them (the usual mood thought, cooldown and pregnancy chance), not other mods' changes to vanilla's lovin', such as lovin' animations: Yayo's Animation (Continued) (ID: 2877292196) animates lovers sharing a bed, while lovers in separate beds and groups lie still, as without it
+- Lovers in separate beds, and groups, get this mod's own lovin' instead. They get only what this mod gives them (the usual mood thought, cooldown and pregnancy chance), not other mods' changes to vanilla's lovin', such as lovin' animations. Yayo's Animation (Continued) (ID: 2877292196), for example, animates lovers sharing a bed, while lovers in separate beds and groups lie still, as without it
 - With Ideology, a setting can make lovin' in separate beds and groups follow ideoligions as sharing a bed does (no lovin' with a lover who isn't a spouse under spouse only, none under prohibited), or also avoid lovin' that an ideoligion penalizes. By default ideoligions are ignored, as before. Another setting turns off ideoligions' penalties for this mod's lovin'
-- Every lovin' ends with vanilla's own cooldown calculation, so mods that hook it apply to all lovin': the Lovin' need from Vanilla Races Expanded - Highmate (ID: 2995385834) is refilled by lovin' of every kind. Highmate's special lovin' memories and psychic bonds work for lovin' of every kind too
-- The Romance need from Romance On The Rim (ID: 2654432921) is raised by lovin' of every kind: this mod gives it to lovers in separate beds and groups
-- Intimacy - Friends n' Lovers (ID: 3498422643) replaces vanilla's lovin' with its own. With it, every lovin' from this mod, shared beds included, follows Intimacy's rules for who can never have lovin' (such as asexual pawns), raises its Intimacy need, and leaves pregnancy to Intimacy (its contraceptives and chance setting). Load this mod after Intimacy
-- The rules of Way Better Romance (ID: 2877731755) for vanilla's lovin' apply to this mod's lovin' too: asexual pawns don't start lovin', sex-repulsed partners are left out, and its hookups and dates don't interrupt lovin'
+- Every lovin' ends with vanilla's own cooldown calculation, so mods that hook it apply to all lovin'. The Lovin' need from Vanilla Races Expanded - Highmate (ID: 2995385834) is refilled by lovin' of every kind. Highmate's special lovin' memories and psychic bonds work for lovin' of every kind too
+- The Romance need from Romance On The Rim (ID: 2654432921) is raised by lovin' of every kind. This mod raises it itself for lovers in separate beds and groups
+- Intimacy - Friends n' Lovers 
+(ID: 3498422643) replaces vanilla's lovin' with its own. With it, every lovin' from this mod, shared beds included, follows Intimacy's rules for who can never have lovin' (such as asexual pawns), raises its Intimacy need, and leaves pregnancy to Intimacy (its contraceptives and chance setting). Load this mod after Intimacy
+- The rules of Way Better Romance (ID: 2877731755) for vanilla's lovin' apply to this mod's lovin' too. Asexual pawns don't start lovin', sex-repulsed partners are left out, and its hookups and dates don't interrupt lovin'
 - Lovin' approaches from the Vanilla Expanded Framework (ID: 2023507013) apply to lovin' of every kind: their pregnancy chance, their longer lovin' and their effect at the end. This mod gives the last two to lovers in separate beds and groups, such as the charmweaver feeding on its partner after lovin' for hemogen from ReSplice: Charmweavers (ID: 3131996691). Highmate's lovin' for pleasure lasts longer and never makes a pregnancy, and its psychic conception makes the pregnancy roll certain (with Intimacy, Intimacy's own roll decides)
-- Charmweavers' no-libido gene stops lovin' of every kind. Its thralls get their own, stronger lovin' memory only from lovin' in a shared bed: in separate beds and groups, they get the usual one
-- Mod authors can use this mod's API, by reflection with no dependency, to keep pawns from its lovin', add to what it gives, or take over its pregnancy roll: see "For mod authors" in the README on GitHub
+- Charmweavers' no-libido gene stops lovin' of every kind. Its thralls get their own, stronger lovin' memory only from lovin' in a shared bed. In separate beds and groups, they get the usual one
+- Mod authors can use this mod's API, by reflection with no dependency, to keep pawns from its lovin', add to what it gives, or take over its pregnancy roll. See "For mod authors" in the README on GitHub
+
+Adding and removing:
+- It is safe to add to an existing save
+- With Harmony loaded, as in most modded games, it is safe to remove at any time. Pawns that were in this mod's lovin' when the game was saved stop and go on with their day
+- Whenever the mod settings show "Prepare to remove this mod", which is without Harmony or if its Harmony patch failed, turn it on before removing the mod. The mod then ends its lovin' in progress and starts none, and lovers sharing a bed still get vanilla's lovin'. Save while it is on, and load that save without the mod. It applies only to the game in progress, and loading a save, starting a new colony or restarting the game turns it off
+- The first load without the mod logs a one-time error about SameRoomLovin.SRL_WorldComp, and a warning about a missing think node for each pawn whose lovin' this mod started and that was still going. Both are harmless and gone after the next save
+- A save made during this mod's lovin' with neither of these, including one made with version 1.4.1 or earlier, leaves those pawns with a broken job the game can't clear once the mod is gone. They drop out of the colonist bar and log errors every tick, even after saving and adding the mod back. Load such a save once with this version and save it again, with Harmony or the setting on, before removing the mod. If it has already happened, do that with a save from before the removal
 
 Source: https://github.com/githubcreaker/rimworld-same-room-lovin
 

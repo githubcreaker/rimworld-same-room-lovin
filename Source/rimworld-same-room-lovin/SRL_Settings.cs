@@ -70,6 +70,13 @@ namespace SameRoomLovin
         public static bool diagnosticLogging;
 
         /// <summary>
+        /// Whether this mod starts no lovin' of its own and ends any in progress, so that a save holds none of its jobs and
+        /// loads without it (see <see cref="SRL_Removal"/>). Shown and in effect only without the Harmony patch that saves
+        /// them as Wait jobs. Not saved, so that the mod works again if it is added back after its removal.
+        /// </summary>
+        internal static bool prepareRemoval;
+
+        /// <summary>
         /// The furthest apart, in cells, two beds outdoors may be and still count as the same room under <paramref name="mode"/>:
         /// 0 when beds outdoors never count, <see cref="float.PositiveInfinity"/> when distance doesn't matter.
         /// </summary>
@@ -131,6 +138,13 @@ namespace SameRoomLovin
             if (diagnosticLogging && !wasLogging)
             {
                 SRL_Diagnostics.Report();
+            }
+
+            // Without Harmony only: with it, this mod's lovin' is saved so that the mod can be removed at any time.
+            if (SRL_Removal.Shown)
+            {
+                listingStandard.GapLine();
+                listingStandard.CheckboxLabeled("SRL_PrepareRemoval".Translate(), ref prepareRemoval, "SRL_PrepareRemoval_Desc".Translate());
             }
             listingStandard.End();
         }

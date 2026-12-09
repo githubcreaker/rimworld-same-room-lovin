@@ -5,8 +5,8 @@ Usage, from the repository root (Python 3, no packages):
     python3 .vale/lint.py [file ...]
 
 From a subfolder, give the script's path instead (python3 ../../.vale/lint.py); file names are relative to the
-current folder. With no files it checks every tracked Markdown, XML and C# file, except the test fixtures in
-.vale/tests. It prints one alert per line,
+current folder. With no files it checks every Markdown, XML and C# file in the repository, committed or not, except
+those git ignores and the test fixtures in .vale/tests. It prints one alert per line,
 file:line:column: level: rule: message, with paths relative to the current folder, and exits 1 when any alert is
 an error (spelling or a term's case), 2 when a file is missing or Vale fails.
 
@@ -216,16 +216,31 @@ def run_vale(paths):
     return json.loads(done.stdout)
 
 
-def tracked_files():
-    """Every tracked Markdown, XML and C# file, relative to the root, except the test fixtures in .vale/tests (they
-    hold mistakes on purpose)."""
-    return subprocess.run(
-        ["git", "ls-files", "--", "*.md", "*.xml", "*.cs", ":(exclude).vale/tests/"],
+def repository_files(root=ROOT):
+    """Every Markdown, XML and C# file in the repository at root, relative to it: tracked ones and new ones not yet
+    added, so that a new file is checked before it is committed. Leaves out what git ignores (build output such as
+    obj/), tracked files deleted from the working tree, and the test fixtures in .vale/tests (they hold mistakes on
+    purpose)."""
+    listed = subprocess.run(
+        [
+            "git",
+            "ls-files",
+            "-z",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+            "--",
+            "*.md",
+            "*.xml",
+            "*.cs",
+            ":(exclude).vale/tests/",
+        ],
         capture_output=True,
         text=True,
         check=True,
-        cwd=ROOT,
-    ).stdout.split()
+        cwd=root,
+    ).stdout.split("\0")
+    return sorted({f for f in listed if f and os.path.isfile(os.path.join(root, f))})
 
 
 def main(args):
@@ -238,7 +253,7 @@ def main(args):
     caller = os.path.realpath(os.getcwd())
     os.chdir(ROOT)
     if not files:
-        files = tracked_files()
+        files = repository_files()
     alerts = []  # (file, line, column, level, check, message)
     for path, found in run_vale([f for f in files if not f.endswith(".cs")]).items():
         for a in found:

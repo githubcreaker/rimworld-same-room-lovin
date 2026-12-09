@@ -50,6 +50,25 @@
     </Reference>
   </ItemGroup>
 
+  <!--
+    Harmony's 0Harmony.dll, from the Harmony mod's Workshop copy. The mod uses Harmony only when it is loaded (see
+    SRL_JobSaving.cs) and doesn't ship it: the Harmony mod provides it.
+    Override with: dotnet build -p:HarmonyAssembly="/path/to/0Harmony.dll"
+  -->
+  <PropertyGroup Condition="'$(HarmonyAssembly)' == '' And $([MSBuild]::IsOSPlatform('OSX'))">
+    <HarmonyAssembly>$(HOME)/Library/Application Support/Steam/steamapps/workshop/content/294100/2009463077/1.7/Assemblies/0Harmony.dll</HarmonyAssembly>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="0Harmony">
+      <HintPath>$(HarmonyAssembly)</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+  <Target Name="CheckHarmonyAssembly" BeforeTargets="ResolveAssemblyReferences" Condition="!Exists('$(HarmonyAssembly)')">
+    <Error Text="Harmony's 0Harmony.dll was not found at '$(HarmonyAssembly)'. Subscribe to Harmony on the Steam Workshop, or pass its path: dotnet build -p:HarmonyAssembly=&quot;/path/to/0Harmony.dll&quot;" />
+  </Target>
+
   <Target Name="CheckRimWorldManagedDir" BeforeTargets="ResolveAssemblyReferences" Condition="!Exists('$(_RimWorldDir)Assembly-CSharp.dll')">
     <Error Text="RimWorld 1.7's Assembly-CSharp.dll was not found in '$(_RimWorldDir)'. Pass the folder that holds it (with UnityStubs.dll and Waylith.dll): dotnet build -p:RimWorldManagedDir=&quot;/path/to/folder&quot;" />
   </Target>

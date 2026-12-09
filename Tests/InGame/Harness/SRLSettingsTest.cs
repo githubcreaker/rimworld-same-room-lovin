@@ -57,7 +57,7 @@ namespace SRLTest
             (ModType(type).GetMethod(method, BindingFlags.Public | BindingFlags.Static) ?? throw new Exception("method not found: " + type + "." + method)).Invoke(null, args);
 
         private static FieldInfo SettingField(string name) =>
-            ModType("SameRoomLovin.SRL_Settings").GetField(name, BindingFlags.Public | BindingFlags.Static) ?? throw new Exception("setting not found: " + name);
+            ModType("SameRoomLovin.SRL_Settings").GetField(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static) ?? throw new Exception("setting not found: " + name);
 
         private static void SetSetting(string field, string enumType, string value) =>
             SettingField(field).SetValue(null, Enum.Parse(ModType("SameRoomLovin." + enumType), value));
@@ -263,8 +263,8 @@ namespace SRLTest
             bool textOk = english
                 ? chance == "Group Lovin' Chance: 5%" && longLabel == "Outdoors within a long distance (24 cells)"
                 : chance == "Gruppen-Lovin'-Chance: 5 %" && !"SRL_OutdoorBeds_WithinLongDistance".CanTranslate() && longLabel.Contains("24") && !longLabel.Contains("SRL_");
-            Outcome("translations", srlKeys.Count == 29 && textOk,
-                "language " + LanguageDatabase.activeLanguage.folderName + "; " + srlKeys.Count + " SRL_ keys in English (expected 29); group chance label '" + chance + "'; long-distance label '" + longLabel + "'");
+            Outcome("translations", srlKeys.Count == 31 && textOk,
+                "language " + LanguageDatabase.activeLanguage.folderName + "; " + srlKeys.Count + " SRL_ keys in English (expected 31); group chance label '" + chance + "'; long-distance label '" + longLabel + "'");
             stage = Stage.Ui;
         }
 
@@ -558,11 +558,16 @@ namespace SRLTest
                         SetSetting("ideoligions", "IdeoligionMode", "AvoidPenalizedLovin");
                         SettingField("noPreceptPenalties").SetValue(null, true);
                         SettingField("groupChance").SetValue(null, 5);
+                        // Never written: set and cleared within this tick, as while it is on the mod ends its lovin' every frame.
+                        SettingField("prepareRemoval").SetValue(null, true);
                         mod.WriteSettings();
+                        SettingField("prepareRemoval").SetValue(null, false);
                         string file = (string)typeof(LoadedModManager).GetMethod("GetSettingsFilename", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, new object[] { mod.Content.FolderName, mod.GetType().Name });
                         string xml = File.ReadAllText(file);
                         bool written = xml.Contains("<SRL_group_outcomes>LoversOnly</SRL_group_outcomes>") && xml.Contains("<SRL_outdoor_beds>WithinMediumDistance</SRL_outdoor_beds>")
                                        && xml.Contains("<SRL_ideoligions>AvoidPenalizedLovin</SRL_ideoligions>") && xml.Contains("<SRL_no_precept_penalties>True</SRL_no_precept_penalties>");
+                        bool removalWritten = xml.IndexOf("remov", StringComparison.OrdinalIgnoreCase) >= 0 || xml.IndexOf("prepar", StringComparison.OrdinalIgnoreCase) >= 0;
+                        Outcome("prepare-removal-not-saved", !removalWritten, "the settings file " + (removalWritten ? "mentions" : "doesn't mention") + " Prepare to remove this mod, written while it was on");
                         bool quietWhileOff = diagBeforeWindow == 0 && diagInWindow >= 0 && DiagTotal() == diagInWindow;
                         Outcome("diagnostics-off-quiet", quietWhileOff,
                             "diagnostic lines before switching it on=" + diagBeforeWindow + " (expected 0); after switching it off again=" + (DiagTotal() - diagInWindow) + " (expected 0)");

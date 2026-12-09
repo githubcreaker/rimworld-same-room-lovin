@@ -300,6 +300,11 @@ namespace SameRoomLovin
                 {
                     text.Append(", ideoligions ").Append(SRL_Settings.ideoligions).Append(", no precept penalties ").Append(SRL_Settings.noPreceptPenalties ? "on" : "off");
                 }
+                // Shown, and in effect, only without the Harmony patch that saves this mod's lovin' as Wait jobs.
+                if (SRL_Removal.Shown)
+                {
+                    text.Append(", prepare to remove this mod ").Append(SRL_Settings.prepareRemoval ? "on" : "off");
+                }
                 text.Append('\n');
                 if (DebugSettings.alwaysDoLovin)
                 {

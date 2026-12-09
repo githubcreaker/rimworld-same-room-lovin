@@ -3,13 +3,25 @@
 namespace SameRoomLovin
 {
     /// <summary>
-    /// No longer used: group lovin' now keeps its members in the job, which is saved. The class stays because
-    /// saves made with earlier versions list this world component, and loading them would fail to find it.
+    /// Saves nothing: group lovin' keeps its members in the job, which is saved. Earlier versions kept them here, and
+    /// their saves list this world component, so the class stays for them to load. While this mod is being prepared for
+    /// removal, it ends this mod's lovin' every frame, paused or not (see <see cref="SRL_Removal"/>).
     /// </summary>
     public class SRL_WorldComp : WorldComponent
     {
         public SRL_WorldComp(World world) : base(world)
         {
+            // Made for each world a save loads or a new colony generates: preparing one colony for removal must not
+            // end the lovin' of the next one loaded without restarting the game.
+            SRL_Settings.prepareRemoval = false;
+        }
+
+        public override void WorldComponentUpdate()
+        {
+            if (SRL_Removal.Preparing)
+            {
+                SRL_Removal.EndThisModsLovin();
+            }
         }
     }
 }

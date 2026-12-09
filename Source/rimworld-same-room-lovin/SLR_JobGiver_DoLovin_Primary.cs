@@ -39,7 +39,9 @@ namespace SameRoomLovin
                 return null;
             }
 
-            if (Rand.RangeInclusive(1, 100) > groupChance)
+            // While this mod is being prepared for removal, only lovers sharing a bed are found, and they get vanilla's
+            // job as a pair, as beds for more than two could otherwise give them this mod's group job.
+            if (SRL_Removal.Preparing || Rand.RangeInclusive(1, 100) > groupChance)
             {
                 KeyValuePair<Pawn, Building_Bed> chosen = partnersInMyRoom.RandomElement();
                 Pawn partnerInMyRoom = chosen.Key;

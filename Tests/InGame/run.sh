@@ -24,7 +24,7 @@ BACKUP="$WORK/backup"
 RESULTS="$WORK/results"
 # Every folder this script adds to Mods/, and removes again afterwards.
 TEST_FOLDERS="SRLTest_Harness SRLTest_Harmony SRLTest_RotR SRLTest_Intimacy SRLTest_WBR SRLTest_VEF SRLTest_Highmate SRLTest_Charmweavers SRLTest_Yayo SRLTest_BreakTree SRLTest_TagTree SRLTest_Subtree SRLTest_ApiOther"
-ALL_SCENARIOS="single group fixes settings german compat reservations ideology brokentree tagtree subtree api rotr intimacy wbr reload reload-rotr reload-intimacy reload-wbr highmate highmate-approaches highmate-intimacy charmweavers yayo"
+ALL_SCENARIOS="single group fixes settings german compat reservations ideology brokentree tagtree subtree api rotr intimacy wbr reload reload-rotr reload-intimacy reload-wbr highmate highmate-approaches highmate-intimacy charmweavers yayo removal removal-load removal-prep removal-prep-load"
 # The official DLCs, by their folder in the game's Data folder; their package IDs are ludeon.rimworld.<name in lower case>.
 DLCS="Royalty Ideology Biotech Anomaly Odyssey"
 MODS_CONFIG="$WORK/savedata/Config/ModsConfig.xml"
@@ -63,6 +63,15 @@ Scenarios (all of them when none is given):
                    psychic conception's pregnancy with Intimacy, which rolls instead (needs the same and Intimacy)
   charmweavers     ReSplice: Charmweavers (needs Harmony, the Vanilla Expanded Framework, Charmweavers and Biotech)
   yayo             Yayo's Animation (Continued) drawing lovin' (needs Harmony and Yayo's Animation)
+  removal          saving during lovin' with Harmony: this mod's jobs saved as Wait jobs, the live game
+                   untouched, and the jobs put back when loaded with this mod (needs Harmony)
+  removal-load     loading the removal scenario's save without this mod; runs after removal, which it
+                   adds when it isn't given
+  removal-prep     without Harmony, the "Prepare to remove this mod" setting: this mod's lovin' ends,
+                   none starts while it is on, and the save names none of this mod's jobs
+  removal-prep-load
+                   loading the removal-prep scenario's save without this mod; runs after removal-prep,
+                   which it adds when it isn't given
 
 Options:
   --dll FILE       test this SameRoomLovin.dll instead of the fresh build, e.g. an earlier one from
@@ -107,6 +116,10 @@ plan() {
     highmate-intimacy) echo "highmate-intimacy on English Biotech $harmony,OskarPotocki.VanillaFactionsExpanded.Core,vanillaracesexpanded.highmate,LovelyDovey.Sex.WithEuterpe,$SRL,srltest.harness" ;;
     charmweavers) echo "charmweavers on English Biotech $harmony,OskarPotocki.VanillaFactionsExpanded.Core,ReSplice.XOTR.Charmweavers,$SRL,srltest.harness" ;;
     yayo) echo "yayo off English - $harmony,com.yayo.yayoAni.continued,$SRL,srltest.harness" ;;
+    removal) echo "removal on English - $harmony,$SRL,srltest.harness" ;;
+    removal-load) echo "removal-load off English - srltest.harness" ;;
+    removal-prep) echo "removal-prep on English - $SRL,srltest.harness" ;;
+    removal-prep-load) echo "removal-prep-load off English - srltest.harness" ;;
     *) return 1 ;;
   esac
 }
@@ -156,6 +169,23 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ -n "$scenarios" ] || scenarios=$ALL_SCENARIOS
+# The scenario whose save a load scenario loads, made earlier in the same run.
+save_maker() {
+  case "$1" in
+    removal-load) echo removal ;;
+    removal-prep-load) echo removal-prep ;;
+  esac
+}
+# Each loader runs right after its maker: the maker is added when it isn't given, and moved when given after it.
+for loader in removal-load removal-prep-load; do
+  maker=$(save_maker "$loader")
+  case " $scenarios " in
+    *" $loader "*)
+      scenarios=" $scenarios "
+      scenarios=${scenarios/ $maker / }
+      scenarios=${scenarios/ $loader / $maker $loader } ;;
+  esac
+done
 
 [ "$(uname)" = Darwin ] || { echo "This script runs on macOS only." >&2; exit 2; }
 [ -x "$GAME" ] || { echo "RimWorld not found at $GAME; set RIMWORLD_DIR." >&2; exit 2; }
@@ -275,6 +305,15 @@ write_mods_config() {
 # run logs none: the scenarios' deliberate failures are logged as warnings.
 ERROR_RECORD='^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:.]+ +(ERROR|FATAL|CRITICAL) \['
 
+# Error records a scenario expects, as an extended regular expression ("^$" for none). Loading a save without this mod,
+# the game can't make its empty world component and logs two errors about it, once.
+expected_errors() {
+  case "$1" in
+    removal-load | removal-prep-load) echo "Could not find class SameRoomLovin\.SRL_WorldComp |SaveableFromNode exception: System\.ArgumentException: Can't load abstract class RimWorld\.Planet\.WorldComponent" ;;
+    *) echo '^$' ;;
+  esac
+}
+
 # Starts the game for one scenario and waits for its result. Prints the checks. Returns 0 only when this launch wrote
 # the log, the game quit by itself with status 0, the scenario logged RESULT PASS and the log has no error records;
 # 3 when the harness skipped the scenario (RESULT SKIP, for a missing DLC), with the reason in $skip_reason; else 1.
@@ -340,10 +379,10 @@ run_scenario() {
     # A skipped scenario says so before it does anything, so what else is in the log doesn't count.
     if [ -n "$skip_reason" ] && [ -z "$problems" ]; then return 3; fi
     grep -q "\[SRLTEST\] RESULT PASS .*scenario=$harness" "$result" || problems="${problems:+$problems; }no RESULT PASS"
-    errors=$(grep -cE "$ERROR_RECORD" "$result")
+    errors=$(grep -E "$ERROR_RECORD" "$result" | grep -cvE "$(expected_errors "$scenario")")
     if [ "$errors" -gt 0 ]; then
       problems="${problems:+$problems; }$errors error record(s) in the log"
-      grep -E "$ERROR_RECORD" "$result" | head -n 5 | sed -E 's/^[^ ]+ [^ ]+ +/  log: /' | cut -c1-300
+      grep -E "$ERROR_RECORD" "$result" | grep -vE "$(expected_errors "$scenario")" | head -n 5 | sed -E 's/^[^ ]+ [^ ]+ +/  log: /' | cut -c1-300
     fi
   fi
   [ -z "$problems" ] || { echo "  FAIL: $problems"; return 1; }
@@ -351,8 +390,30 @@ run_scenario() {
 
 summary=""
 failed=0
+# " removal=PASS removal-prep=SKIPPED ": how each scenario that makes a save for a load scenario did in this run.
+made=" "
 for scenario in $scenarios; do
   echo "=== $scenario"
+  case "$scenario" in
+    removal | removal-prep)
+      # A fresh save for the load scenario, never one left by an earlier run.
+      rm -f "$WORK/savedata/Saves/srltest-$scenario.rws" "$WORK/savedata/srltest-$scenario.txt" ;;
+  esac
+  maker=$(save_maker "$scenario")
+  if [ -n "$maker" ]; then
+    case "$made" in
+      *" $maker=PASS "*) ;;
+      *" $maker=SKIPPED "*)
+        echo "  skipped: needs the $maker scenario's save, and $maker was skipped"
+        summary="$summary$scenario SKIPPED: needs the $maker scenario's save\n"
+        continue ;;
+      *)
+        echo "  FAIL: needs the $maker scenario to pass earlier in this run"
+        summary="$summary$scenario FAIL\n"
+        failed=1
+        continue ;;
+    esac
+  fi
   missing=""
   read -r _ _ _ dlcs mods <<<"$(plan "$scenario")"
   for dlc in ${dlcs//,/ }; do
@@ -376,19 +437,21 @@ for scenario in $scenarios; do
   if [ -n "$missing" ]; then
     echo "  skipped: needs$missing"
     summary="$summary$scenario SKIPPED: needs$missing\n"
+    made="$made$scenario=SKIPPED "
     continue
   fi
   skip_reason=""
   run_scenario "$scenario"
   case $? in
-    0) summary="$summary$scenario PASS\n" ;;
+    0) summary="$summary$scenario PASS\n"; result=PASS ;;
     3)
       echo "  skipped by the harness: $skip_reason"
-      summary="$summary$scenario SKIPPED: $skip_reason\n" ;;
+      summary="$summary$scenario SKIPPED: $skip_reason\n"; result=SKIPPED ;;
     *)
       summary="$summary$scenario FAIL\n"
-      failed=1 ;;
+      failed=1; result=FAIL ;;
   esac
+  made="$made$scenario=$result "
 done
 
 echo "=== summary (logs in $RESULTS)"
