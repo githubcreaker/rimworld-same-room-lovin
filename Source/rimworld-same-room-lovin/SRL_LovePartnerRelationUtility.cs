@@ -23,7 +23,9 @@ namespace SameRoomLovin
         /// between lovin', in hours, for <paramref name="pawn"/> and the first partner found (the dictionary's first
         /// entry), as worked out while checking them; -1 when there are none.
         /// </summary>
-        public static Dictionary<Pawn, Building_Bed> FindPartnersInMyRoom(Pawn pawn, Dictionary<Pawn, string> ruledOut, out float firstMtbHours)
+        // Internal: other mods call GetPartnersInMyRoom. This was public with two parameters before v1.4.0, outside
+        // SameRoomLovinAPI.
+        internal static Dictionary<Pawn, Building_Bed> FindPartnersInMyRoom(Pawn pawn, Dictionary<Pawn, string> ruledOut, out float firstMtbHours)
         {
             firstMtbHours = -1f;
             Building_Bed building_Bed = pawn.CurrentBed();

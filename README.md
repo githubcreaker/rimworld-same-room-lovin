@@ -5,7 +5,7 @@ Also lovin' with single beds.
 
 This is an update of Same Room Lovin' for RimWorld 1.7. The previous version, "Same Room Lovin' (1.5, 1.6)" by MarximusMaximus (`marximus.SameRoomLovin`, last released as v1.0.3), hasn't been updated for 1.7. Version 1.1.0 carries it on with bug fixes and new settings. The new settings default to the old behavior.
 
-- Version: 1.3.0, for RimWorld 1.7
+- Version: 1.4.0, for RimWorld 1.7
 - Package ID: `githubcreaker.SameRoomLovin`
 - Source: <https://github.com/githubcreaker/rimworld-same-room-lovin>
 - Steam Workshop: <https://steamcommunity.com/sharedfiles/filedetails/?id=3852634194>
@@ -143,6 +143,7 @@ Things to know:
 - **Lifetime:** registrations last until the game closes, through every save loaded and colony started, so read what you need from the pawns rather than keeping a map or game.
 - **Failures:** a callback that throws is turned off, with a warning naming its owner, until the game restarts. The others carry on.
 - **Later versions** add methods under new names and raise `Version`; these names will not get overloads, so `GetMethod(name)` keeps finding them.
+- **Only `SameRoomLovinAPI` is supported.** This mod's other public classes and methods can change between versions, except one older than the API, from the version this mod continues: `SRL_LovePartnerRelationUtility.GetPartnersInMyRoom(Pawn)`, the lovers in a pawn's room who could have lovin' with it now, with their beds (null when there are none), keeps its signature.
 - **Diagnostic logging** (see [Reporting a problem](#reporting-a-problem)): the report lists each mod registered and what it registered, with any callback turned off. A check that rules a pawn out is named with its reason and owner, and the outcome messages name the mods whose callbacks ran.
 
 ## Reporting a problem

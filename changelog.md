@@ -1,5 +1,20 @@
 # Changelog
 
+## v1.4.0 - The Vanilla Expanded Framework's lovin' approaches in all lovin'
+
+- lovin' approaches from the Vanilla Expanded Framework (`OskarPotocki.VanillaFactionsExpanded.Core`), which other mods add, now apply to this mod's lovin' in separate beds and groups too, as the framework applies them to vanilla's lovin'. Examples are ReSplice: Charmweavers' lovin' for hemogen and Vanilla Races Expanded - Highmate's lovin' for pleasure and psychic conception:
+  - how long lovin' lasts: as long as the approach's duration factor says (Highmate's lovin' for pleasure, 25% longer); a group takes the longest among the starter's partners
+  - the approach's change to the lovin' toil, such as Charmweavers' feeding effect. Approaches aim it at the job's first target, so a group's starter, whose first target is its bed, doesn't get it, and a partner who joins a group gets it only with the starter
+  - the approach's effect at the end of lovin', such as the charmweaver feeding on its partner, for each partner given the full outcome
+  - the approach's pregnancy chance already reached this mod's pregnancy roll
+  - this mod reads the approaches by reflection, so it needs no dependency and does nothing while the framework isn't active; an approach whose toil change or end effect fails has only that part turned off, with a warning, and the other approaches carry on
+- group lovin' needs two partners who can join: with only one, the two have lovin' as a pair. A couple alone in a shared bed now gets vanilla's lovin' job whatever the group roll (this mod's while Intimacy is active), so mods that change vanilla's lovin', such as Yayo's Animation, apply to them; before, the group roll gave them this mod's group job about once in 20 tries at the default chance
+- the hourly check for starting lovin' works out the lovin' interval once per lover, instead of twice for the first one
+- diagnostic logging: the report lists the lovin' approaches loaded and which parts are in use, with any that failed; the start message gives the approach's effect on how long lovin' lasts, outcome messages name the approach, and a message says when group lovin' has only one partner who can join
+- About.xml's mod notes cover Yayo's Animation (Continued), Highmate and Charmweavers, with each mod's Workshop ID
+- for mod authors: `SRL_LovePartnerRelationUtility.FindPartnersInMyRoom`, which was public but never part of the API, is now internal. `GetPartnersInMyRoom(Pawn)` stays public with the same signature, and the README now says that only `SameRoomLovinAPI` is supported
+- tested in-game with Yayo's Animation (Continued), which animates only lovers sharing a bed and leaves lovers in separate beds and groups lying still, as they do without it, and with Highmate's lovin' approaches, also with Intimacy, which then makes the pregnancy roll (see compatibility.md)
+
 ## v1.3.0 - Works with Way Better Romance, and an API for other mods
 
 - works with Way Better Romance (`divineDerivative.Romance`). Its patches on vanilla's lovin' job giver keep asexual pawns from starting lovin' and leave sex-repulsed partners out; while it is active, this mod's own lovin' (separate beds and groups) follows the same rules:

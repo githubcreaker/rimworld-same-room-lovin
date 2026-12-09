@@ -72,8 +72,8 @@ namespace SameRoomLovin
             }
 
             // Group lovin': the partners and their beds travel in the job's target queues, so they are saved with it.
-            // The job is made once a second partner can join: with only one, the two have lovin' as a pair, so lovers
-            // sharing a bed still get vanilla's job.
+            // The job is made once a second partner can join: with only one, the pawn tries lovin' with that partner as a
+            // pair, so lovers sharing a bed still get vanilla's job.
             StringBuilder log = SRL_Diagnostics.Enabled ? new StringBuilder(Name(pawn) + " rolled group lovin' (" + groupChance + "% chance).") : null;
             KeyValuePair<Pawn, Building_Bed> first = default(KeyValuePair<Pawn, Building_Bed>);
             Job job = null;
@@ -103,7 +103,9 @@ namespace SameRoomLovin
             if (log != null)
             {
                 SRL_Diagnostics.Write(log.Append(job != null ? " They get this mod's group lovin' job."
-                    : first.Key != null ? " Only " + Name(first.Key) + " can join, so the two have lovin' as a pair."
+                    // Only an attempt: vanilla's job giver, or a mod patching it, may still give no job. PairJob's own
+                    // message says what came of it.
+                    : first.Key != null ? " Only " + Name(first.Key) + " can join, so the two try lovin' as a pair."
                     : " No one can join, so no lovin'.").ToString());
             }
             if (job == null && first.Key != null)

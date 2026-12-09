@@ -58,7 +58,7 @@ Two scenarios, 44 checks, all passed with no errors logged:
 
 Since 2026-12-08 the in-game tests repeat part of this (`Tests/InGame/run.sh highmate`, skipped unless Highmate and the framework are subscribed): a save and reload during lovin' in a shared bed, in separate beds and in a group, after which every lover's Lovin' need refills, for the lovin' saved and loaded and for lovin' started after loading. It passed with Highmate at the same commit, e210aa4.
 
-Tested again on 2026-12-08 with the Workshop copy, using Same Room Lovin' v1.3.0 (commit dfae899), Highmate from its Workshop update of 2026-10-14 (the same DLL, defs and patches as commit e210aa4), the Vanilla Expanded Framework from its Workshop update of 2026-12-05 and Harmony mod 3.0.4.0 (library 3.0.0.0-rc.7). Three scenarios, all checks passed with no errors logged:
+Tested again on 2026-12-08 with the Workshop copy, using Same Room Lovin' at commit dfae899 (released in v1.4.0), Highmate from its Workshop update of 2026-10-14 (the same DLL, defs and patches as commit e210aa4), the Vanilla Expanded Framework from its Workshop update of 2026-12-05 and Harmony mod 3.0.4.0 (library 3.0.0.0-rc.7). Three scenarios, all checks passed with no errors logged:
 
 - `highmate` (7 checks): the save and reload above.
 - `highmate-approaches` (10 checks), with diagnostic logging on, all in separate beds:
@@ -191,7 +191,7 @@ Lovin' for hemogen's other effects come from the framework's patches inside vani
 
 The thrall's lovin' memory with its master (`RS_GotSomeLovinThrall`, from Charmweavers' own transpiler on the end of vanilla's lovin') applies only to lovers sharing a bed, going by its source code: in separate beds and groups, thralls get the usual lovin' memory. Group lovin' (5% chance by default) can also take the place of a shared bed's lovin', and the thrall then doesn't get it either.
 
-Tested on 2026-12-08, with diagnostic logging on, using Same Room Lovin' v1.3.0 with the framework hook (commit f6a6b1e and the review fixes after it), Charmweavers 2.0-Mantis-rev8, the Vanilla Expanded Framework from its Workshop update of 2026-12-05 and Harmony mod 3.0.4.0 (library 3.0.0.0). One scenario (`charmweavers`), 16 checks, all passed with no errors logged:
+Tested on 2026-12-08, with diagnostic logging on, using Same Room Lovin' with the framework hook (commit f6a6b1e and the review fixes after it, released in v1.4.0), Charmweavers 2.0-Mantis-rev8, the Vanilla Expanded Framework from its Workshop update of 2026-12-05 and Harmony mod 3.0.4.0 (library 3.0.0.0). One scenario (`charmweavers`), 16 checks, all passed with no errors logged:
 
 - Charmweavers and the framework loaded with no errors. The diagnostic report lists Charmweavers' patches on `GetLovinMtbHours`, `LovinMtbSinglePawnFactor`, `SecondaryLovinChanceFactor`, `JobGiver_DoLovin.TryGiveJob` and the end of vanilla's lovin', and the framework's on vanilla's lovin' job and cooldown. Its line for the framework says the hook is in use, with lovin' for hemogen loaded.
 - A pawn with the no-libido gene and its spouse sharing a double bed, and another with its lover in separate beds: none of the four got a lovin' job in 40 tries.
@@ -246,7 +246,7 @@ It animates pawns as they are drawn (a prefix on `PawnRenderer.ParallelGetPreRen
 
 Yayo's keeps its list of job names in its own code, so another mod can't add its jobs to the lovin' animation without patching Yayo's.
 
-Tested on 2026-12-08, using Same Room Lovin' v1.3.0 (commit ac10fbf), Yayo's Animation (Continued) from its Workshop update of 2026-03-04 with its default settings, and Harmony mod 3.0.4.0 (library 3.0.0.0-rc.7). One scenario (`yayo`), 6 checks, all passed with no errors logged. It runs in a window: a headless game draws no pawns, so Yayo's never runs there.
+Tested on 2026-12-08, using Same Room Lovin' at commit ac10fbf (released in v1.4.0), Yayo's Animation (Continued) from its Workshop update of 2026-03-04 with its default settings, and Harmony mod 3.0.4.0 (library 3.0.0.0-rc.7). One scenario (`yayo`), 6 checks, all passed with no errors logged. It runs in a window: a headless game draws no pawns, so Yayo's never runs there.
 
 - Yayo's loaded, with its prefix on `PawnRenderer.ParallelGetPreRenderResults`, and its lovin' and job animations on.
 - A married couple sharing a double bed, a pair of lovers in separate beds and a pawn with two lovers in separate beds, with the camera on them: the couple got vanilla's `Lovin` job, the pair this mod's lovin' job, and the third pawn this mod's group lovin' with both lovers.

@@ -338,10 +338,10 @@ namespace SRLTest
                             "the hourly check for " + a.LabelShort + " (one lover here, " + b.LabelShort + ") asked GetLovinMtbHours " + intervalCalls + " times (once expected) and gave "
                             + interval.ToString("0.00", CultureInfo.InvariantCulture) + " h; vanilla gives " + vanillaInterval.ToString("0.00", CultureInfo.InvariantCulture) + " h");
 
-                        // Group lovin' rolled with only one partner who can join: the two have lovin' as a pair, so the
+                        // Group lovin' rolled with only one partner who can join: the two try lovin' as a pair, so the
                         // couple in the shared bed get vanilla's job through vanilla's job giver, and the pair in separate
                         // beds this mod's pair job.
-                        string loneLine = a.LabelShort + " rolled group lovin' (100% chance). " + b.LabelShort + " joins. Only " + b.LabelShort + " can join, so the two have lovin' as a pair.";
+                        string loneLine = a.LabelShort + " rolled group lovin' (100% chance). " + b.LabelShort + " joins. Only " + b.LabelShort + " can join, so the two try lovin' as a pair.";
                         int giverBeforeLone = CompatPatches.Calls(CompatPatches.giverCalls, a), loneLinesBefore = DiagCount(loneLine);
                         List<Job> loneShared = GiveMany(a, 100), loneSeparate = GiveMany(c, 100);
                         bool loneOk = loneShared.All(j => j != null && j.def == JobDefOf.Lovin && j.targetA.Pawn == b && j.targetB.Thing == doubleBed)
@@ -351,6 +351,42 @@ namespace SRLTest
                             "at a group chance of 100%, " + Calls + " calls each: " + a.LabelShort + " gets " + Tally(loneShared) + "; " + c.LabelShort + " gets " + Tally(loneSeparate)
                             + "; vanilla JobGiver_DoLovin patch ran " + (CompatPatches.Calls(CompatPatches.giverCalls, a) - giverBeforeLone) + " times for " + a.LabelShort
                             + "; diagnostic lines \"" + loneLine + "\": " + (DiagCount(loneLine) - loneLinesBefore) + "; last: " + LastDiag(a.LabelShort + " rolled group lovin'"));
+
+                        // The same roll while a mod patching vanilla's job giver refuses a: no job, and no message says the
+                        // two have lovin'. The roll's message only says they try, and vanilla's giver's message says no job.
+                        string noJobLine = sharedLine + "it gives no job, so no lovin'.";
+                        int loneVetoBefore = DiagCount(loneLine), noJobBefore = DiagCount(noJobLine);
+                        CompatPatches.vetoed.Add(a);
+                        List<Job> loneVetoed = GiveMany(a, 100);
+                        CompatPatches.vetoed.Clear();
+                        int loneVetoLines = DiagCount(loneLine) - loneVetoBefore, noJobLines = DiagCount(noJobLine) - noJobBefore;
+                        Outcome("lone-partner-veto", loneVetoed.All(j => j == null) && loneVetoLines == Calls && noJobLines == Calls,
+                            "at a group chance of 100%, with the stand-in patch refusing " + a.LabelShort + ", " + Calls + " calls: " + Tally(loneVetoed) + " (expected only null); \""
+                            + loneLine + "\" logged " + loneVetoLines + " times and \"" + noJobLine + "\" " + noJobLines + " times (" + Calls + " each expected); last: "
+                            + LastDiag(a.LabelShort + " rolled group lovin'"));
+
+                        // GetPartnersInMyRoom(Pawn), the one public method outside SameRoomLovinAPI that the README says
+                        // keeps its signature. A mod built against it binds to this exact signature. GetMethod's binder also
+                        // takes a parameter that a Pawn can be passed to, such as Thing, which a compiled caller doesn't bind
+                        // to, so the parameter and return types are compared exactly.
+                        MethodInfo lookup = ModType("SameRoomLovin.SRL_LovePartnerRelationUtility").GetMethod("GetPartnersInMyRoom", BindingFlags.Public | BindingFlags.Static,
+                            null, new[] { typeof(Pawn) }, null);
+                        string lookupSignature = lookup == null ? null
+                            : lookup.ReturnType + " GetPartnersInMyRoom(" + string.Join(", ", lookup.GetParameters().Select(x => x.ParameterType.FullName)) + ")";
+                        bool exactSignature = lookup != null && lookup.ReturnType == typeof(Dictionary<Pawn, Building_Bed>)
+                                              && lookup.GetParameters().Select(x => x.ParameterType).SequenceEqual(new[] { typeof(Pawn) });
+                        Dictionary<Pawn, Building_Bed> foundA = null, foundC = null;
+                        if (exactSignature)
+                        {
+                            foundA = (Dictionary<Pawn, Building_Bed>)lookup.Invoke(null, new object[] { a });
+                            foundC = (Dictionary<Pawn, Building_Bed>)lookup.Invoke(null, new object[] { c });
+                        }
+                        string Found(Dictionary<Pawn, Building_Bed> found) => found == null ? "null" : string.Join(", ", found.Select(kv => kv.Key.LabelShort + " in " + kv.Value?.def.defName));
+                        bool lookupOk = foundA != null && foundA.Count == 1 && foundA.TryGetValue(b, out Building_Bed bedOfB) && bedOfB == doubleBed
+                                        && foundC != null && foundC.Count == 1 && foundC.TryGetValue(d, out Building_Bed bedOfD) && bedOfD == d.CurrentBed();
+                        Outcome("partner-lookup-signature", exactSignature && lookupOk, lookup == null ? "public static GetPartnersInMyRoom(Pawn) not found"
+                            : "found " + lookupSignature + (exactSignature ? "" : " (expected exactly Dictionary<Pawn, Building_Bed> GetPartnersInMyRoom(Pawn))") + "; for " + a.LabelShort + ": " + Found(foundA) + " (" + b.LabelShort + " in the double bed expected); for " + c.LabelShort + ": "
+                              + Found(foundC) + " (" + d.LabelShort + " in its bed expected)");
 
                         Job start = Enumerable.Range(0, Calls).Select(_ => GiveLovinJob(a)).FirstOrDefault(j => j != null);
                         Job startSeparate = Enumerable.Range(0, Calls).Select(_ => GiveLovinJob(c)).FirstOrDefault(j => j != null);
