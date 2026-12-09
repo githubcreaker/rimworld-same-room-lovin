@@ -27,6 +27,21 @@
   <SRL_OutdoorBeds_EnclosedRoomsOnly>Enclosed rooms only, outdoors does not count</SRL_OutdoorBeds_EnclosedRoomsOnly>
   <SRL_OutdoorBeds_EnclosedRoomsOnly_Desc>With this option, partners in separate beds outdoors never count as being in the same room. Lovers sharing a bed outdoors can still have lovin'.</SRL_OutdoorBeds_EnclosedRoomsOnly_Desc>
 
+  <!-- Shown only while the Ideology DLC is active. -->
+  <SRL_Ideoligions>Ideoligions (lovin' in separate beds and groups):</SRL_Ideoligions>
+  <SRL_Ideoligions_Ignore>Ignore ideoligions</SRL_Ideoligions_Ignore>
+  <SRL_Ideoligions_Ignore_Desc>Pawns can have lovin' with any lover in the room, whatever their ideoligions hold, as in earlier versions of this mod. Ideoligions still react to it afterwards: a precept against lovin' outside marriage, for example, gives its mood and opinion penalties.</SRL_Ideoligions_Ignore_Desc>
+  <SRL_Ideoligions_FollowBedSharing>Only lovers whose ideoligions would let them share a bed</SRL_Ideoligions_FollowBedSharing>
+  <SRL_Ideoligions_FollowBedSharing_Desc>Vanilla's lovin' needs a shared bed, and the game lets two pawns share a bed only when both ideoligions allow it. With this option, lovin' in separate beds and groups follows the same rule: no lovin' with a lover who isn't a spouse when either ideoligion allows physical love only between spouses, and none at all when either prohibits it. In group lovin', members who get the lovin' history events from each other must be allowed to share a bed too.
+
+Spouses whose ideoligion holds physical love horrible can still have lovin', as they can in a shared bed, and still get its penalty.</SRL_Ideoligions_FollowBedSharing_Desc>
+  <SRL_Ideoligions_AvoidPenalizedLovin>Also no lovin' that their ideoligions penalize</SRL_Ideoligions_AvoidPenalizedLovin>
+  <SRL_Ideoligions_AvoidPenalizedLovin_Desc>As the option above, and also no lovin' in separate beds and groups that either pawn's ideoligion gives a mood or opinion penalty for, such as lovin' between spouses whose ideoligion holds physical love horrible. A lover sharing the bed can still have lovin' as a pair, as without this mod, and get its penalties, but is left out of group lovin'. Only the two pawns' own ideoligions count: those who follow another can still disapprove when they learn of it.</SRL_Ideoligions_AvoidPenalizedLovin_Desc>
+  <SRL_NoPreceptPenalties>No ideoligion penalties for this mod's lovin'</SRL_NoPreceptPenalties>
+  <SRL_NoPreceptPenalties_Desc>This mod's lovin' records no "got lovin'" history events, so ideoligions give no mood or opinion penalty for it, to the pawns themselves or to those who know of it. Anything else that reacts to those events, such as another mod's precept, doesn't see this mod's lovin' either.
+
+This covers lovin' in separate beds and groups, and, while Intimacy is active, in shared beds too. Otherwise lovers sharing a bed get vanilla's lovin', which records its own events.</SRL_NoPreceptPenalties_Desc>
+
   <!-- The log lines themselves stay in English, so that the mod's author can read logs shared from any language. -->
   <SRL_DiagnosticLogging>Diagnostic logging (for reporting problems)</SRL_DiagnosticLogging>
   <SRL_DiagnosticLogging_Desc>Writes what this mod decides to the game's log (Player.log), each line starting with [Same Room Lovin']: which lovers it finds near each pawn in bed and why it rules others out, why lovin' does or doesn't start, and how it ends. Switching it on also writes a report of the mod's setup and of other mods that change lovin'.\n\nTurn it on when reporting a problem, play until the problem happens, then share the log. Leave it off otherwise: the game stops writing to its log after 10,000 messages.</SRL_DiagnosticLogging_Desc>

@@ -9,7 +9,8 @@ using Verse.AI;
 
 namespace SRLTest
 {
-    // Checks the two new settings (group outcomes, beds outdoors) and the settings page. Active only with
+    // Checks the settings added since the previous version (group outcomes, beds outdoors, ideoligions, no precept
+    // penalties; the ideology scenario checks what the last two do) and the settings page. Active only with
     // `-srltest=settings`.
     public class SRLSettingsTestComponent : GameComponent
     {
@@ -249,8 +250,10 @@ namespace SRLTest
             DebugSettings.alwaysDoLovin = false;
             runErrorBaseline = ErrorCount();
             string groupDefault = GetSetting("groupOutcomes"), outdoorDefault = GetSetting("outdoorBeds"), diagDefault = GetSetting("diagnosticLogging");
-            Outcome("settings-defaults", groupDefault == "Everyone" && outdoorDefault == "AnyDistance" && diagDefault == "False",
-                "with no saved settings, groupOutcomes=" + groupDefault + " outdoorBeds=" + outdoorDefault + " diagnosticLogging=" + diagDefault + " (expected Everyone, AnyDistance, False)");
+            string ideoDefault = GetSetting("ideoligions"), penaltiesDefault = GetSetting("noPreceptPenalties");
+            Outcome("settings-defaults", groupDefault == "Everyone" && outdoorDefault == "AnyDistance" && diagDefault == "False" && ideoDefault == "Ignore" && penaltiesDefault == "False",
+                "with no saved settings, groupOutcomes=" + groupDefault + " outdoorBeds=" + outdoorDefault + " diagnosticLogging=" + diagDefault + " ideoligions=" + ideoDefault
+                + " noPreceptPenalties=" + penaltiesDefault + " (expected Everyone, AnyDistance, False, Ignore, False)");
             // The settings page's text comes from Languages/<language>/Keyed. A German run uses a test-only German file
             // that translates only SRL_GroupChance, so the other keys must fall back to English.
             List<string> srlKeys = LanguageDatabase.defaultLanguage.keyedReplacements.Keys.Where(k => k.StartsWith("SRL_")).ToList();
@@ -260,8 +263,8 @@ namespace SRLTest
             bool textOk = english
                 ? chance == "Group Lovin' Chance: 5%" && longLabel == "Outdoors within a long distance (24 cells)"
                 : chance == "Gruppen-Lovin'-Chance: 5 %" && !"SRL_OutdoorBeds_WithinLongDistance".CanTranslate() && longLabel.Contains("24") && !longLabel.Contains("SRL_");
-            Outcome("translations", srlKeys.Count == 20 && textOk,
-                "language " + LanguageDatabase.activeLanguage.folderName + "; " + srlKeys.Count + " SRL_ keys in English (expected 20); group chance label '" + chance + "'; long-distance label '" + longLabel + "'");
+            Outcome("translations", srlKeys.Count == 29 && textOk,
+                "language " + LanguageDatabase.activeLanguage.folderName + "; " + srlKeys.Count + " SRL_ keys in English (expected 29); group chance label '" + chance + "'; long-distance label '" + longLabel + "'");
             stage = Stage.Ui;
         }
 
@@ -552,11 +555,14 @@ namespace SRLTest
                         Mod mod = SrlMod();
                         SetSetting("groupOutcomes", "GroupOutcomeMode", "LoversOnly");
                         SetSetting("outdoorBeds", "OutdoorBedsMode", "WithinMediumDistance");
+                        SetSetting("ideoligions", "IdeoligionMode", "AvoidPenalizedLovin");
+                        SettingField("noPreceptPenalties").SetValue(null, true);
                         SettingField("groupChance").SetValue(null, 5);
                         mod.WriteSettings();
                         string file = (string)typeof(LoadedModManager).GetMethod("GetSettingsFilename", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, new object[] { mod.Content.FolderName, mod.GetType().Name });
                         string xml = File.ReadAllText(file);
-                        bool written = xml.Contains("<SRL_group_outcomes>LoversOnly</SRL_group_outcomes>") && xml.Contains("<SRL_outdoor_beds>WithinMediumDistance</SRL_outdoor_beds>");
+                        bool written = xml.Contains("<SRL_group_outcomes>LoversOnly</SRL_group_outcomes>") && xml.Contains("<SRL_outdoor_beds>WithinMediumDistance</SRL_outdoor_beds>")
+                                       && xml.Contains("<SRL_ideoligions>AvoidPenalizedLovin</SRL_ideoligions>") && xml.Contains("<SRL_no_precept_penalties>True</SRL_no_precept_penalties>");
                         bool quietWhileOff = diagBeforeWindow == 0 && diagInWindow >= 0 && DiagTotal() == diagInWindow;
                         Outcome("diagnostics-off-quiet", quietWhileOff,
                             "diagnostic lines before switching it on=" + diagBeforeWindow + " (expected 0); after switching it off again=" + (DiagTotal() - diagInWindow) + " (expected 0)");
@@ -570,12 +576,17 @@ namespace SRLTest
                         Outcome("diagnostics-setting-saved", diagWritten && diagRead == "True", "written=" + diagWritten + "; read back=" + diagRead);
                         SetSetting("groupOutcomes", "GroupOutcomeMode", "Everyone");
                         SetSetting("outdoorBeds", "OutdoorBedsMode", "AnyDistance");
+                        SetSetting("ideoligions", "IdeoligionMode", "Ignore");
+                        SettingField("noPreceptPenalties").SetValue(null, false);
                         typeof(LoadedModManager).GetMethod("ReadModSettings").MakeGenericMethod(ModType("SameRoomLovin.SRL_Settings")).Invoke(null, new object[] { mod.Content.FolderName, mod.GetType().Name });
-                        string readGroup = GetSetting("groupOutcomes"), readOutdoor = GetSetting("outdoorBeds");
-                        Outcome("settings-saved", written && readGroup == "LoversOnly" && readOutdoor == "WithinMediumDistance",
-                            "written to " + Path.GetFileName(file) + "=" + written + "; read back groupOutcomes=" + readGroup + " outdoorBeds=" + readOutdoor);
+                        string readGroup = GetSetting("groupOutcomes"), readOutdoor = GetSetting("outdoorBeds"), readIdeo = GetSetting("ideoligions"), readPenalties = GetSetting("noPreceptPenalties");
+                        Outcome("settings-saved", written && readGroup == "LoversOnly" && readOutdoor == "WithinMediumDistance" && readIdeo == "AvoidPenalizedLovin" && readPenalties == "True",
+                            "written to " + Path.GetFileName(file) + "=" + written + "; read back groupOutcomes=" + readGroup + " outdoorBeds=" + readOutdoor + " ideoligions=" + readIdeo
+                            + " noPreceptPenalties=" + readPenalties);
                         SetSetting("groupOutcomes", "GroupOutcomeMode", "Everyone");
                         SetSetting("outdoorBeds", "OutdoorBedsMode", "AnyDistance");
+                        SetSetting("ideoligions", "IdeoligionMode", "Ignore");
+                        SettingField("noPreceptPenalties").SetValue(null, false);
                         mod.WriteSettings();
                         int runErrors = ErrorCount() - runErrorBaseline;
                         Outcome("no-errors", runErrors == 0, runErrors + " error(s) logged during the whole run");

@@ -115,6 +115,9 @@ namespace SRLTest
             for (int i = 0; i < n; i++)
                 for (int j = i + 1; j < n; j++)
                     pawns[i].relations.AddDirectRelation(PawnRelationDefOf.Lover, pawns[j]);
+            // The lovers aren't married: an ideoligion against sharing a bed with a non-spouse rules them out of each
+            // other's lovin'.
+            string cleared = SRLTestIdeo.ClearBedSharingBans(pawns);
 
             foreach (Pawn p in pawns)
             {
@@ -126,7 +129,7 @@ namespace SRLTest
             Room room = bedOf[pawns[0]].GetRoom();
             Log.Message(P + "setup scenario=" + scenario + " groupChance=" + groupChance.GetValue(null) + " rect=" + rect
                 + " room=" + room?.ID + " roomBeds=" + room?.ContainedBeds.Count() + " pawns="
-                + string.Join(", ", pawns.Select(p => p.LabelShort + "(" + p.gender + ", bed " + bedOf[p].Position + ")")));
+                + string.Join(", ", pawns.Select(p => p.LabelShort + "(" + p.gender + ", bed " + bedOf[p].Position + ")")) + (cleared.Length > 0 ? "; " + cleared.TrimEnd(' ', ';') : ""));
             if (pawns.Select(p => bedOf[p].GetRoom()).Distinct().Count() != 1) { Finish(false, "beds are not in one room"); return; }
 
             errorsBefore = ErrorCount();

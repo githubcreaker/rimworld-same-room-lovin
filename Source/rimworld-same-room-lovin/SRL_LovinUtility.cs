@@ -136,9 +136,14 @@ namespace SameRoomLovin
         private static string GiveLovinOutcome(Pawn pawn, Pawn partner)
         {
             GainLovinThought(pawn, partner);
-            Find.HistoryEventsManager.RecordEvent(new HistoryEvent(HistoryEventDefOf.GotLovin, pawn.Named(HistoryEventArgsNames.Doer)));
-            HistoryEventDef def = (pawn.relations.DirectRelationExists(PawnRelationDefOf.Spouse, partner) ? HistoryEventDefOf.GotLovin_Spouse : HistoryEventDefOf.GotLovin_NonSpouse);
-            Find.HistoryEventsManager.RecordEvent(new HistoryEvent(def, pawn.Named(HistoryEventArgsNames.Doer)));
+            // As vanilla's lovin' records them, unless the no precept penalties setting is on: ideoligions' precepts react
+            // to these events with their thoughts for lovin', penalties included.
+            if (!SRL_Ideoligions.SkipLovinEvents)
+            {
+                Find.HistoryEventsManager.RecordEvent(new HistoryEvent(HistoryEventDefOf.GotLovin, pawn.Named(HistoryEventArgsNames.Doer)));
+                HistoryEventDef def = (pawn.relations.DirectRelationExists(PawnRelationDefOf.Spouse, partner) ? HistoryEventDefOf.GotLovin_Spouse : HistoryEventDefOf.GotLovin_NonSpouse);
+                Find.HistoryEventsManager.RecordEvent(new HistoryEvent(def, pawn.Named(HistoryEventArgsNames.Doer)));
+            }
             int cooldownTicks = GenerateRandomMinTicksToNextLovin(pawn);
             pawn.mindState.canLovinTick = Find.TickManager.TicksGame + cooldownTicks;
             // A mod that does pregnancy its own way (Intimacy, or one registered through the API) rolls instead.

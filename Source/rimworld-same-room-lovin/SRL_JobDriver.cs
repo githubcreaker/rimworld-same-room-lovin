@@ -246,6 +246,52 @@ namespace SameRoomLovin
         }
 
         /// <summary>
+        /// Whether <paramref name="partner"/>, sharing this pawn's bed or not, can be in its group lovin' (see
+        /// <see cref="SRL_Ideoligions.WhyRuledOutOfGroup"/>); diagnostic logging says why not.
+        /// </summary>
+        private bool CanJoinGroup(Pawn partner, Building_Bed bed)
+        {
+            string problem = SRL_Ideoligions.WhyRuledOutOfGroup(pawn, Bed, partner, bed);
+            if (problem != null && SRL_Diagnostics.Enabled)
+            {
+                SRL_Diagnostics.Write(SRL_Diagnostics.Name(partner) + " can't join " + SRL_Diagnostics.Name(pawn) + "'s group lovin': " + problem + ".");
+            }
+            return problem == null;
+        }
+
+        /// <summary>
+        /// Whether <paramref name="partner"/> can join alongside the first <paramref name="count"/> partners in
+        /// <paramref name="joining"/>, lying in <paramref name="joiningBeds"/>: all of them, or with
+        /// <paramref name="askedOnly"/>, those in the group now (see
+        /// <see cref="SRL_LovePartnerRelationUtility.WhyNotWithMember"/>); diagnostic logging says why not.
+        /// </summary>
+        private bool CanJoinWith(Pawn partner, Building_Bed bed, List<Pawn> joining, List<Building_Bed> joiningBeds, int count, bool askedOnly)
+        {
+            // Only ideoligions rule a member out, so there is nothing to ask while they are ignored.
+            if (SRL_Ideoligions.Mode == IdeoligionMode.Ignore)
+            {
+                return true;
+            }
+            for (int i = 0; i < count; i++)
+            {
+                if (askedOnly && !IsActivePartner(joining[i]))
+                {
+                    continue;
+                }
+                string problem = SRL_LovePartnerRelationUtility.WhyNotWithMember(partner, bed, joining[i], joiningBeds[i]);
+                if (problem != null)
+                {
+                    if (SRL_Diagnostics.Enabled)
+                    {
+                        SRL_Diagnostics.Write(SRL_Diagnostics.Name(partner) + " can't join " + SRL_Diagnostics.Name(pawn) + "'s group lovin': " + problem + ".");
+                    }
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        /// <summary>
         /// Ends the jobs of the <paramref name="asked"/> partners still in this pawn's group, when this pawn was taken
         /// away while asking them. Their group never started, so they get no outcomes. Reads nothing from this job: it
         /// is over, and may already be back in the game's pool.
@@ -384,17 +430,38 @@ namespace SameRoomLovin
                 List<LocalTargetInfo> partners = job.GetTargetQueue(TargetIndex.A);
                 List<LocalTargetInfo> beds = job.GetTargetQueue(TargetIndex.B);
                 // Between the job giver's choice and now, a partner can leave its bed, another pawn can reserve that bed,
-                // or the job giver's checks can come out otherwise (no longer lovers, a cooldown, another mod's check), so
-                // each partner is checked again before any is asked.
+                // or the job giver's checks can come out otherwise (no longer lovers, a cooldown, another mod's check, an
+                // ideoligion), so each partner is checked again before any is asked, with the others joining before it.
                 List<Pawn> joining = new List<Pawn>();
                 List<Building_Bed> joiningBeds = new List<Building_Bed>();
+                Pawn pairOnly = null;
+                Building_Bed pairOnlyBed = null;
                 for (int i = 0; i < partners.Count && i < beds.Count; i++)
                 {
-                    if (CanJoin(partners[i].Pawn, beds[i].Thing as Building_Bed))
+                    Pawn partner = partners[i].Pawn;
+                    Building_Bed partnerBed = beds[i].Thing as Building_Bed;
+                    if (!CanJoin(partner, partnerBed) || !CanJoinWith(partner, partnerBed, joining, joiningBeds, joining.Count, askedOnly: false))
                     {
-                        joining.Add(partners[i].Pawn);
-                        joiningBeds.Add((Building_Bed)beds[i].Thing);
+                        continue;
                     }
+                    if (!CanJoinGroup(partner, partnerBed))
+                    {
+                        if (pairOnly == null)
+                        {
+                            pairOnly = partner;
+                            pairOnlyBed = partnerBed;
+                        }
+                        continue;
+                    }
+                    joining.Add(partner);
+                    joiningBeds.Add(partnerBed);
+                }
+                // A partner sharing this pawn's bed whom the Ideoligions setting keeps out of group lovin' only can still
+                // have lovin' with it as a pair, as in the job giver.
+                if (joining.Count == 0 && pairOnly != null)
+                {
+                    joining.Add(pairOnly);
+                    joiningBeds.Add(pairOnlyBed);
                 }
                 if (joining.Count == 0)
                 {
@@ -406,7 +473,9 @@ namespace SameRoomLovin
                 // lovers sharing a bed then get vanilla's job, through vanilla's job giver and the mods patching it.
                 if (joining.Count == 1)
                 {
-                    NoGroup("only " + SRL_Diagnostics.Name(joining[0]) + " can still join, so the two try lovin' as a pair");
+                    NoGroup(joining[0] == pairOnly
+                        ? "no partner can join, so " + SRL_Diagnostics.Name(pawn) + " and " + SRL_Diagnostics.Name(pairOnly) + " try lovin' as a pair in their shared bed"
+                        : "only " + SRL_Diagnostics.Name(joining[0]) + " can still join, so the two try lovin' as a pair");
                     Job pair = SRL_JobGiver_DoLovin_Primary.PairJob(pawn, Bed, joining[0], joiningBeds[0]);
                     if (pair != null)
                     {
@@ -423,8 +492,9 @@ namespace SameRoomLovin
                 for (int i = 0; i < joining.Count; i++)
                 {
                     // Asking a partner ends its job, and whatever runs then can change another partner's state, so each
-                    // is checked again just before it is asked. One that can't join now keeps its own job.
-                    if (i > 0 && !CanJoin(joining[i], joiningBeds[i]))
+                    // is checked again just before it is asked, with the partners already in. One that can't join now
+                    // keeps its own job.
+                    if (i > 0 && !(CanJoin(joining[i], joiningBeds[i]) && CanJoinGroup(joining[i], joiningBeds[i]) && CanJoinWith(joining[i], joiningBeds[i], joining, joiningBeds, i, askedOnly: true)))
                     {
                         continue;
                     }

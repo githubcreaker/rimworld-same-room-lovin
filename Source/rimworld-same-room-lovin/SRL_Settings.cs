@@ -31,6 +31,20 @@ namespace SameRoomLovin
         EnclosedRoomsOnly
     }
 
+    /// <summary>
+    /// How ideoligions limit this mod's lovin' between separate beds and in groups (see <see cref="SRL_Ideoligions"/>).
+    /// Shown, and in effect, only while Ideology is active.
+    /// </summary>
+    public enum IdeoligionMode
+    {
+        /// <summary>Ideoligions don't limit this mod's lovin', as in earlier versions; their precepts still react to it.</summary>
+        Ignore,
+        /// <summary>Only partners whose ideoligions would let the two share a bed, as vanilla's lovin' needs.</summary>
+        FollowBedSharing,
+        /// <summary>As <see cref="FollowBedSharing"/>, and no lovin' that either pawn's ideoligion penalizes.</summary>
+        AvoidPenalizedLovin
+    }
+
     public class SRL_Settings : ModSettings
     {
         /// <summary>
@@ -41,6 +55,14 @@ namespace SameRoomLovin
         public static GroupOutcomeMode groupOutcomes = GroupOutcomeMode.Everyone;
 
         public static OutdoorBedsMode outdoorBeds = OutdoorBedsMode.AnyDistance;
+
+        public static IdeoligionMode ideoligions = IdeoligionMode.Ignore;
+
+        /// <summary>
+        /// Whether this mod's lovin' records no "got lovin'" history events, so that ideoligions give no penalty for it
+        /// (see <see cref="SRL_Ideoligions.SkipLovinEvents"/>).
+        /// </summary>
+        public static bool noPreceptPenalties;
 
         /// <summary>
         /// Whether this mod writes what it decides to the game's log, for troubleshooting (see <see cref="SRL_Diagnostics"/>).
@@ -92,6 +114,17 @@ namespace SameRoomLovin
             OutdoorBedsOption(listingStandard, OutdoorBedsMode.WithinShortDistance, "SRL_OutdoorBeds_WithinShortDistance", "SRL_OutdoorBeds_WithinDistance_Desc");
             OutdoorBedsOption(listingStandard, OutdoorBedsMode.EnclosedRoomsOnly, "SRL_OutdoorBeds_EnclosedRoomsOnly", "SRL_OutdoorBeds_EnclosedRoomsOnly_Desc");
 
+            // Ideoligions matter only with Ideology: without it, every pawn's ideoligion holds physical love free.
+            if (ModsConfig.IdeologyActive)
+            {
+                listingStandard.GapLine();
+                listingStandard.Label("SRL_Ideoligions".Translate());
+                IdeoligionOption(listingStandard, IdeoligionMode.Ignore, "SRL_Ideoligions_Ignore", "SRL_Ideoligions_Ignore_Desc");
+                IdeoligionOption(listingStandard, IdeoligionMode.FollowBedSharing, "SRL_Ideoligions_FollowBedSharing", "SRL_Ideoligions_FollowBedSharing_Desc");
+                IdeoligionOption(listingStandard, IdeoligionMode.AvoidPenalizedLovin, "SRL_Ideoligions_AvoidPenalizedLovin", "SRL_Ideoligions_AvoidPenalizedLovin_Desc");
+                listingStandard.CheckboxLabeled("SRL_NoPreceptPenalties".Translate(), ref noPreceptPenalties, "SRL_NoPreceptPenalties_Desc".Translate());
+            }
+
             listingStandard.GapLine();
             bool wasLogging = diagnosticLogging;
             listingStandard.CheckboxLabeled("SRL_DiagnosticLogging".Translate(), ref diagnosticLogging, "SRL_DiagnosticLogging_Desc".Translate());
@@ -107,6 +140,14 @@ namespace SameRoomLovin
             if (listing.RadioButton(labelKey.Translate(), groupOutcomes == mode, 12f, tooltipKey.Translate()))
             {
                 groupOutcomes = mode;
+            }
+        }
+
+        private static void IdeoligionOption(Listing_Standard listing, IdeoligionMode mode, string labelKey, string tooltipKey)
+        {
+            if (listing.RadioButton(labelKey.Translate(), ideoligions == mode, 12f, tooltipKey.Translate()))
+            {
+                ideoligions = mode;
             }
         }
 
@@ -132,6 +173,8 @@ namespace SameRoomLovin
             Scribe_Values.Look(ref groupChance, "SRL_group_chance");
             Scribe_Values.Look(ref groupOutcomes, "SRL_group_outcomes", GroupOutcomeMode.Everyone);
             Scribe_Values.Look(ref outdoorBeds, "SRL_outdoor_beds", OutdoorBedsMode.AnyDistance);
+            Scribe_Values.Look(ref ideoligions, "SRL_ideoligions", IdeoligionMode.Ignore);
+            Scribe_Values.Look(ref noPreceptPenalties, "SRL_no_precept_penalties", false);
             Scribe_Values.Look(ref diagnosticLogging, "SRL_diagnostic_logging", false);
             base.ExposeData();
         }

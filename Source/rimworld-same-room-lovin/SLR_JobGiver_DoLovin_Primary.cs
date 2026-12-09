@@ -59,17 +59,37 @@ namespace SameRoomLovin
             // The job is made once a second partner can join: with only one, the pawn tries lovin' with that partner as a
             // pair, so lovers sharing a bed still get vanilla's job.
             StringBuilder log = SRL_Diagnostics.Enabled ? new StringBuilder(Name(pawn) + " rolled group lovin' (" + groupChance + "% chance).") : null;
+            Building_Bed bed = pawn.CurrentBed();
             KeyValuePair<Pawn, Building_Bed> first = default(KeyValuePair<Pawn, Building_Bed>);
+            // A partner sharing the pawn's bed whom the Ideoligions setting keeps out of group lovin' only: if no one else
+            // can join, the two try lovin' as a pair.
+            KeyValuePair<Pawn, Building_Bed> pairOnly = default(KeyValuePair<Pawn, Building_Bed>);
             Job job = null;
+            // The partners who joined so far count only for ideoligions (see WhyNotWithMembers), so they are kept only
+            // while ideoligions are followed.
+            List<Pawn> joined = SRL_Ideoligions.Mode == IdeoligionMode.Ignore ? null : new List<Pawn>();
+            List<Building_Bed> joinedBeds = joined == null ? null : new List<Building_Bed>();
             foreach (KeyValuePair<Pawn, Building_Bed> partner in partnersInMyRoom)
             {
-                string problem = WhyNotWith(pawn, partner.Key);
+                string problem = WhyNotWith(pawn, partner.Key) ?? WhyNotWithMembers(partner.Key, partner.Value, joined, joinedBeds);
                 if (problem != null)
                 {
                     log?.Append(' ').Append(Name(partner.Key)).Append(" can't join: ").Append(problem).Append('.');
                     continue;
                 }
+                problem = SRL_Ideoligions.WhyRuledOutOfGroup(pawn, bed, partner.Key, partner.Value);
+                if (problem != null)
+                {
+                    log?.Append(' ').Append(Name(partner.Key)).Append(" can't join: ").Append(problem).Append('.');
+                    if (pairOnly.Key == null)
+                    {
+                        pairOnly = partner;
+                    }
+                    continue;
+                }
                 log?.Append(' ').Append(Name(partner.Key)).Append(" joins.");
+                joined?.Add(partner.Key);
+                joinedBeds?.Add(partner.Value);
                 if (first.Key == null)
                 {
                     first = partner;
@@ -77,7 +97,7 @@ namespace SameRoomLovin
                 }
                 if (job == null)
                 {
-                    job = JobMaker.MakeJob(SRL_JobDefOf.SRL_Lovin_Group_Primary, pawn.CurrentBed());
+                    job = JobMaker.MakeJob(SRL_JobDefOf.SRL_Lovin_Group_Primary, bed);
                     job.GetTargetQueue(TargetIndex.A).Add(first.Key);
                     job.GetTargetQueue(TargetIndex.B).Add(first.Value);
                 }
@@ -90,11 +110,13 @@ namespace SameRoomLovin
                     // Only an attempt: vanilla's job giver, or a mod patching it, may still give no job. PairJob's own
                     // message says what came of it.
                     : first.Key != null ? " Only " + Name(first.Key) + " can join, so the two try lovin' as a pair."
+                    : pairOnly.Key != null ? " No one can join, so " + Name(pawn) + " and " + Name(pairOnly.Key) + " try lovin' as a pair in their shared bed."
                     : " No one can join, so no lovin'.").ToString());
             }
-            if (job == null && first.Key != null)
+            KeyValuePair<Pawn, Building_Bed> pair = first.Key != null ? first : pairOnly;
+            if (job == null && pair.Key != null)
             {
-                return PairJob(pawn, pawn.CurrentBed(), first.Key, first.Value);
+                return PairJob(pawn, bed, pair.Key, pair.Value);
             }
             return job;
         }
@@ -123,6 +145,29 @@ namespace SameRoomLovin
         private static string Name(Pawn pawn)
         {
             return SRL_Diagnostics.Name(pawn);
+        }
+
+        /// <summary>
+        /// Why <paramref name="partner"/>, lying in <paramref name="partnerBed"/>, can't join a group whose other partners
+        /// so far are <paramref name="members"/>, lying in <paramref name="memberBeds"/>, or null if it can (see
+        /// <see cref="SRL_LovePartnerRelationUtility.WhyNotWithMember"/>). Only ideoligions rule a member out, so
+        /// <paramref name="members"/> is null while they are ignored.
+        /// </summary>
+        internal static string WhyNotWithMembers(Pawn partner, Building_Bed partnerBed, List<Pawn> members, List<Building_Bed> memberBeds)
+        {
+            if (members == null)
+            {
+                return null;
+            }
+            for (int i = 0; i < members.Count; i++)
+            {
+                string problem = SRL_LovePartnerRelationUtility.WhyNotWithMember(partner, partnerBed, members[i], memberBeds[i]);
+                if (problem != null)
+                {
+                    return problem;
+                }
+            }
+            return null;
         }
 
         /// <summary>

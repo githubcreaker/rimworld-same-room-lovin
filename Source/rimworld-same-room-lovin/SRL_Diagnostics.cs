@@ -110,6 +110,48 @@ namespace SameRoomLovin
         }
 
         /// <summary>
+        /// Why the pair's ideoligions keep them from sharing a bed (BedUtility.WillingToShareBed is false): each pawn
+        /// whose ideoligion forbids it, with the precept that does.
+        /// </summary>
+        public static string WhyUnwillingToShareBed(Pawn pawn, Pawn partner)
+        {
+            List<string> reasons = new List<string>();
+            foreach (Pawn p in new[] { pawn, partner })
+            {
+                Precept precept = SRL_Ideoligions.PreceptAgainstSharingBed(p, p == pawn ? partner : pawn);
+                if (precept != null)
+                {
+                    reasons.Add(Name(p) + "'s (" + PreceptLabel(precept) + ")");
+                }
+            }
+            return "ideoligion forbids sharing a bed: " + (reasons.Count > 0 ? string.Join(" and ", reasons) : "no precept found, so likely another mod's");
+        }
+
+        /// <summary>
+        /// Why the pair's ideoligions penalize their lovin' (see <see cref="SRL_Ideoligions.PenalizingPrecept"/>): each
+        /// pawn whose ideoligion does, with the precept that does.
+        /// </summary>
+        public static string WhyPenalized(Pawn pawn, Pawn partner)
+        {
+            List<string> reasons = new List<string>();
+            foreach (Pawn p in new[] { pawn, partner })
+            {
+                Precept precept = SRL_Ideoligions.PenalizingPrecept(p, p == pawn ? partner : pawn);
+                if (precept != null)
+                {
+                    reasons.Add(Name(p) + "'s (" + PreceptLabel(precept) + ")");
+                }
+            }
+            return "ideoligion penalizes their lovin': " + string.Join(" and ", reasons);
+        }
+
+        /// <summary>A precept as the ideoligion screen names it, such as "Physical love: Spouse only (strict)".</summary>
+        private static string PreceptLabel(Precept precept)
+        {
+            return precept.def.issue != null || precept.def.tipLabelOverride != null ? precept.TipLabel : precept.LabelCap;
+        }
+
+        /// <summary>
         /// Adds the love partners lying in <paramref name="bed"/> to <paramref name="ruledOut"/>, with
         /// <paramref name="reason"/>: the bed was passed over as a whole.
         /// </summary>
@@ -252,7 +294,13 @@ namespace SameRoomLovin
                 ModMetaData meta = SRL_Mod.Instance?.Content?.ModMetaData;
                 text.Append("  Mod: ").Append(meta?.Name).Append(' ').Append(meta?.ModVersion).Append(" [").Append(meta?.PackageIdPlayerFacing).Append("], RimWorld ").Append(VersionControl.CurrentVersionStringWithRev).Append('\n');
                 text.Append("  Settings: group lovin' chance ").Append(SRL_Settings.groupChance).Append("%, group outcomes ").Append(SRL_Settings.groupOutcomes)
-                    .Append(", beds outdoors ").Append(SRL_Settings.outdoorBeds).Append('\n');
+                    .Append(", beds outdoors ").Append(SRL_Settings.outdoorBeds);
+                // Shown, and in effect, only while Ideology is active.
+                if (ModsConfig.IdeologyActive)
+                {
+                    text.Append(", ideoligions ").Append(SRL_Settings.ideoligions).Append(", no precept penalties ").Append(SRL_Settings.noPreceptPenalties ? "on" : "off");
+                }
+                text.Append('\n');
                 if (DebugSettings.alwaysDoLovin)
                 {
                     text.Append("  The debug setting \"always do lovin'\" is on.\n");

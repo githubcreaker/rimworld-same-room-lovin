@@ -211,6 +211,7 @@ namespace SRLTest
             // checks that need one.
             if ((ModsConfig.IsActive(SRLTestPrep.IntimacyId) || ModsConfig.IsActive(SRLTestPrep.HighmateId) || ModsConfig.IsActive(SRLTestPrep.CharmweaversId))
                 && !ModsConfig.BiotechActive) needs.Add("Biotech");
+            if (scenario == "ideology" && !ModsConfig.IdeologyActive) needs.Add("Ideology");
             return needs.Count == 0 ? null : "needs the " + string.Join(" and ", needs) + " DLC" + (needs.Count > 1 ? "s" : "") + ", which isn't active";
         }
     }

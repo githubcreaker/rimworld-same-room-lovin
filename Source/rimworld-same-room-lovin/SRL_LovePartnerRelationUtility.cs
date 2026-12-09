@@ -73,7 +73,7 @@ namespace SameRoomLovin
                     {
                         continue;
                     }
-                    string loverRuledOut = WhyLoverRuledOut(pawn, curOccupant, out float mtbHours);
+                    string loverRuledOut = WhyLoverRuledOut(pawn, curOccupant, out float mtbHours) ?? SRL_Ideoligions.WhyRuledOut(pawn, building_Bed, curOccupant, bed, inGroup: false);
                     if (loverRuledOut == null)
                     {
                         if (curOccupants.Count == 0)
@@ -99,7 +99,8 @@ namespace SameRoomLovin
         /// <summary>
         /// Why <paramref name="partner"/>, lying in <paramref name="partnerBed"/>, isn't a lover that
         /// <see cref="FindPartnersInMyRoom"/> would find for <paramref name="pawn"/>, lying in <paramref name="bed"/>, or
-        /// null if it is: asked again when group lovin' starts, with the same rules. The details are worked out only for
+        /// null if it is: asked again when group lovin' starts, with the same rules (the bed, the lover, and their
+        /// ideoligions). The details are worked out only for
         /// diagnostic logging.
         /// </summary>
         internal static string WhyNotPartnerHere(Pawn pawn, Building_Bed bed, Pawn partner, Building_Bed partnerBed)
@@ -109,7 +110,24 @@ namespace SameRoomLovin
             {
                 return "in a bed in another room";
             }
-            return WhyBedRuledOut(bed, partnerBed, OutdoorRangeIn(room)) ?? WhyLoverRuledOut(pawn, partner, out _);
+            return WhyBedRuledOut(bed, partnerBed, OutdoorRangeIn(room)) ?? WhyLoverRuledOut(pawn, partner, out _) ?? SRL_Ideoligions.WhyRuledOut(pawn, bed, partner, partnerBed, inGroup: false);
+        }
+
+        /// <summary>
+        /// Why <paramref name="partner"/>, lying in <paramref name="partnerBed"/>, can't be in a group with
+        /// <paramref name="member"/>, lying in <paramref name="memberBed"/>, or null if it can. Members who get the full
+        /// outcome with each other (see <see cref="SRL_LovinUtility.GetsFullGroupOutcome"/>) have lovin' with each other,
+        /// lovin' history events included, so their ideoligions must allow it as for the starter and each partner (see
+        /// <see cref="SRL_Ideoligions.WhyRuledOut"/>). The details are worked out only for diagnostic logging.
+        /// </summary>
+        internal static string WhyNotWithMember(Pawn partner, Building_Bed partnerBed, Pawn member, Building_Bed memberBed)
+        {
+            if (!SRL_LovinUtility.GetsFullGroupOutcome(partner, member))
+            {
+                return null;
+            }
+            string why = SRL_Ideoligions.WhyRuledOut(partner, partnerBed, member, memberBed, inGroup: true);
+            return why != null && SRL_Diagnostics.Enabled ? "with " + SRL_Diagnostics.Name(member) + " in the group, " + why : why;
         }
 
         /// <summary>
