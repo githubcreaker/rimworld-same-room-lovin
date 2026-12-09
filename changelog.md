@@ -1,5 +1,23 @@
 # Changelog
 
+## v1.4.1 - Group lovin' holds its partners and beds, and checks them again as it starts
+
+- group lovin' holds its partners and beds as vanilla's lovin' holds them for a pair:
+  - a partner who leaves the group is let go at once, so others can rescue, tend or feed them; before, the starter held them until the group ended, up to about an in-game hour
+  - no other lover's lovin' can take a group's starter; before, another lover's job giver could choose the starter and end the group early, giving the partner still in it their outcome early and the starter a second lovin'
+  - each partner holds its own bed, so no one can deconstruct or move it during lovin'
+  - in a group loaded from a v1.4.0 save, each partner takes hold of its bed after loading, and one whose bed another pawn holds leaves the group, which goes on
+- group lovin' checks the starter and each partner again as it starts, with the job giver's own rules, and each partner again right before it is asked: the starter's cooldown, bed and other mods' start checks; each partner still in its bed in the same room, a lover with a lovin' chance, not in lovin' already, with its bed free, and other mods' partner checks. A partner left out is let go; with one partner left, the two have lovin' as a pair. Things only change between the job giver's choice and the start when another mod acts in between, or a pawn is stunned
+- a group partner bonds psychically only once it has reached its bed: one still on its way when the group starts bonds when it gets there, and one who leaves first never does. Bonds form only within the final group
+- a partner who hasn't reached its bed when the group ends gets nothing from it, and no one gets anything with them; before, the others got a lovin' memory with them and the starter a pregnancy roll
+- if starting lovin' takes the starter away (another mod drafting it as a partner's old job ends, say), the start stops cleanly: partners already asked are let go and no one gets an outcome. Before, a group's partners could get outcomes from a group that never started, and lovin' in separate beds logged an error
+- the lovin' history event is recorded once per partner, only while the starter still leads the group and that partner is still in it, and lovin' in separate beds bonds only if both are still in it after the event, as other mods can act on it
+- saves from v1.4.0 load as before: lovin' and groups in progress count as started, with every partner in its bed
+- diagnostic logging: messages say when group lovin' or lovin' in separate beds can't start after all and why, when a partner can't join as the group starts, when a partner leaves because another pawn holds its bed, and when a partner is ruled out because they are in lovin' already. A group's end message names only the partners who reached their beds
+- for mod authors: start and partner checks are asked again as group lovin' starts, with the starter lying in its bed; a partner who never reached its bed gets no lovin'-finished call; `CurrentLovinPartners` returns a read-only list that may be shared (no new list for a pawn not in lovin'), so copy it to keep or change it. The API's version stays 1
+- About.xml's mod notes say that Charmweavers' thralls get their own lovin' memory only from lovin' in a shared bed, as the README and compatibility.md already did
+- tested in-game: a new scenario with 29 checks on reservations and on starting group lovin', which earlier builds fail where each fix applies; every other scenario passes, including the ones with other lovin' mods
+
 ## v1.4.0 - The Vanilla Expanded Framework's lovin' approaches in all lovin'
 
 - lovin' approaches from the Vanilla Expanded Framework (`OskarPotocki.VanillaFactionsExpanded.Core`), which other mods add, now apply to this mod's lovin' in separate beds and groups too, as the framework applies them to vanilla's lovin'. Examples are ReSplice: Charmweavers' lovin' for hemogen and Vanilla Races Expanded - Highmate's lovin' for pleasure and psychic conception:
