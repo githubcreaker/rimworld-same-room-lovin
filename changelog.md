@@ -1,6 +1,6 @@
 # Changelog
 
-## v1.5.0 - Settings for how ideoligions limit and penalize this mod's lovin'
+## v1.5.0 - Settings for how ideoligions limit and penalize this mod's lovin', and safe removal from a game in progress
 
 - a new Ideoligions setting, shown and in effect only while Ideology is active, decides whether ideoligions limit lovin' in separate beds and groups. Vanilla's lovin' needs a shared bed, which the game allows only when both ideoligions do; this mod's lovin' didn't check that:
   - ignore them (the default): lovin' with any lover in the room, with their precepts' penalties afterwards, as before
