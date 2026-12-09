@@ -235,7 +235,7 @@ A plain build doesn't deploy. Settings are stored per mod folder, so this copy h
 
 ### Checking the prose
 
-[Vale](https://vale.sh) checks the spelling and wording of the Markdown docs, the mod's name and description in `About/About.xml`, the strings in `Languages` and the comments in the C# code. Install it (`brew install vale` on macOS), then run, from the repository root:
+[Vale](https://vale.sh) checks the spelling and wording of the Markdown docs, the mod's name and description in `About/About.xml`, the strings in `Languages`, the text players see in `Defs` (such as a job's report string) and the comments in the C# code. Install it (`brew install vale` on macOS), then run, from the repository root:
 
 ```bash
 python3 .vale/lint.py

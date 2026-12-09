@@ -33,7 +33,7 @@ _spec.loader.exec_module(lint)
 MUST = re.compile(r"\bqq[a-z]+")
 MUST_NOT = re.compile(r"\bzz[a-z]+")
 CSHARP = ["Comments.cs", "Strings.cs"]
-ALL = CSHARP + ["Prose.md", "About.xml", "Keyed.xml"]
+ALL = CSHARP + ["Prose.md", "About.xml", "Keyed.xml", "Defs.xml"]
 
 
 def read(name):
