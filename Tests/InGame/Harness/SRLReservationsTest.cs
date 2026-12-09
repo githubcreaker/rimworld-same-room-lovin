@@ -732,7 +732,8 @@ namespace SRLTest
                     else
                     {
                         string started = stageMark.Last(D, s.LabelShort + " starts group lovin' with ");
-                        bool firstOnly = started.StartsWith(startedLine + first.LabelShort + ",", StringComparison.Ordinal);
+                        // ", for " ends the list of partners; a comma alone could be followed by another name.
+                        bool firstOnly = started.StartsWith(startedLine + first.LabelShort + ", for ", StringComparison.Ordinal);
                         bool groupGoesOn = JobOf(s) == "SRL_Lovin_Group_Primary" && JobOf(first) == "SRL_Lovin_Group_Secondary";
                         Outcome("group-event-partner-left", second.Drafted && !InLovin(second) && groupGoesOn && events == 1 && starts == 1 && firstOnly && outcomes.Length == 0 && errors == 0,
                             "the hook drafted the second partner, " + second.LabelShort + ", at the group's first InitiatedLovin, the first partner's; the second " + JobOf(second) + " (drafted: "
