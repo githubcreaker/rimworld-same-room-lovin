@@ -37,6 +37,8 @@ namespace SRLTest
     //     each other, and no one gets any with the second.
     //   group-event-starter-left: the test's hook on InitiatedLovin drafts S at the group's first event. No more events
     //     are recorded for S, the group doesn't start, and no one gets an outcome.
+    //   group-event-partner-left: the hook drafts the second partner at the group's first event, the first partner's.
+    //     No event is recorded for the second; the group starts with the first only, and the second gets no outcome.
     //   pair-event-starter-left, pair-event-partner-left: with only P2 left, S and P2 try lovin' as a pair; with Biotech,
     //     P2 has the psychic-bonding gene. The hook drafts S, or P2, at the pair's event: there is no bond.
     //   no-bond-before-arrival, no-bond-if-never-arrived, bond-on-arrival: with Biotech, the second partner has the
@@ -102,6 +104,9 @@ namespace SRLTest
         private const int StunTicks = 40;
         private static bool earlySeen;
         private static string earlyJob, earlyBonds;
+        // The group-event stages, in order, and the one running: who the hook drafts at the group's first InitiatedLovin.
+        private static readonly string[] groupEvents = { "starter", "partner" };
+        private static int groupEvent;
         // The pair-event stages, in order, and the one running: who the hook drafts at the pair's InitiatedLovin.
         private static readonly string[] pairEvents = { "starter", "partner" };
         private static int pairEvent;
@@ -686,6 +691,7 @@ namespace SRLTest
                         + errors + " error(s) (0 expected)");
                     s.drafter.Drafted = false;
                     ResetRoom();
+                    groupEvent = 0;
                     Next(Stage.WaitBedsGroupEvent);
                     return;
                 }
@@ -698,7 +704,8 @@ namespace SRLTest
                     first = group.targetQueueA[0].Pawn;
                     second = group.targetQueueA[1].Pawn;
                     ClearLovinMemories(s, first, second);
-                    ReservationsPatches.Watch(s, () => s.drafter.Drafted = true);
+                    Pawn leaver = groupEvents[groupEvent] == "starter" ? s : second;
+                    ReservationsPatches.Watch(s, () => leaver.drafter.Drafted = true);
                     stageMark = new SRLLogMark();
                     s.jobs.StartJob(group, JobCondition.InterruptForced);
                     Next(Stage.GroupEventCheck);
@@ -714,14 +721,33 @@ namespace SRLTest
                     Pawn[] three = { s, first, second };
                     string outcomes = string.Join(", ", three.Where(p => LovinMemory(p) || p.mindState.canLovinTick > Now).Select(p => p.LabelShort));
                     int errors = Errors(stageMark);
-                    Outcome("group-event-starter-left", s.Drafted && three.All(p => !InLovin(p)) && events == 1 && starts == 0 && outcomes.Length == 0 && errors == 0,
-                        "the hook drafted S at its group's first InitiatedLovin; S " + JobOf(s) + " (drafted: " + s.Drafted + "), the first " + JobOf(first) + ", the second " + JobOf(second)
-                        + " (no lovin' expected); InitiatedLovin recorded for S " + events + " time(s) (1 expected); \"" + startedLine + "...\" logged " + starts + " time(s) (0 expected); "
-                        + "got an outcome (lovin' memory or cooldown): " + (outcomes.Length == 0 ? "no one" : outcomes) + " (no one expected); " + errors + " error(s) (0 expected)");
-                    s.drafter.Drafted = false;
+                    if (groupEvents[groupEvent] == "starter")
+                    {
+                        Outcome("group-event-starter-left", s.Drafted && three.All(p => !InLovin(p)) && events == 1 && starts == 0 && outcomes.Length == 0 && errors == 0,
+                            "the hook drafted S at its group's first InitiatedLovin; S " + JobOf(s) + " (drafted: " + s.Drafted + "), the first " + JobOf(first) + ", the second " + JobOf(second)
+                            + " (no lovin' expected); InitiatedLovin recorded for S " + events + " time(s) (1 expected); \"" + startedLine + "...\" logged " + starts + " time(s) (0 expected); "
+                            + "got an outcome (lovin' memory or cooldown): " + (outcomes.Length == 0 ? "no one" : outcomes) + " (no one expected); " + errors + " error(s) (0 expected)");
+                        s.drafter.Drafted = false;
+                    }
+                    else
+                    {
+                        string started = stageMark.Last(D, s.LabelShort + " starts group lovin' with ");
+                        bool firstOnly = started.StartsWith(startedLine + first.LabelShort + ",", StringComparison.Ordinal);
+                        bool groupGoesOn = JobOf(s) == "SRL_Lovin_Group_Primary" && JobOf(first) == "SRL_Lovin_Group_Secondary";
+                        Outcome("group-event-partner-left", second.Drafted && !InLovin(second) && groupGoesOn && events == 1 && starts == 1 && firstOnly && outcomes.Length == 0 && errors == 0,
+                            "the hook drafted the second partner, " + second.LabelShort + ", at the group's first InitiatedLovin, the first partner's; the second " + JobOf(second) + " (drafted: "
+                            + second.Drafted + "; out of lovin' expected); S " + JobOf(s) + ", the first " + JobOf(first) + " (the group going on expected); InitiatedLovin recorded for S "
+                            + events + " time(s) (1 expected); start message: \"" + started + "\", logged " + starts + " time(s) (once, with the first, " + first.LabelShort + ", only expected); "
+                            + "got an outcome (lovin' memory or cooldown): " + (outcomes.Length == 0 ? "no one" : outcomes) + " (no one expected); " + errors + " error(s) (0 expected)");
+                        second.drafter.Drafted = false;
+                    }
                     ResetRoom();
-                    pairEvent = 0;
-                    Next(Stage.WaitBedsPairEvent);
+                    if (++groupEvent < groupEvents.Length) Next(Stage.WaitBedsGroupEvent);
+                    else
+                    {
+                        pairEvent = 0;
+                        Next(Stage.WaitBedsPairEvent);
+                    }
                     return;
                 }
 
@@ -1048,7 +1074,7 @@ namespace SRLTest
         }
 
         // The test's hook on vanilla's history events: counts the InitiatedLovin events of the watched pawn, and runs the
-        // watched action once, at the first InitiatedLovin, as another mod's callback could.
+        // watched action once, at that pawn's first InitiatedLovin, as another mod's callback could.
         private static class ReservationsPatches
         {
             private static Pawn doer;
@@ -1079,7 +1105,9 @@ namespace SRLTest
             private static void Postfix(HistoryEvent historyEvent)
             {
                 if (doer == null || historyEvent.def != HistoryEventDefOf.InitiatedLovin) return;
-                if (historyEvent.args.TryGetArg(HistoryEventArgsNames.Doer, out Pawn by) && by == doer) events++;
+                // Another pawn's event neither counts nor uses up the action.
+                if (!historyEvent.args.TryGetArg(HistoryEventArgsNames.Doer, out Pawn by) || by != doer) return;
+                events++;
                 Action action = atFirstEvent;
                 atFirstEvent = null;
                 action?.Invoke();
