@@ -154,6 +154,12 @@ namespace SameRoomLovin
             {
                 return "they can't be awake";
             }
+            // A group's starter reserves its partners but no one reserves it, so check for lovin' itself: starting
+            // lovin' with a pawn already in some would end that.
+            if (SameRoomLovinAPI.IsLovinJob(partner.CurJobDef))
+            {
+                return "they are in lovin' already";
+            }
             if (Find.TickManager.TicksGame < partner.mindState.canLovinTick)
             {
                 return SRL_Diagnostics.Enabled ? "they are on lovin' cooldown for another " + SRL_Diagnostics.CooldownLeft(partner) : "cooldown";

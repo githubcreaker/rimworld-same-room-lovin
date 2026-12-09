@@ -24,7 +24,7 @@ BACKUP="$WORK/backup"
 RESULTS="$WORK/results"
 # Every folder this script adds to Mods/, and removes again afterwards.
 TEST_FOLDERS="SRLTest_Harness SRLTest_Harmony SRLTest_RotR SRLTest_Intimacy SRLTest_WBR SRLTest_VEF SRLTest_Highmate SRLTest_Charmweavers SRLTest_Yayo SRLTest_BreakTree SRLTest_TagTree SRLTest_Subtree SRLTest_ApiOther"
-ALL_SCENARIOS="single group fixes settings german compat brokentree tagtree subtree api rotr intimacy wbr reload reload-rotr reload-intimacy reload-wbr highmate highmate-approaches highmate-intimacy charmweavers yayo"
+ALL_SCENARIOS="single group fixes settings german compat reservations brokentree tagtree subtree api rotr intimacy wbr reload reload-rotr reload-intimacy reload-wbr highmate highmate-approaches highmate-intimacy charmweavers yayo"
 # The official DLCs, by their folder in the game's Data folder; their package IDs are ludeon.rimworld.<name in lower case>.
 DLCS="Royalty Ideology Biotech Anomaly Odyssey"
 MODS_CONFIG="$WORK/savedata/Config/ModsConfig.xml"
@@ -42,6 +42,7 @@ Scenarios (all of them when none is given):
   settings         the settings page, defaults, saving, translations, diagnostics
   german           the settings scenario in German, with a test-only translation of one key
   compat           vanilla's job for shared beds; cooldown and job giver patches (needs Harmony)
+  reservations     reservations during group lovin': beds, a partner who leaves, and the starter
   brokentree, tagtree, subtree
                    the diagnostic report's think-tree check, with a test mod that rearranges the tree
   api              SameRoomLovinAPI, used by reflection as other mods would, through a save and reload
@@ -86,6 +87,7 @@ plan() {
     fixes) echo "fixes off English - $SRL,srltest.harness" ;;
     german) echo "settings off German - $SRL,srltest.harness" ;;
     compat) echo "compat on English - $harmony,$SRL,srltest.harness" ;;
+    reservations) echo "reservations on English - $SRL,srltest.harness" ;;
     brokentree) echo "brokentree on English - $SRL,srltest.breaktree,srltest.harness" ;;
     tagtree | subtree) echo "$1 on English - $SRL,srltest.$1,srltest.harness" ;;
     api) echo "api on English - $SRL,srltest.harness,srltest.apiother" ;;

@@ -179,6 +179,42 @@ namespace SameRoomLovin
             return false;
         }
 
+        /// <summary>
+        /// Partners already checked by <see cref="ReleaseLeftPartners"/> since they left. Not saved: after loading, each
+        /// is checked once more, and the reservation released then is already gone.
+        /// </summary>
+        private HashSet<Pawn> released;
+
+        /// <summary>
+        /// Releases this pawn's reservation on each partner who has left the group, so that others can rescue, tend or
+        /// feed them while the group goes on. Vanilla's lovin' ends, and with it the reservation, as soon as the partner
+        /// leaves.
+        /// </summary>
+        private void ReleaseLeftPartners()
+        {
+            List<LocalTargetInfo> partners = job.targetQueueA;
+            if (partners == null)
+            {
+                return;
+            }
+            for (int i = 0; i < partners.Count; i++)
+            {
+                Pawn partner = partners[i].Pawn;
+                if (partner == null || IsActivePartner(partner))
+                {
+                    continue;
+                }
+                if (released == null)
+                {
+                    released = new HashSet<Pawn>();
+                }
+                if (released.Add(partner) && pawn.Map.reservationManager.ReservedBy(partner, pawn, job))
+                {
+                    pawn.Map.reservationManager.Release(partner, pawn, job);
+                }
+            }
+        }
+
         /// <summary>The partners still in this pawn's group lovin'.</summary>
         private List<Pawn> ActivePartners()
         {
@@ -255,6 +291,7 @@ namespace SameRoomLovin
             toil2.FailOn(() => !AnyActivePartner());
             toil2.AddPreTickAction(delegate
             {
+                ReleaseLeftPartners();
                 ticksLeft--;
                 if (ticksLeft <= 0)
                 {
@@ -316,7 +353,9 @@ namespace SameRoomLovin
 
         public override bool TryMakePreToilReservations(bool errorOnFailed)
         {
-            return true;
+            // Holds its own bed during the lovin', as both sides of vanilla's lovin' do.
+            Building_Bed bed = job.GetTarget(BedInd).Thing as Building_Bed;
+            return bed == null || pawn.Reserve(bed, job, bed.SleepingSlotsCount, 0, null, errorOnFailed);
         }
 
         private bool InitiatorStillLeading()
