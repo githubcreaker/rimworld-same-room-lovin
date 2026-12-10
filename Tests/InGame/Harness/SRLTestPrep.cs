@@ -27,7 +27,8 @@ namespace SRLTest
         public string Last(string prefix, string text) => Since().LastOrDefault(m => m.text.StartsWith(prefix + text, StringComparison.Ordinal))?.text ?? "(none)";
 
         // How many times a message that passes the test was logged since the mark, repeats included: counting entries
-        // would count two identical messages in a row once.
+        // would count two identical messages in a row once. The game counts a message repeated in a row only up to 99
+        // times and drops the rest, so a check that counts more than 99 identical lines in a row gets 99.
         public int Count(Func<LogMessage, bool> test) => Log.Messages.ToList().Where(test).Sum(m => m.repeats - (seen.TryGetValue(m, out int before) ? before : 0));
     }
 

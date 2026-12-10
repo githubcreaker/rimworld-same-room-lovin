@@ -25,8 +25,8 @@ BACKUP="$WORK/backup"
 MARK=.srl-ingame-tests.pending
 RESULTS="$WORK/results"
 # Every folder this script adds to Mods/, and removes again afterwards.
-TEST_FOLDERS="SRLTest_Harness SRLTest_Harmony SRLTest_RotR SRLTest_Intimacy SRLTest_WBR SRLTest_VEF SRLTest_Highmate SRLTest_Charmweavers SRLTest_Yayo SRLTest_ThreeInABed SRLTest_WideBed SRLTest_BreakTree SRLTest_TagTree SRLTest_Subtree SRLTest_WrapTree SRLTest_ApiOther"
-ALL_SCENARIOS="single group fixes departures scale settings german compat reservations ideology brokentree tagtree subtree wraptree api rotr intimacy wbr reload reload-rotr reload-intimacy reload-wbr highmate highmate-approaches highmate-intimacy charmweavers yayo threeinabed widebed allmods removal removal-load removal-prep removal-prep-load"
+TEST_FOLDERS="SRLTest_Harness SRLTest_Harmony SRLTest_RotR SRLTest_Intimacy SRLTest_WBR SRLTest_VEF SRLTest_Highmate SRLTest_Charmweavers SRLTest_Yayo SRLTest_ThreeInABed SRLTest_WideBed SRLTest_PolyamoryBeds SRLTest_BreakTree SRLTest_TagTree SRLTest_Subtree SRLTest_WrapTree SRLTest_ApiOther"
+ALL_SCENARIOS="single group fixes departures scale settings german compat reservations ideology brokentree tagtree subtree wraptree api rotr intimacy wbr reload reload-rotr reload-intimacy reload-wbr highmate highmate-approaches highmate-intimacy charmweavers yayo threeinabed widebed polyamory allmods removal removal-load removal-prep removal-prep-load"
 # The official DLCs, by their folder in the game's Data folder; their package IDs are ludeon.rimworld.<name in lower case>.
 DLCS="Royalty Ideology Biotech Anomaly Odyssey"
 MODS_CONFIG="$WORK/savedata/Config/ModsConfig.xml"
@@ -80,6 +80,9 @@ Scenarios (all of them when none is given):
                    in a Bed)
   widebed          the same in a bed three spots wide from a test mod, without Harmony: vanilla's job giver
                    decides about the first lover, and this mod gives the job with the lover it chose
+  polyamory        Polyamory Beds' beds for four and five: vanilla's lovin' job giver decides about the lover
+                   this mod chose, past two lovers ahead of it; group lovin' of five in one bed (needs Harmony
+                   and Polyamory Beds)
   allmods          the reload scenario with every mod the other scenarios load, at once, as in a game with
                    many mods
                    (needs all of them and Biotech)
@@ -142,6 +145,7 @@ plan() {
     yayo) echo "yayo off English - $harmony,com.yayo.yayoAni.continued,$SRL,srltest.harness" ;;
     threeinabed) echo "threeinabed on English - $harmony,ToumanLin.ThreeInABed,$SRL,srltest.harness" ;;
     widebed) echo "widebed on English - $SRL,srltest.widebed,srltest.harness" ;;
+    polyamory) echo "polyamory on English - $harmony,Meltup.PolyamoryBeds.Vanilla,$SRL,srltest.harness" ;;
     allmods) echo "reload on English $(allmods_plan)" ;;
     removal) echo "removal on English - $harmony,$SRL,srltest.harness" ;;
     removal-load) echo "removal-load off English - srltest.harness" ;;
@@ -196,6 +200,7 @@ workshop_item() {
     ReSplice.XOTR.Charmweavers) echo "3131996691 SRLTest_Charmweavers" ;;
     com.yayo.yayoAni.continued) echo "2877292196 SRLTest_Yayo" ;;
     ToumanLin.ThreeInABed) echo "3770414736 SRLTest_ThreeInABed" ;;
+    Meltup.PolyamoryBeds.Vanilla) echo "3276496684 SRLTest_PolyamoryBeds" ;;
   esac
 }
 
@@ -747,14 +752,24 @@ write_mods_config() {
 # ... matches" instead of the lines, and text that isn't valid UTF-8 can keep a pattern from matching.
 log_grep() { LC_ALL=C grep -a "$@"; }
 
+# Whether the DLC $1 is active in this run: installed and not left out with --without-dlc.
+dlc_active() {
+  case " $without " in *" $1 "*) return 1 ;; esac
+  [ -d "$RIMWORLD_DIR/Data/$1" ]
+}
+
 # Error records a scenario expects, one per line, each as an extended regular expression for its first line without the
 # time and level (nothing for none). Each must be logged exactly once, before the scenario's RESULT line. Loading a
-# save without this mod, the game can't make its empty world component and logs two errors about it.
+# save without this mod, the game can't make its empty world component and logs two errors about it. Without Ideology,
+# Polyamory Beds' own patch for its slab beds fails at startup: the game doesn't read MayRequire on a patch operation,
+# so the patch runs, and its first step finds no slab double bed.
 expected_errors() {
   case "$1" in
     removal-load | removal-prep-load)
       echo "^Could not find class SameRoomLovin\.SRL_WorldComp "
       echo "^SaveableFromNode exception: System\.ArgumentException: Can't load abstract class RimWorld\.Planet\.WorldComponent" ;;
+    polyamory | allmods)
+      dlc_active Ideology || echo '^\[Polyamory Beds \(Vanilla Edition\)\] Patch operation Verse\.PatchOperationSequence\(count=4, lastFailedOperation=Verse\.PatchOperationAttributeSet\(/Defs/ThingDef \[defName="SlabDoubleBed"\]\)\(Name\)\) failed$' ;;
   esac
 }
 

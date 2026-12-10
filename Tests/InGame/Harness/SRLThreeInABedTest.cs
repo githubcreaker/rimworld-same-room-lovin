@@ -30,7 +30,8 @@ namespace SRLTest
     //     lovin' chance), and the patch stops vanilla's job with B; the same.
     //   starter-veto-kept: the patch stops vanilla's job giver for A, as another mod's rule for the pawn might, while B
     //     and C can have lovin'; A gets no job, whichever partner was chosen, and vanilla's job giver decided about
-    //     that partner each time.
+    //     that partner each time. Asked until each partner has been chosen, at least 20 and at most 300 times, so the
+    //     random choice doesn't fail it by chance.
     //   starter-veto-first-lover-ruled-out: the same with B ruled out for A, so the partner is always C.
     //   chosen-partner-veto-kept: B is ruled out for A, and the patch stops vanilla's job with C; A gets no job.
     //   passthrough-order-kept: the same, with a test patch on the bed's list of occupants that rebuilds it in claim
@@ -66,6 +67,7 @@ namespace SRLTest
         private const string D = "[Same Room Lovin'] ";
         private const string Owner = "srltest.threeinabed";
         private const int Calls = 20;
+        private const int MaxCalls = 300;
         private const string Gives = ", so vanilla's lovin' job giver decides: it gives vanilla's lovin' job.";
         private const string NoJob = ", so vanilla's lovin' job giver decides: it gives no job, so no lovin'.";
 
@@ -120,7 +122,7 @@ namespace SRLTest
         private static string JobText(Job job) => job == null ? "no job" : job.def.defName + " with " + job.targetA.Thing?.LabelShort + " in " + job.targetB.Thing?.LabelShort;
 
         private static string Got(Pawn pawn, List<Job> jobs) =>
-            pawn.LabelShort + " got " + string.Join(", ", jobs.GroupBy(JobText).Select(x => x.Count() + "x " + x.Key)) + " in " + Calls + " calls";
+            pawn.LabelShort + " got " + string.Join(", ", jobs.GroupBy(JobText).Select(x => x.Count() + "x " + x.Key)) + " in " + jobs.Count + " calls";
 
         // How many times a diagnostic line starting with text was logged since the mark.
         private static int Logged(SRLLogMark mark, string text) => mark.Count(m => m.text.StartsWith(D + text, StringComparison.Ordinal));
@@ -413,14 +415,19 @@ namespace SRLTest
                 b.LabelShort + " starving=" + starving + ", the test's patch stops vanilla's job with " + b.LabelShort + "; " + Detail(a, jobs));
             GiverPatch.vetoTarget = null;
 
-            // A patch on vanilla's job giver stops the starting pawn's lovin', and both lovers are free.
+            // A patch on vanilla's job giver stops the starting pawn's lovin', and both lovers are free. This mod chooses
+            // between them at random, so it is asked until vanilla's job giver has decided about each, at least Calls and
+            // at most MaxCalls times: after 20 calls one of the two is still left out in about 1 run in 500,000, after 300
+            // practically never.
             mark = new SRLLogMark();
             GiverPatch.Reset();
             GiverPatch.vetoStarter = a;
-            jobs = Ask(a);
+            jobs = new List<Job>();
+            while (jobs.Count < MaxCalls && (jobs.Count < Calls || !GiverPatch.asked.Contains(b) || !GiverPatch.asked.Contains(c)))
+                jobs.Add(GiveLovinJob(a));
             int withB = Logged(mark, a.LabelShort + " shares a bed with " + b.LabelShort + NoJob);
             int withC = Logged(mark, a.LabelShort + " shares a bed with " + c.LabelShort + NoJob);
-            Outcome("starter-veto-kept", jobs.All(j => j == null) && GiverPatch.vetoed == Calls && withB > 0 && withC > 0 && withB + withC == Calls
+            Outcome("starter-veto-kept", jobs.All(j => j == null) && GiverPatch.vetoed == jobs.Count && withB > 0 && withC > 0 && withB + withC == jobs.Count
                                          && GiverPatch.asked.Count(p => p == b) == withB && GiverPatch.asked.Count(p => p == c) == withC,
                 "the test's patch stops vanilla's job giver for " + a.LabelShort + "; " + Detail(a, jobs) + "; no job with " + b.LabelShort + " chosen " + withB + "x, with "
                 + c.LabelShort + " " + withC + "x (expected no jobs, each partner chosen at least once, and vanilla's job giver deciding about the one chosen)");
