@@ -584,6 +584,10 @@ namespace SRLTest
     // chance of 100%, and gives vanilla's job to lovers sharing a bed, whose lovin' runs to the end; over an in-game
     // hour, no lover starts this mod's lovin'. The save made then names none of this mod's jobs, and once the setting is
     // off, lovin' in separate beds starts again. The save and a list of the lovers are left for removal-prep-load.
+    // Then (despawn-while-ending) lovin' in separate beds runs again, with one of the two last in the map's list of
+    // spawned pawns, and the test's lovin'-finished callback takes the two lovers sharing a bed off the map when that
+    // pawn's lovin' ends; the setting goes on, and the loop that ends this mod's lovin' carries on with the shorter list,
+    // with no error.
     // `-srltest=removal-prep`.
     public class SRLRemovalPrepTestComponent : GameComponent
     {
@@ -592,7 +596,7 @@ namespace SRLTest
         private const int Calls = 40, WatchTicks = 2500;
         private const string EndReason = "this mod is being prepared for removal";
 
-        private enum Stage { Start, TitleScreen, Wait, Running, SaveOther, Ending, Watch, Saving, Off, LoadingOther, AfterLoadOther, OtherCheck, Done }
+        private enum Stage { Start, TitleScreen, Wait, Running, SaveOther, Ending, Watch, Saving, Off, DespawnWait, DespawnEnding, LoadingOther, AfterLoadOther, OtherCheck, Done }
         private const string OtherSaveName = "srltest-removal-prep-other";
 
         private static Stage stage = Stage.Start;
@@ -609,6 +613,11 @@ namespace SRLTest
         private static Pawn a, b, c, d, e, f, g;
         private static readonly List<string> sawModJob = new List<string>();
         private static SRLLogMark endMark, watchMark;
+        // The check with pawns taken off the map: the pawn whose lovin'-finished callback takes a and b off, whether it
+        // ran, and the frames and errors since the setting went on.
+        private static Pawn despawnFor;
+        private static bool despawnRegistered, despawned;
+        private static int despawnFrames, despawnErrorBaseline;
 
         private readonly bool active;
 
@@ -660,6 +669,7 @@ namespace SRLTest
                 else if (stage == Stage.TitleScreen) TitleScreenStep();
                 else if (stage == Stage.SaveOther) SaveOtherThenTurnOn();
                 else if (stage == Stage.Ending) Ending();
+                else if (stage == Stage.DespawnEnding) DespawnEnding();
                 else if (stage == Stage.Saving) Saving();
                 else if (stage == Stage.LoadingOther)
                 {
@@ -675,7 +685,7 @@ namespace SRLTest
 
         public override void GameComponentTick()
         {
-            if (!active || finished || !(stage == Stage.Wait || stage == Stage.Running || stage == Stage.Watch || stage == Stage.Off)) return;
+            if (!active || finished || !(stage == Stage.Wait || stage == Stage.Running || stage == Stage.Watch || stage == Stage.Off || stage == Stage.DespawnWait)) return;
             try { Step(); }
             catch (Exception ex) { Finish("exception in stage " + stage + ": " + ex); }
         }
@@ -890,13 +900,81 @@ namespace SRLTest
                         Outcome("lovin-after-turning-off", separate?.def.defName == "SRL_Lovin_Standard" && separate.targetA.Thing == c,
                             "with the setting off again, " + d.LabelShort + " in bed=" + (d.CurrentBed() != null) + " with " + c.LabelShort + " in bed=" + (c.CurrentBed() != null)
                             + " gets " + (separate?.def.defName ?? "no job") + " (expected SRL_Lovin_Standard)");
+                        if (separate == null)
+                        {
+                            Outcome("despawn-while-ending", false, "no lovin' in separate beds to end");
+                            ThenLoadOther();
+                            return;
+                        }
+                        StartLovin(d, separate);
                     }
-                    // On again, for a game saved during this mod's lovin' as another colony: loading it turns the setting off.
-                    Preparing = true;
+                    NextStage(Stage.DespawnWait);
+                    return;
+
+                case Stage.DespawnWait:
+                    if (t < 30) return;
+                    if (!ModJob(c) || !ModJob(d))
+                    {
+                        Outcome("despawn-while-ending", false, "this mod's lovin' in separate beds isn't running: " + Describe(c) + ", " + Describe(d));
+                        ThenLoadOther();
+                        return;
+                    }
+                    {
+                        // d last in the map's list of spawned pawns, as a pawn spawned last would be; a and b come before it.
+                        FieldInfo spawnedField = typeof(MapPawns).GetField("pawnsSpawned", BindingFlags.NonPublic | BindingFlags.Instance) ?? throw new Exception("MapPawns.pawnsSpawned not found");
+                        List<Pawn> spawned = (List<Pawn>)spawnedField.GetValue(Find.CurrentMap.mapPawns);
+                        spawned.Remove(d);
+                        spawned.Add(d);
+                        if (!despawnRegistered)
+                        {
+                            ModType("SameRoomLovin.SameRoomLovinAPI").GetMethod("AddLovinFinished", BindingFlags.Public | BindingFlags.Static)
+                                .Invoke(null, new object[] { "srltest.removalprep", new Action<Pawn, IReadOnlyList<Pawn>>(DespawnSharedBed) });
+                            despawnRegistered = true;
+                        }
+                        despawnFor = d;
+                        despawned = false;
+                        despawnFrames = 0;
+                        despawnErrorBaseline = Errors().Count;
+                        Preparing = true;
+                    }
                     SRLTestSpeed.Hold();
-                    stage = Stage.LoadingOther;
+                    stage = Stage.DespawnEnding; // checked frame by frame
                     return;
             }
+        }
+
+        // The test's lovin'-finished callback: when d's lovin' ends, a and b, both before d in the map's list of spawned
+        // pawns, are taken off the map, as another mod's callback could do.
+        private static void DespawnSharedBed(Pawn pawn, IReadOnlyList<Pawn> partners)
+        {
+            if (pawn != despawnFor) return;
+            despawnFor = null;
+            foreach (Pawn p in new[] { a, b })
+                if (p.Spawned) p.DeSpawn();
+            despawned = true;
+        }
+
+        // A few frames after the setting went on with d last in the list: the loop that ends this mod's lovin' met the
+        // shorter list with no error, and ended both lovers' lovin'.
+        private void DespawnEnding()
+        {
+            if (++despawnFrames < 3) return;
+            List<string> errors = Errors().Skip(despawnErrorBaseline).Select(m => m.text.Split('\n')[0]).ToList();
+            Outcome("despawn-while-ending", despawned && !a.Spawned && !b.Spawned && !ModJob(c) && !ModJob(d) && errors.Count == 0,
+                "with " + d.LabelShort + " last in the map's list, the callback despawned " + a.LabelShort + " and " + b.LabelShort + " as its lovin' ended: " + despawned
+                + " (spawned now: " + a.Spawned + ", " + b.Spawned + "); " + Describe(c) + ", " + Describe(d) + " (expected neither in this mod's lovin'); " + errors.Count
+                + " error(s) since the setting went on (0 expected)" + (errors.Count > 0 ? ": " + errors[0] : ""));
+            // Excused from the run's no-errors check, which this check already reports.
+            runErrorBaseline += errors.Count;
+            ThenLoadOther();
+        }
+
+        // On again, for a game saved during this mod's lovin' as another colony: loading it turns the setting off.
+        private static void ThenLoadOther()
+        {
+            Preparing = true;
+            SRLTestSpeed.Hold();
+            stage = Stage.LoadingOther;
         }
 
         // Paused, during lovin': a save made now stands for another colony, then the setting goes on.

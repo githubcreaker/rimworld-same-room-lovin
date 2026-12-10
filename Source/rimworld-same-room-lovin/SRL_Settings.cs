@@ -120,7 +120,8 @@ namespace SameRoomLovin
             Listing_Standard listingStandard = new Listing_Standard { maxOneColumn = true };
             listingStandard.Begin(new Rect(0f, 0f, viewRect.width, Mathf.Max(contentHeight, outRect.height)));
             listingStandard.Label("SRL_GroupChance".Translate(groupChance));
-            groupChance = (int)listingStandard.Slider(groupChance, 0f, 100f);
+            // Rounded to the nearest whole percentage. Rounding down would show 100% only with the handle at the very end.
+            groupChance = Mathf.RoundToInt(listingStandard.Slider(groupChance, 0f, 100f));
 
             listingStandard.GapLine();
             listingStandard.Label("SRL_GroupOutcomes".Translate());
@@ -167,9 +168,10 @@ namespace SameRoomLovin
                 {
                     // At the title screen: the setting applies only to the game in progress, and loading one turns it
                     // off, so a box ticked here would do nothing.
+                    Color color = GUI.color;
                     GUI.color = Color.gray;
                     listingStandard.Label("SRL_PrepareRemoval_LoadGameFirst".Translate(), tooltip: "SRL_PrepareRemoval_Desc".Translate());
-                    GUI.color = Color.white;
+                    GUI.color = color;
                 }
             }
             contentHeight = listingStandard.CurHeight;

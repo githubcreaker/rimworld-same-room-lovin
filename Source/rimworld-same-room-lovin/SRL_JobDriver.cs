@@ -482,7 +482,6 @@ namespace SameRoomLovin
             Toil toil = ToilMaker.MakeToil("MakeNewToils");
             toil.initAction = delegate
             {
-                ticksLeft = SRL_LovinUtility.RandomLovinDurationTicks();
                 // The pawn is in its bed (the toil before this one saw to it), but a job starts with the pawn standing,
                 // until its lovin' toil lays it down. The checks below, other mods' partner checks among them, and
                 // vanilla's job giver on the pair path find the pawn's bed by its posture, as they did when the job giver
@@ -661,8 +660,9 @@ namespace SameRoomLovin
                         inBed.Add(partner);
                     }
                 }
+                // Rolled only now that the group starts, as lovin' between two pawns rolls once it starts.
                 float longer = SRL_ModHooks.LovinDurationFactor(pawn, joined);
-                ticksLeft = (int)(ticksLeft * longer);
+                ticksLeft = (int)(SRL_LovinUtility.RandomLovinDurationTicks() * longer);
                 if (SRL_Diagnostics.Enabled)
                 {
                     SRL_Diagnostics.Write(SRL_Diagnostics.Name(pawn) + " starts group lovin' with " + SRL_Diagnostics.Names(joined) + ", for " + SRL_Diagnostics.Hours(ticksLeft)

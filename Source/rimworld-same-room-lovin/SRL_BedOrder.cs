@@ -16,7 +16,7 @@ namespace SameRoomLovin
     /// vanilla's job giver about the pawn: vanilla's job giver, and every mod's patch on it, then decide about the lover
     /// this mod chose, and whatever they decide stands. The one exception is a patch that gives a job with another
     /// lover: this mod turns that job to its own choice once all the patches have run, so a later patch that checked
-    /// the job judged the other lover (see SLR_JobGiver_DoLovin_Primary). Without Harmony no mod can patch the job
+    /// the job judged the other lover (see SRL_JobGiver_DoLovin_Primary). Without Harmony no mod can patch the job
     /// giver, so its answer comes from vanilla's own checks alone, which this mod can repeat.
     /// </summary>
     [StaticConstructorOnStartup]

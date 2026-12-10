@@ -57,8 +57,11 @@ namespace SameRoomLovin
             List<Map> maps = Find.Maps;
             for (int m = 0; m < maps.Count; m++)
             {
+                // The game's own list: ending a pawn's lovin' gives its outcome, and another mod's end-of-lovin' callback
+                // can take pawns off the map then, so the next index is kept inside the list. A pawn skipped as the list shrinks
+                // has its lovin' ended on the next frame.
                 IReadOnlyList<Pawn> pawns = maps[m].mapPawns.AllPawnsSpawned;
-                for (int i = pawns.Count - 1; i >= 0; i--)
+                for (int i = pawns.Count - 1; i >= 0; i = Math.Min(i, pawns.Count) - 1)
                 {
                     Pawn pawn = pawns[i];
                     if (!SRL_JobSaving.IsThisModsJob(pawn.CurJob))

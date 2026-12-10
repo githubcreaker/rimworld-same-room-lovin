@@ -75,6 +75,9 @@ namespace SRLTest
     //   starter-not-taken: X, off cooldown, doesn't choose S while S leads the group; the reason is logged.
     //   resume-holds-bed, resume-bed-taken: a group saved as v1.4.0 saved it, with no partner holding its bed, and D
     //     holding P1's. After loading, P2 holds its bed again, and P1 leaves the group, which goes on with P2.
+    //   duration-rolled-at-start: over the whole run, this mod rolled a lovin' duration once for each lovin' it started,
+    //     group or pair, as its start messages log, and never for a group start that was called off or turned to lovin'
+    //     as a pair.
     //   no-errors: no error logged during the run, counted as the game logs them (ErrorWatch), but the game's own as
     //     it clears a lovin' job the test's callback ended, accepted only in the stages that do so. The scenario then
     //     logs how many it accepted, and run.sh excuses that many such records in the game's log, and no other.
@@ -398,6 +401,7 @@ namespace SRLTest
                 ModType("SameRoomLovin.SameRoomLovinAPI").GetMethod("AddLovinFinished", BindingFlags.Public | BindingFlags.Static)
                     .Invoke(null, new object[] { VetoOwner, new Action<Pawn, IReadOnlyList<Pawn>>(Finished) });
                 ReservationsPatches.Apply();
+                DurationRolls.Apply();
                 ErrorWatch.Install();
                 vetoRegistered = true;
             }
@@ -1301,6 +1305,10 @@ namespace SRLTest
                     Outcome("partner-check-sees-starter-in-bed", checkCalls > 0 && checkNoBed == 0 && noBedLines == 0,
                         "the test's partner check was asked " + checkCalls + " time(s) (some expected); the starter had no bed in " + checkNoBed + " of them (0 expected); \""
                         + NoBedReason + "\" logged " + noBedLines + " time(s) (0 expected)");
+                    int starts = DurationRolls.GroupStarts + DurationRolls.PairStarts;
+                    Outcome("duration-rolled-at-start", starts > 0 && DurationRolls.Rolls == starts,
+                        "this mod rolled a lovin' duration " + DurationRolls.Rolls + " time(s), and logged " + DurationRolls.GroupStarts + " start(s) of group lovin' and "
+                        + DurationRolls.PairStarts + " of lovin' between two pawns (expected one roll for each start, and none for a group start that was called off or turned to lovin' as a pair)");
                     int unexpected = ErrorWatch.Errors - ErrorWatch.Accepted;
                     Outcome("no-errors", unexpected == 0, ErrorWatch.Errors + " error(s) logged during the run, counted as the game logged them; " + ErrorWatch.Accepted
                         + " of them the game's own as it cleared a lovin' job that the test's callback ended, in the stages that do so; " + unexpected + " other(s) (0 expected)"
@@ -1395,6 +1403,28 @@ namespace SRLTest
                     }
                 }
                 return false;
+            }
+        }
+
+        // The test's count of this mod's lovin' duration rolls (SRL_LovinUtility.RandomLovinDurationTicks) and of the
+        // lovin' starts it logs right after rolling, group and pair.
+        private static class DurationRolls
+        {
+            internal static int Rolls, GroupStarts, PairStarts;
+
+            internal static void Apply()
+            {
+                Harmony harmony = new Harmony("srltest.reservations.durations");
+                harmony.Patch(AccessTools.Method(ModType("SameRoomLovin.SRL_LovinUtility"), "RandomLovinDurationTicks"), postfix: new HarmonyMethod(typeof(DurationRolls), nameof(Rolled)));
+                harmony.Patch(AccessTools.Method(ModType("SameRoomLovin.SRL_Diagnostics"), "Write"), postfix: new HarmonyMethod(typeof(DurationRolls), nameof(Written)));
+            }
+
+            private static void Rolled() => Rolls++;
+
+            private static void Written(string text)
+            {
+                if (text.Contains(" starts group lovin' with ")) GroupStarts++;
+                else if (text.Contains(" starts lovin' with ")) PairStarts++;
             }
         }
 
