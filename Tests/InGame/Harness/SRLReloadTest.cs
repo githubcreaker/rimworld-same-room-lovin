@@ -426,7 +426,9 @@ namespace SRLTest
                             SRLLogMark mark = new SRLLogMark();
                             int hJobs = Enumerable.Range(0, Calls).Count(_ => GiveLovinJob(h, 0) != null);
                             string hLine = mark.Last(D, h.LabelShort + " starts no lovin'");
-                            string rule = wbr ? "Way Better Romance" : "Intimacy";
+                            // Intimacy's start check is registered before Way Better Romance's, so with both loaded it
+                            // gives the reason.
+                            string rule = intimacy ? "Intimacy" : "Way Better Romance";
                             Outcome("asexual-after-load", hJobs == 0 && hLine.Contains(rule),
                                 "asexual " + h.LabelShort + " got " + hJobs + " lovin' jobs in " + Calls + " calls; " + hLine + " (expected " + rule + "'s rule)");
                         }

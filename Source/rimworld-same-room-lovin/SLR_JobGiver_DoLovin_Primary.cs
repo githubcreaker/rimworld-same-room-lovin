@@ -1,6 +1,7 @@
 ﻿using RimWorld;
 using Verse;
 using Verse.AI;
+using Verse.AI.Group;
 using System.Collections.Generic;
 using System.Text;
 
@@ -194,7 +195,28 @@ namespace SameRoomLovin
             {
                 return "can't be awake";
             }
+            string duty = WhyOnDuty(pawn);
+            if (duty != null)
+            {
+                return duty;
+            }
             return SameRoomLovinAPI.WhyRuledOutStarting(pawn);
+        }
+
+        /// <summary>
+        /// Why <paramref name="pawn"/>'s lord keeps it from lovin', or null if it doesn't. Lords that leave no time for long
+        /// needs keep pawns from going to rest (vanilla's JobGiver_GetRest checks the same): pawns leaving the map when
+        /// their quest ends, boarding a shuttle or forming a caravan. Lovin' would hold them up for as long. Vanilla's own
+        /// lovin' doesn't check this, but it only finds a lover in the same bed, where this mod finds one in the room.
+        /// </summary>
+        internal static string WhyOnDuty(Pawn pawn)
+        {
+            LordToil toil = pawn.GetLord()?.CurLordToil;
+            if (toil == null || toil.AllowSatisfyLongNeeds)
+            {
+                return null;
+            }
+            return SRL_Diagnostics.Enabled ? "on a duty that leaves no time for long needs (" + toil.GetType().Name + ")" : "on duty";
         }
 
         /// <summary>
@@ -220,6 +242,11 @@ namespace SameRoomLovin
             if (Find.TickManager.TicksGame < partner.mindState.canLovinTick)
             {
                 return SRL_Diagnostics.Enabled ? "they are on lovin' cooldown for another " + SRL_Diagnostics.CooldownLeft(partner) : "cooldown";
+            }
+            string duty = WhyOnDuty(partner);
+            if (duty != null)
+            {
+                return SRL_Diagnostics.Enabled ? "they are " + duty : duty;
             }
             string ruledOut = SameRoomLovinAPI.WhyRuledOutPartner(pawn, partner);
             if (ruledOut != null)

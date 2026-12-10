@@ -36,7 +36,7 @@ namespace SRLTest
 
         public SRLWbrTestComponent(Game game)
         {
-            active = GenCommandLine.TryGetCommandLineArg("srltest", out string scenario) && scenario == "wbr";
+            active = GenCommandLine.TryGetCommandLineArg("srltest", out string scenario) && scenario == "wbr" && !SRLTestPrereq.Skipped;
         }
 
         private static int Now => Find.TickManager.TicksGame;

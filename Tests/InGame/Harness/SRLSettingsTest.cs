@@ -46,7 +46,7 @@ namespace SRLTest
 
         public SRLSettingsTestComponent(Game game)
         {
-            active = GenCommandLine.TryGetCommandLineArg("srltest", out string scenario) && scenario == "settings";
+            active = GenCommandLine.TryGetCommandLineArg("srltest", out string scenario) && scenario == "settings" && !SRLTestPrereq.Skipped;
         }
 
         // ---------- reflection into the mod ----------

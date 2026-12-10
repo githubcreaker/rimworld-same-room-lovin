@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModMetaData>
+  <name>SRLWrapTree (SRL test)</name>
+  <author>test</author>
+  <packageId>srltest.wraptree</packageId>
+  <supportedVersions><li>1.7</li></supportedVersions>
+  <loadBefore><li>githubcreaker.SameRoomLovin</li></loadBefore>
+  <description>Test mod for the in-game tests of Same Room Lovin' (Tests/InGame in its repository): wraps vanilla's lovin' node in the Humanlike think tree in a node of its own.</description>
+</ModMetaData>

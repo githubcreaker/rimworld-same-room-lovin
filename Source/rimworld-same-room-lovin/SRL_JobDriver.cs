@@ -46,6 +46,22 @@ namespace SameRoomLovin
             return JobInBedUtility.InBedOrRestSpotNow(pawn, job.GetTarget(BedInd));
         }
 
+        /// <summary>
+        /// Whether a lord has sent this pawn or the partner away since the job giver chose them (something that ran as a
+        /// pawn's old job ended, say): then neither starts lovin', as the job giver would have decided. Diagnostic
+        /// logging says who and why.
+        /// </summary>
+        private bool SentAway(Pawn partner)
+        {
+            Pawn onDuty = SRL_JobGiver_DoLovin_Primary.WhyOnDuty(pawn) != null ? pawn : SRL_JobGiver_DoLovin_Primary.WhyOnDuty(partner) != null ? partner : null;
+            if (onDuty != null && SRL_Diagnostics.Enabled)
+            {
+                SRL_Diagnostics.Write(SRL_Diagnostics.Name(pawn) + "'s lovin' with " + SRL_Diagnostics.Name(partner) + " can't start: " + SRL_Diagnostics.Name(onDuty) + " is "
+                    + SRL_JobGiver_DoLovin_Primary.WhyOnDuty(onDuty) + ".");
+            }
+            return onDuty != null;
+        }
+
         protected override IEnumerable<Toil> MakeNewToils()
         {
             this.FailOnDespawnedOrNull(BedInd);
@@ -78,6 +94,11 @@ namespace SameRoomLovin
                         EndJobWith(JobCondition.Incompletable);
                         return;
                     }
+                    if (SentAway(partner))
+                    {
+                        EndJobWith(JobCondition.Incompletable);
+                        return;
+                    }
                     Job newJob = JobMaker.MakeJob(SRL_JobDefOf.SRL_Lovin_Standard, pawn, partnerBed);
                     partner.jobs.StartJob(newJob, JobCondition.InterruptForced);
                     // What runs as the partner's old job ends can take this pawn away (drafting it, say). This job is then
@@ -104,6 +125,17 @@ namespace SameRoomLovin
                                 + " didn't take it, and is now " + SRL_Diagnostics.Doing(partner) + ".");
                         }
                         EndJobWith(JobCondition.Incompletable);
+                        return;
+                    }
+                    // What runs as the partner's old job ends can also send either pawn away. Neither job has started
+                    // lovin' yet, so both end without an outcome.
+                    if (SentAway(partner))
+                    {
+                        partner.jobs.EndCurrentJob(JobCondition.Incompletable);
+                        if (pawn.jobs.curDriver == this)
+                        {
+                            EndJobWith(JobCondition.Incompletable);
+                        }
                         return;
                     }
                     lovinStarted = true;

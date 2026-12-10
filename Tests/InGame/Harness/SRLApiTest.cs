@@ -218,7 +218,7 @@ namespace SRLTest
 
         public SRLApiTestComponent(Game game)
         {
-            active = GenCommandLine.TryGetCommandLineArg("srltest", out string scenario) && scenario == "api";
+            active = GenCommandLine.TryGetCommandLineArg("srltest", out string scenario) && scenario == "api" && !SRLTestPrereq.Skipped;
         }
 
         private static int Now => Find.TickManager.TicksGame;

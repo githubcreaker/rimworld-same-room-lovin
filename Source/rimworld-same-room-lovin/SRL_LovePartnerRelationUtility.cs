@@ -171,8 +171,9 @@ namespace SameRoomLovin
 
         /// <summary>
         /// Why <paramref name="partner"/> can't have lovin' with <paramref name="pawn"/> now, wherever they lie, or null if it
-        /// can: it must be a love partner, and vanilla must allow lovin' for the pair. <paramref name="mtbHours"/> is the
-        /// mean time between lovin', in hours, for the two; -1 when it isn't worked out.
+        /// can: it must be a love partner, and vanilla must give the pair a chance of lovin'. <paramref name="mtbHours"/> is
+        /// the mean time between lovin', in hours, for the two: finite when the partner can have lovin', else -1 when it isn't
+        /// worked out, or what vanilla gave.
         /// </summary>
         private static string WhyLoverRuledOut(Pawn pawn, Pawn partner, out float mtbHours)
         {
@@ -187,6 +188,13 @@ namespace SameRoomLovin
             if (mtbHours <= 0f)
             {
                 return SRL_Diagnostics.Enabled ? SRL_Diagnostics.WhyNoLovinChance(pawn, partner) : "no lovin' chance";
+            }
+            // An infinite interval is a chance of zero: vanilla never rolls lovin' for the pair, as for a lover 14 or
+            // younger. The pawn's hourly roll uses the first partner found, and its partner is then chosen from all of
+            // them, so such a lover would otherwise both block the roll and be chosen after it.
+            if (!float.IsFinite(mtbHours))
+            {
+                return SRL_Diagnostics.Enabled ? SRL_Diagnostics.WhyZeroLovinChance(pawn, partner) : "no lovin' chance";
             }
             return null;
         }

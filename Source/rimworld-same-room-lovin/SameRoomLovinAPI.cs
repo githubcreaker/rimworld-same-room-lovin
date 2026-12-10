@@ -21,8 +21,9 @@ namespace SameRoomLovin
     /// </list>
     /// Every method takes and returns only .NET and RimWorld types, so a mod can call them by reflection, with no
     /// reference to this mod's assembly and no dependency on it. Register once, at startup (from a
-    /// [StaticConstructorOnStartup] class), when ModsConfig.IsActive("githubcreaker.SameRoomLovin"). The diagnostic
-    /// report lists every registration. This mod's own hooks into Intimacy, Romance On The Rim and Way Better Romance
+    /// [StaticConstructorOnStartup] class), when
+    /// <c>ModLister.GetActiveModWithIdentifier("githubcreaker.SameRoomLovin", ignorePostfix: true)</c> finds it active.
+    /// The diagnostic report lists every registration. This mod's own hooks into Intimacy, Romance On The Rim and Way Better Romance
     /// (<see cref="SRL_ModHooks"/>) use the same lists, ahead of other mods' registrations, which are asked in the
     /// mods' load order.
     /// <para>

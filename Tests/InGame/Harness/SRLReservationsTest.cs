@@ -117,7 +117,7 @@ namespace SRLTest
 
         public SRLReservationsTestComponent(Game game)
         {
-            active = GenCommandLine.TryGetCommandLineArg("srltest", out string scenario) && scenario == "reservations";
+            active = GenCommandLine.TryGetCommandLineArg("srltest", out string scenario) && scenario == "reservations" && !SRLTestPrereq.Skipped;
         }
 
         private static Type ModType(string name) => GenTypes.GetTypeInAnyAssembly(name) ?? throw new Exception("type not found: " + name);

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Patch>
+  <!-- Puts vanilla's lovin' node for pawns lying down inside a ThinkNode_Priority, next to an empty one that marks it. -->
+  <Operation Class="PatchOperationReplace">
+    <xpath>Defs/ThinkTreeDef[defName="Humanlike"]/thinkRoot[@Class="ThinkNode_Priority"]/subNodes/li[@Class="ThinkNode_ConditionalLyingDown"]/subNodes/li[@Class="ThinkNode_ChancePerHour_Lovin"]</xpath>
+    <value>
+      <li Class="ThinkNode_Priority">
+        <subNodes>
+          <li Class="ThinkNode_ChancePerHour_Lovin">
+            <subNodes>
+              <li Class="ThinkNode_Tagger">
+                <tagToGive>SatisfyingNeeds</tagToGive>
+                <subNodes>
+                  <li Class="JobGiver_DoLovin" />
+                </subNodes>
+              </li>
+            </subNodes>
+          </li>
+          <li Class="ThinkNode_Priority" />
+        </subNodes>
+      </li>
+    </value>
+  </Operation>
+</Patch>

@@ -201,7 +201,31 @@ namespace SRLTest
             }
         }
 
-        public static bool Skipped => Missing != null;
+        // The mods run.sh asked this launch to load (-srltestmods=) that aren't active, or null. A mod can fail to load,
+        // and scenarios that adapt to the mods they find would then pass without it.
+        public static string NotLoaded
+        {
+            get
+            {
+                if (!modsChecked)
+                {
+                    modsChecked = true;
+                    if (GenCommandLine.TryGetCommandLineArg("srltestmods", out string mods))
+                    {
+                        List<string> absent = mods.Split(',').Select(m => m.Trim()).Where(m => m.Length > 0 && ModLister.GetActiveModWithIdentifier(m, ignorePostfix: true) == null).ToList();
+                        notLoaded = absent.Count == 0 ? null : string.Join(", ", absent);
+                    }
+                }
+                return notLoaded;
+            }
+        }
+
+        private static bool modsChecked;
+        private static string notLoaded;
+
+        // Whether the scenario doesn't run: it needs a DLC that isn't active (a skip), or a mod run.sh asked for isn't
+        // loaded (a failure).
+        public static bool Skipped => Missing != null || NotLoaded != null;
 
         private static string Find()
         {
@@ -236,7 +260,10 @@ namespace SRLTest
             if (Current.ProgramState != ProgramState.Playing || LongEventHandler.ShouldWaitForEvent) return;
             logged = true;
             GenCommandLine.TryGetCommandLineArg("srltest", out string scenario);
-            Log.Message("[SRLTEST] RESULT SKIP scenario=" + scenario + " : " + SRLTestPrereq.Missing);
+            if (SRLTestPrereq.NotLoaded != null)
+                Log.Message("[SRLTEST] RESULT FAIL scenario=" + scenario + " : mods this run should load aren't active: " + SRLTestPrereq.NotLoaded);
+            else
+                Log.Message("[SRLTEST] RESULT SKIP scenario=" + scenario + " : " + SRLTestPrereq.Missing);
         }
     }
 }

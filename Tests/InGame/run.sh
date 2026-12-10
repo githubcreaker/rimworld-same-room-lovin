@@ -23,8 +23,8 @@ SETTINGS_FILE="$WORK/savedata/Config/Mod_${SRL_FOLDER}_SRL_Mod.xml"
 BACKUP="$WORK/backup"
 RESULTS="$WORK/results"
 # Every folder this script adds to Mods/, and removes again afterwards.
-TEST_FOLDERS="SRLTest_Harness SRLTest_Harmony SRLTest_RotR SRLTest_Intimacy SRLTest_WBR SRLTest_VEF SRLTest_Highmate SRLTest_Charmweavers SRLTest_Yayo SRLTest_BreakTree SRLTest_TagTree SRLTest_Subtree SRLTest_ApiOther"
-ALL_SCENARIOS="single group fixes settings german compat reservations ideology brokentree tagtree subtree api rotr intimacy wbr reload reload-rotr reload-intimacy reload-wbr highmate highmate-approaches highmate-intimacy charmweavers yayo removal removal-load removal-prep removal-prep-load"
+TEST_FOLDERS="SRLTest_Harness SRLTest_Harmony SRLTest_RotR SRLTest_Intimacy SRLTest_WBR SRLTest_VEF SRLTest_Highmate SRLTest_Charmweavers SRLTest_Yayo SRLTest_BreakTree SRLTest_TagTree SRLTest_Subtree SRLTest_WrapTree SRLTest_ApiOther"
+ALL_SCENARIOS="single group fixes departures scale settings german compat reservations ideology brokentree tagtree subtree wraptree api rotr intimacy wbr reload reload-rotr reload-intimacy reload-wbr highmate highmate-approaches highmate-intimacy charmweavers yayo allmods removal removal-load removal-prep removal-prep-load"
 # The official DLCs, by their folder in the game's Data folder; their package IDs are ludeon.rimworld.<name in lower case>.
 DLCS="Royalty Ideology Biotech Anomaly Odyssey"
 MODS_CONFIG="$WORK/savedata/Config/ModsConfig.xml"
@@ -39,6 +39,11 @@ Scenarios (all of them when none is given):
   single, group    one lovin' between separate beds; group lovin'
   fixes            the fixes from the 1.7 review (without Biotech or Anomaly, it skips the pregnancy or the
                    pleasure pulse check)
+  departures       lovers 14 or younger, pawns told to leave when their quest ends, guests and slaves (needs
+                   Ideology, else skipped) as partners, and lovers whose quest ends, who leave the map or die
+                   during lovin', with a save and reload
+  scale            a large colony: times the room search and the job giver in a 60-bed barracks of 30
+                   couples, on and off lovin' cooldown
   settings         the settings page, defaults, saving, translations, diagnostics
   german           the settings scenario in German, with a test-only translation of one key
   compat           vanilla's job for shared beds; cooldown and job giver patches (needs Harmony)
@@ -48,6 +53,8 @@ Scenarios (all of them when none is given):
                    Ideology)
   brokentree, tagtree, subtree
                    the diagnostic report's think-tree check, with a test mod that rearranges the tree
+  wraptree         the same, with a test mod loaded first that wraps vanilla's lovin' node in a node of its own:
+                   this mod's patch replaces it there
   api              SameRoomLovinAPI, used by reflection as other mods would, through a save and reload
   rotr             Romance On The Rim's Romance need (needs Harmony and Romance On The Rim)
   intimacy         Intimacy - Friends n' Lovers (needs Harmony, Intimacy and Biotech)
@@ -63,6 +70,9 @@ Scenarios (all of them when none is given):
                    psychic conception's pregnancy with Intimacy, which rolls instead (needs the same and Intimacy)
   charmweavers     ReSplice: Charmweavers (needs Harmony, the Vanilla Expanded Framework, Charmweavers and Biotech)
   yayo             Yayo's Animation (Continued) drawing lovin' (needs Harmony and Yayo's Animation)
+  allmods          the reload scenario with every mod the other scenarios load, at once, as in a game with
+                   many mods
+                   (needs all of them and Biotech)
   removal          saving during lovin' with Harmony: this mod's jobs saved as Wait jobs, the live game
                    untouched, and the jobs put back when loaded with this mod (needs Harmony)
   removal-load     loading the removal scenario's save without this mod; runs after removal, which it
@@ -97,12 +107,15 @@ plan() {
   case "$1" in
     single | group | settings) echo "$1 off English - $SRL,srltest.harness" ;;
     fixes) echo "fixes off English - $SRL,srltest.harness" ;;
+    departures) echo "departures on English - $SRL,srltest.harness" ;;
+    scale) echo "scale off English - $SRL,srltest.harness" ;;
     german) echo "settings off German - $SRL,srltest.harness" ;;
     compat) echo "compat on English - $harmony,$SRL,srltest.harness" ;;
     reservations) echo "reservations on English - $harmony,$SRL,srltest.harness" ;;
     ideology) echo "ideology on English Ideology $SRL,srltest.harness" ;;
     brokentree) echo "brokentree on English - $SRL,srltest.breaktree,srltest.harness" ;;
     tagtree | subtree) echo "$1 on English - $SRL,srltest.$1,srltest.harness" ;;
+    wraptree) echo "wraptree on English - srltest.wraptree,$SRL,srltest.harness" ;;
     api) echo "api on English - $SRL,srltest.harness,srltest.apiother" ;;
     rotr) echo "rotr on English - $harmony,telardo.RomanceOnTheRim,$SRL,srltest.harness" ;;
     intimacy) echo "intimacy on English Biotech $harmony,LovelyDovey.Sex.WithEuterpe,$SRL,srltest.harness" ;;
@@ -116,12 +129,46 @@ plan() {
     highmate-intimacy) echo "highmate-intimacy on English Biotech $harmony,OskarPotocki.VanillaFactionsExpanded.Core,vanillaracesexpanded.highmate,LovelyDovey.Sex.WithEuterpe,$SRL,srltest.harness" ;;
     charmweavers) echo "charmweavers on English Biotech $harmony,OskarPotocki.VanillaFactionsExpanded.Core,ReSplice.XOTR.Charmweavers,$SRL,srltest.harness" ;;
     yayo) echo "yayo off English - $harmony,com.yayo.yayoAni.continued,$SRL,srltest.harness" ;;
+    allmods) echo "reload on English $(allmods_plan)" ;;
     removal) echo "removal on English - $harmony,$SRL,srltest.harness" ;;
     removal-load) echo "removal-load off English - srltest.harness" ;;
     removal-prep) echo "removal-prep on English - $SRL,srltest.harness" ;;
     removal-prep-load) echo "removal-prep-load off English - srltest.harness" ;;
     *) return 1 ;;
   esac
+}
+
+# For allmods: every mod that another scenario loads, apart from the test mods, so that a mod a new scenario tests
+# joins it without being listed twice, and the DLCs those scenarios need. Printed as "DLCs mods". The mods go in the
+# order their loadAfter rules need: Harmony, then the Vanilla Expanded Framework, which others load after; Intimacy
+# last, which loads after Way Better Romance and the framework; the rest as the scenarios list them; then this mod and
+# the harness.
+allmods_plan() {
+  local s dlcs mods id dlc own seen=" " need="" first="" middle="" last=""
+  for s in $ALL_SCENARIOS; do
+    [ "$s" = allmods ] && continue
+    read -r _ _ _ dlcs mods <<<"$(plan "$s")"
+    own=""
+    for id in ${mods//,/ }; do
+      case "$id" in "$SRL" | srltest.*) continue ;; esac
+      own=yes
+      case "$seen" in *" $id "*) continue ;; esac
+      seen="$seen$id "
+      case "$id" in
+        brrainz.harmony) first="$id,$first" ;;
+        OskarPotocki.VanillaFactionsExpanded.Core) first="$first$id," ;;
+        LovelyDovey.Sex.WithEuterpe) last="$last$id," ;;
+        *) middle="$middle$id," ;;
+      esac
+    done
+    # Only the DLCs of scenarios that load another mod: the ideology scenario's isn't needed here.
+    [ -n "$own" ] || continue
+    for dlc in ${dlcs//,/ }; do
+      case "$dlc,$need," in -,*) ;; *",$dlc,"*) ;; *) need="$need,$dlc" ;; esac
+    done
+  done
+  need=${need#,}
+  echo "${need:--} $first$middle$last$SRL,srltest.harness"
 }
 
 # The Workshop item and the test folder for a mod that a scenario loads, other than this mod and the harness.
@@ -255,6 +302,7 @@ cp "$HERE/Harness/bin/SRLTestHarness.dll" "$MODS_DIR/SRLTest_Harness/Assemblies/
 cp -R "$HERE/TestMods/SRLBreakTree" "$MODS_DIR/SRLTest_BreakTree"
 cp -R "$HERE/TestMods/SRLTagTree" "$MODS_DIR/SRLTest_TagTree"
 cp -R "$HERE/TestMods/SRLSubtree" "$MODS_DIR/SRLTest_Subtree"
+cp -R "$HERE/TestMods/SRLWrapTree" "$MODS_DIR/SRLTest_WrapTree"
 cp -R "$HERE/TestMods/SRLApiOther" "$MODS_DIR/SRLTest_ApiOther"
 
 # A throwaway save-data folder: windowed, muted, never paused, so the game runs on its own, in the given language.
@@ -343,11 +391,12 @@ run_scenario() {
   if [ -n "$without" ]; then write_mods_config "$mods"; else mod_arg=(-mod="$mods"); fi
   start=$(date +%s)
   # A tag for this launch. The game writes its command line at the top of its log, so a log without the tag is an
-  # earlier run's and never counts. The game ignores the argument.
+  # earlier run's and never counts. The game ignores the argument. -srltestmods: the mods this run loads, which the
+  # harness checks are all active before the scenario runs (SRLTestPrereq), as a mod can fail to load.
   run_id="$scenario-$$-$start"
   # -NoCrashDialog: a crash ends the game instead of waiting for someone to close a dialog.
   "$GAME" -quicktest -NoCrashDialog ${window_arg[@]+"${window_arg[@]}"} -savedatafolder="$WORK/savedata" ${mod_arg[@]+"${mod_arg[@]}"} \
-    -srltest="$harness" -srltestrun="$run_id" >"$RESULTS/stdout-$scenario.txt" 2>&1 &
+    -srltest="$harness" -srltestrun="$run_id" -srltestmods="$mods" >"$RESULTS/stdout-$scenario.txt" 2>&1 &
   GAME_PID=$!
   outcome="timed out"
   while [ $(($(date +%s) - start)) -lt "$TIMEOUT" ]; do
@@ -380,6 +429,8 @@ run_scenario() {
     # A skipped scenario says so before it does anything, so what else is in the log doesn't count.
     if [ -n "$skip_reason" ] && [ -z "$problems" ]; then return 3; fi
     grep -q "\[SRLTEST\] RESULT PASS .*scenario=$harness" "$result" || problems="${problems:+$problems; }no RESULT PASS"
+    # The prerequisite check fails a run whose mods didn't all load, whatever the scenario logs after it.
+    ! grep -q "\[SRLTEST\] RESULT FAIL .*scenario=$harness" "$result" || problems="${problems:+$problems; }RESULT FAIL"
     errors=$(grep -E "$ERROR_RECORD" "$result" | grep -cvE "$(expected_errors "$scenario")")
     if [ "$errors" -gt 0 ]; then
       problems="${problems:+$problems; }$errors error record(s) in the log"

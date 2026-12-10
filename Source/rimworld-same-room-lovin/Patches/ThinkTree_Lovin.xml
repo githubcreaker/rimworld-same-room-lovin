@@ -1,9 +1,16 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <Patch>
-  <Operation Class="PatchOperationReplace">
-    <xpath>Defs/ThinkTreeDef[defName="Humanlike"]/thinkRoot[@Class="ThinkNode_Priority"]/subNodes/li[@Class="ThinkNode_ConditionalLyingDown"]/subNodes</xpath>
-    <value>
-      <subNodes>
+  <!--
+    Replaces vanilla's lovin' node for pawns lying down (ThinkNode_ChancePerHour_Lovin, with JobGiver_DoLovin) with this
+    mod's, wherever it is under the lying-down nodes (another mod may have wrapped it in a node of its own), leaving
+    anything else other mods put beside it alone. If another mod has already taken vanilla's node out, this mod's is
+    added at the front of the lying-down nodes instead.
+  -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>Defs/ThinkTreeDef[defName="Humanlike"]/thinkRoot[@Class="ThinkNode_Priority"]/subNodes/li[@Class="ThinkNode_ConditionalLyingDown"]/subNodes//li[@Class="ThinkNode_ChancePerHour_Lovin"]</xpath>
+    <match Class="PatchOperationReplace">
+      <xpath>Defs/ThinkTreeDef[defName="Humanlike"]/thinkRoot[@Class="ThinkNode_Priority"]/subNodes/li[@Class="ThinkNode_ConditionalLyingDown"]/subNodes//li[@Class="ThinkNode_ChancePerHour_Lovin"]</xpath>
+      <value>
         <li Class="SameRoomLovin.SRL_ThinkNode_ChancePerHour">
           <subNodes>
             <li Class="ThinkNode_Tagger">
@@ -14,7 +21,23 @@
             </li>
           </subNodes>
         </li>
-      </subNodes>
-    </value>
+      </value>
+    </match>
+    <nomatch Class="PatchOperationAdd">
+      <xpath>Defs/ThinkTreeDef[defName="Humanlike"]/thinkRoot[@Class="ThinkNode_Priority"]/subNodes/li[@Class="ThinkNode_ConditionalLyingDown"]/subNodes</xpath>
+      <order>Prepend</order>
+      <value>
+        <li Class="SameRoomLovin.SRL_ThinkNode_ChancePerHour">
+          <subNodes>
+            <li Class="ThinkNode_Tagger">
+              <tagToGive>SatisfyingNeeds</tagToGive>
+              <subNodes>
+                <li Class="SameRoomLovin.SRL_JobGiver_DoLovin_Primary"/>
+              </subNodes>
+            </li>
+          </subNodes>
+        </li>
+      </value>
+    </nomatch>
   </Operation>
 </Patch>

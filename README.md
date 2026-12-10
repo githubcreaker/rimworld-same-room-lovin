@@ -114,7 +114,8 @@ public static class SameRoomLovinSupport
 {
     static SameRoomLovinSupport()
     {
-        if (!ModsConfig.IsActive("githubcreaker.SameRoomLovin"))
+        // Ignoring the "_steam" the game adds to a Workshop copy's package ID when the mod is also in the Mods folder.
+        if (ModLister.GetActiveModWithIdentifier("githubcreaker.SameRoomLovin", ignorePostfix: true) == null)
         {
             return;
         }
@@ -162,7 +163,7 @@ Things to know:
 - **Lifetime:** registrations last until the game closes, through every save loaded and colony started, so read what you need from the pawns rather than keeping a map or game.
 - **Failures:** a callback that throws is turned off, with a warning naming its owner, until the game restarts. The others carry on.
 - **Later versions** add methods under new names and raise `Version`; these names will not get overloads, so `GetMethod(name)` keeps finding them.
-- **Only `SameRoomLovinAPI` is supported.** This mod's other public classes and methods can change between versions, except one older than the API, from the version this mod continues: `SRL_LovePartnerRelationUtility.GetPartnersInMyRoom(Pawn)`, the lovers in a pawn's room who could have lovin' with it now, with their beds (null when there are none), keeps its signature.
+- **Only `SameRoomLovinAPI` is supported.** This mod's other public classes and methods can change between versions, except one older than the API, from the version this mod continues: `SRL_LovePartnerRelationUtility.GetPartnersInMyRoom(Pawn)`, which keeps its signature. It returns the lovers lying in a bed in a pawn's room, with their beds (null when there are none), as far as the room, the outdoor-beds setting, vanilla's lovin' chance and the Ideoligions setting allow. It doesn't check whether each lover is free for lovin' now (on cooldown, already in lovin', ruled out by another mod, or reserved): this mod checks that only once it chooses a partner.
 - **Diagnostic logging** (see [Reporting a problem](#reporting-a-problem)): the report lists each mod registered and what it registered, with any callback turned off. A check that rules a pawn out is named with its reason and owner, and the outcome messages name the mods whose callbacks ran.
 
 ## Reporting a problem

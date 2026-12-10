@@ -94,7 +94,7 @@ namespace SRLTest
 
         public SRLRotRTestComponent(Game game)
         {
-            active = GenCommandLine.TryGetCommandLineArg("srltest", out string scenario) && scenario == "rotr";
+            active = GenCommandLine.TryGetCommandLineArg("srltest", out string scenario) && scenario == "rotr" && !SRLTestPrereq.Skipped;
         }
 
         private static int Now => Find.TickManager.TicksGame;

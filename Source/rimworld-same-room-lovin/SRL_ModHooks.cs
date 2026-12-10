@@ -36,6 +36,16 @@ namespace SameRoomLovin
     [StaticConstructorOnStartup]
     public static class SRL_ModHooks
     {
+        /// <summary>
+        /// Whether the mod with <paramref name="packageId"/> is active, whichever copy of it is. With the same mod both
+        /// in the game's Mods folder and from the Workshop, the game adds <c>_steam</c> to the Workshop copy's package ID,
+        /// which ModsConfig.IsActive would then miss.
+        /// </summary>
+        internal static bool IsModActive(string packageId)
+        {
+            return ModLister.GetActiveModWithIdentifier(packageId, ignorePostfix: true) != null;
+        }
+
         public const string RomanceOnTheRimPackageId = "telardo.RomanceOnTheRim";
 
         /// <summary>What Romance On The Rim adds to its Romance need at the end of vanilla's lovin'.</summary>
@@ -65,7 +75,7 @@ namespace SameRoomLovin
         /// Whether Intimacy is active. It replaces vanilla's lovin' with its own, so while it is, lovers sharing a bed
         /// get this mod's own lovin' job instead of vanilla's.
         /// </summary>
-        public static readonly bool IntimacyActive = ModsConfig.IsActive(IntimacyPackageId);
+        public static readonly bool IntimacyActive = IsModActive(IntimacyPackageId);
 
         /// <summary>Intimacy's CommonChecks.TryGainIntimacy(Pawn, float), which raises its Intimacy need.</summary>
         private static Action<Pawn, float> intimacyGain;
@@ -85,12 +95,15 @@ namespace SameRoomLovin
         /// </summary>
         private static Action<Pawn, Pawn> intimacyPregnancy;
 
+        /// <summary>Whether this mod's lovin' jobs are on Intimacy's list of jobs it counts as lovin' going on.</summary>
+        private static bool intimacyKnowsLovinJobs;
+
         private static string intimacyStatus = FindIntimacyHooks();
 
         public const string WayBetterRomancePackageId = "divineDerivative.Romance";
 
         /// <summary>Whether Way Better Romance is active.</summary>
-        public static readonly bool WayBetterRomanceActive = ModsConfig.IsActive(WayBetterRomancePackageId);
+        public static readonly bool WayBetterRomanceActive = IsModActive(WayBetterRomancePackageId);
 
         /// <summary>
         /// Way Better Romance's SexualityUtility.IsAsexual(Pawn). Its prefix on vanilla's JobGiver_DoLovin.TryGiveJob
@@ -112,7 +125,7 @@ namespace SameRoomLovin
         public const string VanillaExpandedFrameworkPackageId = "OskarPotocki.VanillaFactionsExpanded.Core";
 
         /// <summary>Whether the Vanilla Expanded Framework is active.</summary>
-        public static readonly bool VanillaExpandedFrameworkActive = ModsConfig.IsActive(VanillaExpandedFrameworkPackageId);
+        public static readonly bool VanillaExpandedFrameworkActive = IsModActive(VanillaExpandedFrameworkPackageId);
 
         /// <summary>
         /// The framework's VanillaExpandedFramework_Pawn_RelationsTracker_ExposeData_Patch.GetAdditionalPregnancyApproachData
@@ -152,7 +165,7 @@ namespace SameRoomLovin
 
         private static Action<Pawn, float> FindRomanceOnTheRimGain(out string status)
         {
-            if (!ModsConfig.IsActive(RomanceOnTheRimPackageId))
+            if (!IsModActive(RomanceOnTheRimPackageId))
             {
                 status = "not active";
                 return null;
@@ -200,10 +213,16 @@ namespace SameRoomLovin
             {
                 intimacyGainField = null;
             }
+            intimacyKnowsLovinJobs = AddToIntimacyLovinJobs(sex);
+            if (!intimacyKnowsLovinJobs)
+            {
+                missing.Add("SexUtilities.lovinJobs (a seduction the player orders can interrupt this mod's lovin')");
+            }
             string status = "active: it replaces vanilla's lovin', so lovers sharing a bed get this mod's lovin' job too. Every lovin' here "
                 + (intimacyCanEverDoLovin != null ? "follows its rules for who can never have lovin', " : "")
                 + (intimacyGain != null ? "raises its Intimacy need (+" + IntimacyGainFromLovin().ToStringPercent() + ", as its own lovin' does), " : "")
                 + (intimacyPregnancy != null ? "leaves pregnancy to its own roll (contraceptives, its chance setting), " : "")
+                + (intimacyKnowsLovinJobs ? "counts as lovin' going on for its seduction and social activities, " : "")
                 + "and uses vanilla's lovin' cooldown, which Intimacy shares";
             if (missing.Count > 0)
             {
@@ -335,7 +354,7 @@ namespace SameRoomLovin
         /// </summary>
         private static bool RegisterHooks()
         {
-            if (ModsConfig.IsActive(RomanceOnTheRimPackageId))
+            if (IsModActive(RomanceOnTheRimPackageId))
             {
                 SameRoomLovinAPI.AddOwnLovinFinished(RomanceOnTheRimPackageId, (pawn, _) => GiveRomanceOnTheRimOutcome(pawn));
             }
@@ -356,6 +375,36 @@ namespace SameRoomLovin
                 SameRoomLovinAPI.AddOwnLovinFinished(VanillaExpandedFrameworkPackageId, GiveApproachOutcomes);
             }
             return true;
+        }
+
+        /// <summary>
+        /// Adds this mod's lovin' jobs to Intimacy's SexUtilities.lovinJobs, the jobs it counts as lovin' going on. Its own
+        /// AI already leaves this mod's lovin' alone (the jobs can't be casually interrupted), but a seduction the player
+        /// orders and its social activities check only this list. Returns whether they are on it.
+        /// </summary>
+        private static bool AddToIntimacyLovinJobs(Type sexUtilities)
+        {
+            FieldInfo field = sexUtilities?.GetField("lovinJobs", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+            try
+            {
+                if (!(field?.GetValue(null) is HashSet<string> jobs))
+                {
+                    return false;
+                }
+                foreach (JobDef def in new[] { SRL_JobDefOf.SRL_Lovin_Standard, SRL_JobDefOf.SRL_Lovin_Group_Primary, SRL_JobDefOf.SRL_Lovin_Group_Secondary })
+                {
+                    if (def != null)
+                    {
+                        jobs.Add(def.defName);
+                    }
+                }
+                return true;
+            }
+            catch (Exception e)
+            {
+                Log.Warning("[Same Room Lovin'] Couldn't add this mod's lovin' jobs to Intimacy's lovin' jobs. " + e);
+                return false;
+            }
         }
 
         /// <summary>
@@ -430,8 +479,8 @@ namespace SameRoomLovin
         }
 
         /// <summary>Whether a hooked mod is active but one of its hooks couldn't be set up, for the diagnostic report.</summary>
-        public static bool HasProblem => (romanceOnTheRimGain == null && ModsConfig.IsActive(RomanceOnTheRimPackageId))
-            || (IntimacyActive && (intimacyGain == null || intimacyCanEverDoLovin == null || intimacyPregnancy == null))
+        public static bool HasProblem => (romanceOnTheRimGain == null && IsModActive(RomanceOnTheRimPackageId))
+            || (IntimacyActive && (intimacyGain == null || intimacyCanEverDoLovin == null || intimacyPregnancy == null || !intimacyKnowsLovinJobs))
             || (WayBetterRomanceActive && (wayBetterRomanceIsAsexual == null || wayBetterRomanceSexRepulsed == null || !wayBetterRomanceLeavesLovinAlone))
             || (VanillaExpandedFrameworkActive && (approachData == null || approachDuration == null || approachWorker == null || approachPostLovinEffect == null || approachModifyLovinToil == null
                 || failedApproachEffects.Count > 0 || failedApproachToils.Count > 0))

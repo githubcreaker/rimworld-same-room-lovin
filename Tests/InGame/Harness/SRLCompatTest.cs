@@ -75,7 +75,7 @@ namespace SRLTest
 
         public SRLCompatTestComponent(Game game)
         {
-            active = GenCommandLine.TryGetCommandLineArg("srltest", out string scenario) && scenario == "compat";
+            active = GenCommandLine.TryGetCommandLineArg("srltest", out string scenario) && scenario == "compat" && !SRLTestPrereq.Skipped;
         }
 
         private static Type ModType(string name) => GenTypes.GetTypeInAnyAssembly(name) ?? throw new Exception("type not found: " + name);
@@ -308,7 +308,9 @@ namespace SRLTest
                         Outcome("diagnostics-room-check", roomOk, "unchanged check not logged again=" + (DiagCount(roomA) == linesA) + "; " + lastA + " || " + lastC);
 
                         // Only the chance changes (the same lovers in the same beds), through the stand-in patch on vanilla's
-                        // GetLovinMtbHours: to none and back, then by a tenth (not logged) and by a half (logged).
+                        // GetLovinMtbHours: to none and back, then by a tenth (not logged) and by a half (logged). With no
+                        // chance (an infinite interval, as vanilla gives a lover 14 or younger) the lover is ruled out, so
+                        // there is no roll.
                         List<string> steps = new List<string>();
                         bool chanceOk = true;
                         void Step(string what, float factor, bool infinite, bool expectLogged)
@@ -318,8 +320,13 @@ namespace SRLTest
                             int before = DiagCount(roomA);
                             float mtb = MtbHours(a);
                             bool logged = DiagCount(roomA) > before;
-                            string chance = infinite ? "Chance to start: none (vanilla's lovin' chance is zero for this pair)." : "Chance to start: on average once every " + mtb.ToString("0.0", CultureInfo.InvariantCulture) + " h.";
-                            bool ok = logged == expectLogged && (!expectLogged || LastDiag(roomA).EndsWith(chance));
+                            string last = LastDiag(roomA);
+                            bool right = infinite
+                                ? mtb < 0f && last.Contains("No lover here can have lovin' with them now")
+                                  && last.Contains(b.LabelShort + " (no lovin' chance (vanilla's chance is zero for the pair): not for any of vanilla's reasons, so likely another mod)")
+                                  && !last.Contains("Chance to start")
+                                : last.EndsWith("Chance to start: on average once every " + mtb.ToString("0.0", CultureInfo.InvariantCulture) + " h.");
+                            bool ok = logged == expectLogged && (!expectLogged || right);
                             chanceOk &= ok;
                             steps.Add(what + " (" + mtb.ToString("0.0", CultureInfo.InvariantCulture) + " h) " + (logged ? "logged" : "not logged") + (ok ? "" : " WRONG"));
                         }

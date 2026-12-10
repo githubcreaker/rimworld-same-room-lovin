@@ -17,6 +17,13 @@ namespace SameRoomLovin
             {
                 return -1f;
             }
+            // A pawn on lovin' cooldown starts no lovin' (see SRL_JobGiver_DoLovin_Primary.WhyCantStart), so the room
+            // isn't searched: most pawns in bed are on cooldown most of the time. With diagnostic logging on it still is,
+            // so the hourly room check, and the cooldown as the reason when the roll comes up, are logged as before.
+            if (Find.TickManager.TicksGame < pawn.mindState.canLovinTick && !SRL_Diagnostics.Enabled)
+            {
+                return -1f;
+            }
             Dictionary<Pawn, string> ruledOut = SRL_Diagnostics.Enabled ? new Dictionary<Pawn, string>() : null;
             // The partner search has already worked out the first partner's mean time; it isn't asked for again.
             Dictionary<Pawn, Building_Bed> partnersInMyRoom = SRL_LovePartnerRelationUtility.FindPartnersInMyRoom(pawn, ruledOut, out float mtbHours);

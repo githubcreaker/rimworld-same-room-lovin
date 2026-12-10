@@ -26,6 +26,10 @@ How this mod meets other lovin' mods, in short:
 
 ## Tested in-game
 
+### All of them together
+
+The test scenario `allmods` (2026-12-09) loads every mod the other test scenarios load, which now means Harmony, the Vanilla Expanded Framework, Romance On The Rim, Way Better Romance, Intimacy, Highmate, Charmweavers and Yayo's Animation at once, with every DLC, as in a game with many mods, checks that every one of them loaded, and runs the `reload` scenario's 8 checks: every hook is active, lovers in a shared bed, in separate beds and in a group are saved and loaded during lovin' and carry on, and in both rounds every lover gets Romance On The Rim's Romance need, Intimacy's need and Highmate's Lovin' need. An asexual pawn starts no lovin' after loading (Intimacy's rule, which this mod asks before Way Better Romance's). The mods loaded with no errors, and none was logged during the run.
+
 ### Vanilla Races Expanded - Highmate
 
 - Steam Workshop: <https://steamcommunity.com/sharedfiles/filedetails/?id=2995385834>
@@ -104,12 +108,13 @@ Tested on 2026-12-07, with diagnostic logging on, using Same Room Lovin' with th
 
 Intimacy replaces vanilla's lovin' rather than changing it. Its `Patches/Jobs.xml` removes vanilla's `JobGiver_DoLovin` from every think tree and adds its own `JobGiver_GetIntimacy`, which runs while pawns are awake, outside work hours, when its Intimacy need (`SEX_Intimacy`) is low. Its lovin' jobs (`SEX_SexLead`, `SEX_Sex`) walk the pair to a bed. At the end, each pawn gets the "got some lovin'" memory (`SexUtilities.ApplyLovinThoughts`), 20% Intimacy need (`CommonChecks.TryGainIntimacy` with `CommonChecks.intimacyFromLovin`), a psychic bond chance and its lovin' cooldown; the initiator rolls pregnancy once for the pair (`SexUtilities.DoPregnancy`), which first uses up a contraceptive carried by either pawn and multiplies the chance by its pregnancy chance setting. It doesn't patch vanilla's `JobDriver_Lovin` at all, so vanilla's lovin' job gives nothing of Intimacy's.
 
-This mod's patch replaces the whole lying-down branch of the Humanlike think tree, vanilla's lovin' job giver included, so its lovin' between lovers in bed stays whichever mod loads first. While Intimacy is active (`SRL_ModHooks`, by reflection, with no dependency):
+This mod's patch replaces vanilla's lovin' node for pawns lying in bed (`ThinkNode_ChancePerHour_Lovin`, which holds vanilla's lovin' job giver) in the Humanlike think tree. Intimacy removes only the job giver inside that node, so this mod's lovin' between lovers in bed stays whichever mod loads first. While Intimacy is active (`SRL_ModHooks`, by reflection, with no dependency):
 
 - Lovers sharing a bed get this mod's own lovin' job instead of vanilla's, as vanilla's would give them nothing of Intimacy's.
 - A pawn for whom Intimacy's `SexUtilities.CanEverDoLovin` is false (asexual and similar traits, hediffs such as inhumanized, an ideoligion against lovin', or too young) starts no lovin', and no one starts lovin' with it. Vanilla, and this mod without Intimacy, let asexual pawns have lovin' with their partners.
 - At the end of every lovin', each pawn's Intimacy need rises once by `CommonChecks.intimacyFromLovin`, read when the lovin' ends.
 - Pregnancy is left to `SexUtilities.DoPregnancy`, called once per pair, from the outcome of the pawn with the lower ID; this mod's own pregnancy roll isn't used.
+- This mod's three lovin' jobs are added to `SexUtilities.lovinJobs`, Intimacy's list of jobs that count as lovin' going on. A seduction the player orders, and Intimacy's social activities, check only that list, so they now leave pawns in this mod's lovin' alone. Intimacy's own AI already did, as this mod's jobs can't be casually interrupted.
 - Each hook that can't be found, or fails, is turned off with a warning, and the diagnostic report says which.
 
 Both mods use vanilla's lovin' cooldown (`mindState.canLovinTick`), so lovin' from one makes the other wait. This mod sets it with vanilla's own calculation, so Intimacy's lovin' frequency setting and stat don't apply to this mod's lovin', and neither does its recreation gain during lovin'.
@@ -189,7 +194,7 @@ Lovin' for hemogen's other effects come from the framework's patches inside vani
 - The longer lovin' (110% as long). Group lovin' lasts as long as the longest approach among the starter's partners makes it.
 - The feeding effect shown during lovin', except for a group's starter and between two partners who joined a group. They still feed at the end of lovin', without the effect.
 
-The thrall's lovin' memory with its master (`RS_GotSomeLovinThrall`, from Charmweavers' own transpiler on the end of vanilla's lovin') applies only to lovers sharing a bed, going by its source code: in separate beds and groups, thralls get the usual lovin' memory. Group lovin' (5% chance by default) can also take the place of a shared bed's lovin', and the thrall then doesn't get it either.
+The thrall's lovin' memory with its master (`RS_GotSomeLovinThrall`, from Charmweavers' own transpiler on the end of vanilla's lovin') applies only to lovers sharing a bed, going by its source code: in separate beds and groups, thralls get the usual lovin' memory. Group lovin' (5% chance by default) can also take the place of a shared bed's lovin', and the thrall then doesn't get it either. Nor does it while Intimacy is active, as lovers sharing a bed then get this mod's own lovin' job too (see [Intimacy](#intimacy---friends-n-lovers)).
 
 Tested on 2026-12-08, with diagnostic logging on, using Same Room Lovin' with the framework hook (commit f6a6b1e and the review fixes after it, released in v1.4.0), Charmweavers 2.0-Mantis-rev8, the Vanilla Expanded Framework from its Workshop update of 2026-12-05 and Harmony mod 3.0.4.0 (library 3.0.0.0). One scenario (`charmweavers`), 16 checks, all passed with no errors logged:
 
@@ -272,4 +277,4 @@ This mod doesn't need Harmony, and it patches the Humanlike think tree with XML 
 - Steam Workshop: <https://steamcommunity.com/sharedfiles/filedetails/?id=3235762925>
 - Source: <https://github.com/MarximusMaximus/rimworld-same-room-lovin>
 
-The previous version, which this mod continues. Both add the same jobs and the same think-tree patch, so only one can run; About.xml marks it incompatible. See [Switching from the previous version](README.md#switching-from-the-previous-version).
+The previous version, which this mod continues. Both add the same jobs and patch the same place in the think tree, so only one can run; About.xml marks it incompatible. See [Switching from the previous version](README.md#switching-from-the-previous-version).

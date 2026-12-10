@@ -612,29 +612,62 @@ namespace SRLTest
 
         // The settings page as drawn at the title screen: the program state is Entry while its contents are drawn, and
         // Playing again right after.
+        // What the page drew, read from the game itself after each repaint. Checkboxes and radio buttons register a
+        // mouseover region (MouseoverSounds.frameCalls) and labels don't; and every row measures its text with
+        // Text.CalcHeight, which keeps the last text in Text.tmpTextGUIContent. Nothing in the window measures text
+        // after the mod's own contents, so that is the last row's text.
+        private sealed class DrawnPage
+        {
+            public int Repaints;
+            public List<UnityEngine.Rect> Regions = new List<UnityEngine.Rect>();
+            public string LastText = "(not drawn)";
+
+            public string Describe() => Repaints + " repaint(s), " + Regions.Count + " clickable region(s), last row's text '" + LastText + "'";
+        }
+
+        private static readonly FieldInfo FrameCalls = typeof(Verse.Sound.MouseoverSounds).GetField("frameCalls", BindingFlags.NonPublic | BindingFlags.Static)
+            ?? throw new Exception("MouseoverSounds.frameCalls not found");
+        private static readonly FieldInfo LastMeasured = typeof(Text).GetField("tmpTextGUIContent", BindingFlags.NonPublic | BindingFlags.Static)
+            ?? throw new Exception("Text.tmpTextGUIContent not found");
+
+        // The settings page, drawn first as in a game and then, once AsTitleScreen is set, as at the title screen: the
+        // program state is Entry only while its contents are drawn, and Playing again right after.
         private sealed class TitleScreenSettingsDialog : Dialog_ModSettings
         {
-            public int Drawn;
-            public bool StateRestored = true;
+            public bool AsTitleScreen, StateRestored = true;
+            public readonly DrawnPage InGame = new DrawnPage(), AtTitle = new DrawnPage();
 
             public TitleScreenSettingsDialog(Mod mod) : base(mod) { }
 
             public override void DoWindowContents(UnityEngine.Rect inRect)
             {
-                Drawn++;
+                System.Collections.IList calls = (System.Collections.IList)FrameCalls.GetValue(null);
+                int before = calls.Count;
+                bool repaint = UnityEngine.Event.current.type == UnityEngine.EventType.Repaint;
                 ProgramState was = Current.ProgramState;
-                Current.ProgramState = ProgramState.Entry;
+                if (AsTitleScreen) Current.ProgramState = ProgramState.Entry;
                 try { base.DoWindowContents(inRect); }
                 finally
                 {
                     Current.ProgramState = was;
                     StateRestored &= Current.ProgramState == ProgramState.Playing;
                 }
+                if (!repaint) return;
+                DrawnPage page = AsTitleScreen ? AtTitle : InGame;
+                page.Repaints++;
+                page.Regions.Clear();
+                for (int i = before; i < calls.Count; i++)
+                {
+                    object call = calls[i];
+                    page.Regions.Add((UnityEngine.Rect)call.GetType().GetField("rect").GetValue(call));
+                }
+                page.LastText = ((UnityEngine.GUIContent)LastMeasured.GetValue(null))?.text ?? "(none)";
             }
         }
 
         // With the setting left on from an earlier game, as it would be after going back to the title screen: the page
-        // there offers no checkbox, only a line saying to load the game first. The screenshot shows it.
+        // there offers no checkbox, only a line saying to load the game first. Drawn as in a game for the first 45
+        // frames, then as at the title screen; the screenshot shows the title screen.
         private void TitleScreenStep()
         {
             titleFrames++;
@@ -644,6 +677,10 @@ namespace SRLTest
                 Preparing = true;
                 titleDialog = new TitleScreenSettingsDialog(SrlMod());
                 Find.WindowStack.Add(titleDialog);
+            }
+            else if (titleFrames == 45)
+            {
+                titleDialog.AsTitleScreen = true;
             }
             else if (titleFrames == 90)
             {
@@ -657,12 +694,23 @@ namespace SRLTest
                 Preparing = false;
                 int errors = Errors().Count - titleErrorBaseline;
                 bool inGame = PrepareCanTurnOn(ProgramState.Playing), atTitle = PrepareCanTurnOn(ProgramState.Entry);
-                string note = "SRL_PrepareRemoval_LoadGameFirst".Translate();
-                // run.sh draws this scenario in a window even with --headless: a headless game draws no UI.
-                Outcome("title-screen", inGame && !atTitle && open && titleDialog.Drawn > 0 && titleDialog.StateRestored && errors == 0 && note.StartsWith("Prepare to remove this mod - "),
-                    "checkbox offered in a game " + inGame + " (expected true), at the title screen " + atTitle + " (expected false, the page says '" + note + "' instead); "
-                    + "settings page drawn as at the title screen " + titleDialog.Drawn + " time(s) over 150 frames, open " + open + ", program state restored " + titleDialog.StateRestored
-                    + ", errors while drawing " + errors);
+                string note = "SRL_PrepareRemoval_LoadGameFirst".Translate().Resolve().StripTags(), label = "SRL_PrepareRemoval".Translate().Resolve().StripTags();
+                // The pages drawn: the same rows, except that the last is the checkbox in a game and the load-first line,
+                // with no clickable control, at the title screen. run.sh draws this scenario in a window even with
+                // --headless: a headless game draws no UI.
+                DrawnPage game = titleDialog.InGame, title = titleDialog.AtTitle;
+                bool sameAbove = game.Regions.Count == title.Regions.Count + 1 && title.Regions.SequenceEqual(game.Regions.Take(title.Regions.Count))
+                    && title.Regions.All(r => r.y < game.Regions.Last().y);
+                Outcome("title-screen", open && game.Repaints > 0 && title.Repaints > 0 && game.LastText == label && title.LastText == note && sameAbove
+                        && titleDialog.StateRestored && errors == 0,
+                    "page drawn in a game: " + game.Describe() + " (expected the checkbox '" + label + "' last); at the title screen: " + title.Describe()
+                    + " (expected the load-first line last, and every clickable region but the in-game last one, which is the checkbox's): " + (sameAbove ? "so" : "NOT so")
+                    + "; open " + open + ", program state restored " + titleDialog.StateRestored + ", errors while drawing " + errors);
+
+                // The rule the page asks, without drawing it: SRL_Removal.CanTurnOn in each program state, and the
+                // load-first line's text.
+                Outcome("title-screen-eligibility", inGame && !atTitle && note.StartsWith("Prepare to remove this mod - "),
+                    "setting can be turned on in a game " + inGame + " (expected true), at the title screen " + atTitle + " (expected false); load-first line '" + note + "'");
             }
             else if (titleFrames > 150) BuildRoomAndWait();
         }

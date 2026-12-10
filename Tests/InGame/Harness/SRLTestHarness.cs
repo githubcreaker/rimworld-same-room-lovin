@@ -26,7 +26,7 @@ namespace SRLTest
 
         public SRLTestComponent(Game game)
         {
-            active = GenCommandLine.TryGetCommandLineArg("srltest", out scenario) && (scenario == "single" || scenario == "group");
+            active = GenCommandLine.TryGetCommandLineArg("srltest", out scenario) && (scenario == "single" || scenario == "group") && !SRLTestPrereq.Skipped;
         }
 
         public override void GameComponentUpdate()

@@ -110,6 +110,31 @@ namespace SameRoomLovin
         }
 
         /// <summary>
+        /// Why the lovin' interval vanilla gives <paramref name="pawn"/> and <paramref name="partner"/> is infinite, a chance of
+        /// zero: vanilla's age factor is zero at 14 and younger, and extreme pain or no consciousness also make it infinite.
+        /// </summary>
+        public static string WhyZeroLovinChance(Pawn pawn, Pawn partner)
+        {
+            List<string> reasons = new List<string>();
+            foreach (Pawn p in new[] { pawn, partner })
+            {
+                if (p.ageTracker.AgeBiologicalYearsFloat <= 14f)
+                {
+                    reasons.Add(Name(p) + " is 14 or younger");
+                }
+                if (p.health.hediffSet.PainTotal >= 1f)
+                {
+                    reasons.Add(Name(p) + " is in extreme pain");
+                }
+                if (p.health.capacities.GetLevel(PawnCapacityDefOf.Consciousness) <= 0f)
+                {
+                    reasons.Add(Name(p) + " has no consciousness");
+                }
+            }
+            return "no lovin' chance (vanilla's chance is zero for the pair): " + (reasons.Count > 0 ? string.Join(", ", reasons) : "not for any of vanilla's reasons, so likely another mod");
+        }
+
+        /// <summary>
         /// Why the pair's ideoligions keep them from sharing a bed (BedUtility.WillingToShareBed is false): each pawn
         /// whose ideoligion forbids it, with the precept that does.
         /// </summary>
@@ -220,27 +245,22 @@ namespace SameRoomLovin
             lastRoomCheck[pawn.thingIDNumber] = (state, mtbHours);
             if (mtbHours > 0f)
             {
-                text.Append(". Chance to start: ");
-                text.Append(float.IsPositiveInfinity(mtbHours) ? "none (vanilla's lovin' chance is zero for this pair)" : "on average once every " + mtbHours.ToString("0.0", CultureInfo.InvariantCulture) + " h");
+                text.Append(". Chance to start: on average once every ").Append(mtbHours.ToString("0.0", CultureInfo.InvariantCulture)).Append(" h");
             }
             Write(text.Append('.').ToString());
         }
 
         /// <summary>
         /// Whether two lovin' intervals (mean hours between lovin', not positive when there is no partner to roll for)
-        /// show the same chance, so the room check needn't be logged again: both without a roll, both with no chance
-        /// (infinite), or within a quarter of each other. Opinions and pain shift the interval a little every hour, and
-        /// logging each shift would flood the log; a shift that adds up to more than a quarter is logged.
+        /// show the same chance, so the room check needn't be logged again: both without a roll, or within a quarter of
+        /// each other. A partner is found only with a finite interval. Opinions and pain shift the interval a little every
+        /// hour, and logging each shift would flood the log; a shift that adds up to more than a quarter is logged.
         /// </summary>
         private static bool SimilarChance(float lastHours, float hours)
         {
             if (lastHours <= 0f || hours <= 0f)
             {
                 return lastHours <= 0f && hours <= 0f;
-            }
-            if (float.IsPositiveInfinity(lastHours) || float.IsPositiveInfinity(hours))
-            {
-                return float.IsPositiveInfinity(lastHours) && float.IsPositiveInfinity(hours);
             }
             return Math.Max(lastHours, hours) <= 1.25f * Math.Min(lastHours, hours);
         }
@@ -411,7 +431,7 @@ namespace SameRoomLovin
             }
             string here = path.Length == 0 ? NodeName(node) : path + " > " + NodeName(node);
             Type type = node.GetType();
-            if (type.Assembly == typeof(SRL_Diagnostics).Assembly || type.Name.IndexOf("lovin", StringComparison.OrdinalIgnoreCase) >= 0)
+            if (type.Assembly == typeof(SRL_Diagnostics).Assembly || type.Name.Contains("lovin", StringComparison.OrdinalIgnoreCase))
             {
                 found.Add(new KeyValuePair<string, ThinkNode>(here, node));
             }
@@ -478,7 +498,7 @@ namespace SameRoomLovin
             text.Append("  Lovin' jobs:\n");
             foreach (JobDef def in DefDatabase<JobDef>.AllDefsListForReading)
             {
-                if (def.defName.IndexOf("lovin", StringComparison.OrdinalIgnoreCase) >= 0)
+                if (def.defName.Contains("lovin", StringComparison.OrdinalIgnoreCase))
                 {
                     text.Append("    ").Append(DefName(def)).Append(": driver ").Append(def.driverClass == null ? "none" : TypeName(def.driverClass, full: true)).Append('\n');
                 }
@@ -525,7 +545,7 @@ namespace SameRoomLovin
                     {
                         continue;
                     }
-                    string kindName = kind.Name.EndsWith("xes") ? kind.Name.Substring(0, kind.Name.Length - 2) : kind.Name.TrimEnd('s');
+                    string kindName = kind.Name.EndsWith("xes", StringComparison.Ordinal) ? kind.Name.Substring(0, kind.Name.Length - 2) : kind.Name.TrimEnd('s');
                     foreach (object patch in list)
                     {
                         string owner = patch.GetType().GetField("owner")?.GetValue(patch) as string;
@@ -550,14 +570,14 @@ namespace SameRoomLovin
         /// <summary>Whether <paramref name="method"/> is lovin' code: in this mod, or in a vanilla lovin' class or method.</summary>
         private static bool IsLovinCode(MethodBase method)
         {
-            if (method.Name.IndexOf("lovin", StringComparison.OrdinalIgnoreCase) >= 0)
+            if (method.Name.Contains("lovin", StringComparison.OrdinalIgnoreCase))
             {
                 return true;
             }
             // Nested types too, so patches on the compiler's classes for JobDriver_Lovin's lambdas count.
             for (Type type = method.DeclaringType; type != null; type = type.DeclaringType)
             {
-                if (type.Assembly == typeof(SRL_Diagnostics).Assembly || type == typeof(LovePartnerRelationUtility) || type.Name.IndexOf("lovin", StringComparison.OrdinalIgnoreCase) >= 0)
+                if (type.Assembly == typeof(SRL_Diagnostics).Assembly || type == typeof(LovePartnerRelationUtility) || type.Name.Contains("lovin", StringComparison.OrdinalIgnoreCase))
                 {
                     return true;
                 }

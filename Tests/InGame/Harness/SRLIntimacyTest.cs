@@ -132,6 +132,7 @@ namespace SRLTest
         private static string Level(Pawn p) => IntimacyWatch.Intimacy(p) is Need n ? n.CurLevel.ToString("0.000") : "none";
         private static bool Pregnant(Pawn p) => p.health.hediffSet.HasHediff(HediffDefOf.PregnantHuman);
         private bool CanEverDoLovin(Pawn p) => (bool)IntimacyWatch.T("SexUtilities").GetMethod("CanEverDoLovin").Invoke(null, new object[] { p });
+        private bool IsCurrentlyDoingLovin(Pawn p) => (bool)IntimacyWatch.T("SexUtilities").GetMethod("IsCurrentlyDoingLovin").Invoke(null, new object[] { p });
         private bool CanCurrentlyDoLovin(Pawn p) => (bool)IntimacyWatch.T("SexUtilities").GetMethod("CanCurrentlyDoLovin").Invoke(null, new object[] { p });
 
         private static Job GiveLovinJob(Pawn pawn, int groupChance)
@@ -257,7 +258,8 @@ namespace SRLTest
             string hookLine = report?.text.Split('\n').FirstOrDefault(l => l.Contains("Intimacy [LovelyDovey.Sex.WithEuterpe]")) ?? "(missing)";
             Outcome("diagnostics-report-hook", diagOn && report != null && report.type == LogMessageType.Message && !report.text.Contains("PROBLEM")
                 && hookLine.StartsWith("    Intimacy [LovelyDovey.Sex.WithEuterpe]: active: it replaces vanilla's lovin'") && hookLine.Contains("follows its rules for who can never have lovin'")
-                && hookLine.Contains("raises its Intimacy need (+20%") && hookLine.Contains("leaves pregnancy to its own roll") && !hookLine.Contains("Not found"),
+                && hookLine.Contains("raises its Intimacy need (+20%") && hookLine.Contains("leaves pregnancy to its own roll")
+                && hookLine.Contains("counts as lovin' going on for its seduction and social activities") && !hookLine.Contains("Not found"),
                 "diagnosticLogging=" + diagOn + "; startup report " + (report == null ? "missing" : "logged as " + report.type + "; hook line: " + hookLine));
 
             Log.Message(P + IntimacyWatch.Apply());
@@ -381,6 +383,15 @@ namespace SRLTest
                         string startLine = LastDiag(D + a.LabelShort + " starts lovin' with " + b.LabelShort);
                         Outcome("lovin-running", running && startLine.Contains("in a shared bed"), jobs + "; " + startLine);
                         if (!running) { Finish("lovin' did not run as expected"); return; }
+                        // Intimacy's own check for lovin' going on (its seduction and social activities leave such pawns
+                        // alone) knows this mod's jobs, as this mod adds them to SexUtilities.lovinJobs.
+                        HashSet<string> lovinJobs = IntimacyWatch.T("SexUtilities").GetField("lovinJobs").GetValue(null) as HashSet<string>;
+                        Pawn[] inLovin = { a, b, c, d, e, f, g };
+                        List<Pawn> notCounted = inLovin.Where(p => !IsCurrentlyDoingLovin(p)).ToList();
+                        string[] srlJobs = { "SRL_Lovin_Standard", "SRL_Lovin_Group_Primary", "SRL_Lovin_Group_Secondary" };
+                        Outcome("intimacy-knows-lovin-jobs", lovinJobs != null && srlJobs.All(lovinJobs.Contains) && notCounted.Count == 0,
+                            "SexUtilities.lovinJobs = [" + (lovinJobs == null ? "not found" : string.Join(", ", lovinJobs)) + "]; IsCurrentlyDoingLovin false for ["
+                            + string.Join(", ", notCounted.Select(p => p.LabelShort + " (" + p.CurJobDef?.defName + ")")) + "] (expected none)");
                     }
                     if (t <= 30 || (pawns.Any(InLovin) && t < 6000)) return;
                     {
