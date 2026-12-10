@@ -34,6 +34,10 @@ namespace SRLTest
         private int stageTick, uiFrames, uiErrorBaseline, runErrorBaseline, groupModeIndex, lovinBefore, nonSpouseBefore, quitFrame;
         private bool anyFail, finished, quitRequested;
         private CountingSettingsDialog dialog;
+        private ShortSettingsWindow shortWindow;
+        // The settings page's height as drawn, the room the settings window gives it, and where it was scrolled to
+        // after asking for far past its end.
+        private float pageHeight, pageRoom, pageScroll;
         private readonly List<string> outcomes = new List<string>();
         private readonly List<Pawn> stagePawns = new List<Pawn>();
         private readonly List<CellRect> usedRects = new List<CellRect>();
@@ -273,18 +277,52 @@ namespace SRLTest
         private sealed class CountingSettingsDialog : Dialog_ModSettings
         {
             public int Drawn;
+            public UnityEngine.Rect Inner;
 
             public CountingSettingsDialog(Mod mod) : base(mod) { }
 
             public override void DoWindowContents(UnityEngine.Rect inRect)
             {
                 Drawn++;
+                Inner = inRect;
                 base.DoWindowContents(inRect);
             }
         }
 
+        // The settings page in a window too short for it, as a wordy translation would need.
+        private sealed class ShortSettingsWindow : Window
+        {
+            private readonly Mod mod;
+            public int Drawn;
+            public UnityEngine.Rect Inner;
+
+            public ShortSettingsWindow(Mod mod)
+            {
+                this.mod = mod;
+            }
+
+            public override UnityEngine.Vector2 InitialSize => new UnityEngine.Vector2(900f, 320f);
+
+            public override void DoWindowContents(UnityEngine.Rect inRect)
+            {
+                Drawn++;
+                Inner = inRect;
+                mod.DoSettingsWindowContents(inRect);
+            }
+        }
+
+        private static FieldInfo SettingsField(string name) =>
+            GenTypes.GetTypeInAnyAssembly("SameRoomLovin.SRL_Settings").GetField(name, BindingFlags.NonPublic | BindingFlags.Static);
+
+        // Asks the page to scroll far past its end; the scroll view keeps it within the page.
+        private static void ScrollFarDown() => SettingsField("scrollPosition").SetValue(null, new UnityEngine.Vector2(0f, 99999f));
+
+        private static float Scroll() => ((UnityEngine.Vector2)SettingsField("scrollPosition").GetValue(null)).y;
+
         // The settings page: open it, take a screenshot, close it, and check it was drawn with nothing logged as an
-        // error.
+        // error. It fits the settings window, so asked to scroll far down, it stays at the top. Then the same page in a
+        // window too short for it: asked to scroll far down, it scrolls to its last row (the scrollbar shows in a
+        // second screenshot).
         private void UiStep()
         {
             uiFrames++;
@@ -294,6 +332,10 @@ namespace SRLTest
                 dialog = new CountingSettingsDialog(SrlMod());
                 Find.WindowStack.Add(dialog);
             }
+            else if (uiFrames == 60)
+            {
+                ScrollFarDown();
+            }
             else if (uiFrames == 90)
             {
                 ScreenshotTaker.TakeNonSteamShot("srl-settings");
@@ -302,10 +344,45 @@ namespace SRLTest
             else if (uiFrames == 150)
             {
                 bool open = Find.WindowStack.IsOpen(dialog);
+                pageHeight = (float)SettingsField("contentHeight").GetValue(null);
+                // Dialog_ModSettings gives the page its inner rectangle below a 40-unit title, above the close button.
+                pageRoom = dialog.Inner.height - 40f - Window.CloseButSize.y;
+                pageScroll = Scroll();
                 Find.WindowStack.TryRemove(dialog, doCloseSound: false);
                 int errors = ErrorCount() - uiErrorBaseline;
                 Outcome("settings-page", open && dialog.Drawn > 0 && errors == 0, "settings dialog " + (open ? "was open" : "was NOT open")
                     + " for 150 frames; its contents were drawn " + dialog.Drawn + " time(s); errors while drawing it=" + errors);
+                Outcome("settings-page-fits", pageHeight > 200f && pageHeight < pageRoom && pageScroll == 0f,
+                    "the page is " + pageHeight.ToString("0.#") + " units tall in " + pageRoom.ToString("0.#") + " units of room (more than 200, and less than the room, expected); "
+                    + "asked to scroll far down, it is at " + pageScroll.ToString("0.#") + " (0 expected: nothing to scroll)");
+                uiErrorBaseline = ErrorCount();
+                shortWindow = new ShortSettingsWindow(SrlMod());
+                Find.WindowStack.Add(shortWindow);
+            }
+            else if (uiFrames == 210)
+            {
+                ScrollFarDown();
+            }
+            else if (uiFrames == 240)
+            {
+                ScreenshotTaker.TakeNonSteamShot("srl-settings-short");
+                Log.Message(P + "screenshot requested: " + GenFilePaths.ScreenshotFolderPath + "/srl-settings-short.png");
+            }
+            else if (uiFrames == 300)
+            {
+                bool open = Find.WindowStack.IsOpen(shortWindow);
+                float height = (float)SettingsField("contentHeight").GetValue(null);
+                float scroll = Scroll();
+                // AdjustRectsForScrollView takes 6 units off the top and the bottom of a page that scrolls.
+                float bottom = height - (shortWindow.Inner.height - 12f);
+                Find.WindowStack.TryRemove(shortWindow, doCloseSound: false);
+                int errors = ErrorCount() - uiErrorBaseline;
+                // Back to the top, for the page's next showing.
+                SettingsField("scrollPosition").SetValue(null, UnityEngine.Vector2.zero);
+                Outcome("settings-page-scrolls", open && shortWindow.Drawn > 0 && height == pageHeight && bottom > 0f && Math.Abs(scroll - bottom) < 1f && errors == 0,
+                    "in a window " + shortWindow.Inner.height.ToString("0.#") + " units tall inside (drawn " + shortWindow.Drawn + " time(s)), the page is " + height.ToString("0.#")
+                    + " units tall (" + pageHeight.ToString("0.#") + " expected, as in the settings window); asked to scroll far down, it is at " + scroll.ToString("0.#")
+                    + " (" + bottom.ToString("0.#") + " expected: its last row at the bottom); errors while drawing it=" + errors);
                 SetupOutdoor();
                 NextStage(Stage.OutdoorWait);
             }

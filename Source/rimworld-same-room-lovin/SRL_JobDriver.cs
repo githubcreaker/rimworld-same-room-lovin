@@ -198,6 +198,13 @@ namespace SameRoomLovin
     {
         private int ticksLeft;
 
+        /// <summary>
+        /// Whether the group has ended: set as the lovin' toil ends, before anyone's outcomes. The game clears this job
+        /// only after those, so a partner whose job ends while they are given (something another mod does at the end of
+        /// lovin' can down or interrupt it) has still stayed to the end. Not saved: it is set and read within one call.
+        /// </summary>
+        internal bool groupEnded;
+
         private TargetIndex BedInd = TargetIndex.A;
 
         private Building_Bed Bed => (Building_Bed)(Thing)job.GetTarget(BedInd);
@@ -653,6 +660,7 @@ namespace SameRoomLovin
             });
             toil2.AddFinishAction(delegate
             {
+                groupEnded = true;
                 // The group as it ends: this pawn and the partners still taking part. Each of those partners gets
                 // this final list in its own job, so a partner who left early counts for nobody.
                 List<Pawn> active = ActivePartners();
@@ -792,9 +800,14 @@ namespace SameRoomLovin
             return bed == null || pawn.Reserve(bed, job, bed.SleepingSlotsCount, 0, null, errorOnFailed);
         }
 
+        /// <summary>
+        /// Whether the starter still leads the group lovin': its job is still the group's, and the group hasn't ended
+        /// (see <see cref="JobDriver_Lovin_Group_Primary.groupEnded"/>).
+        /// </summary>
         private bool InitiatorStillLeading()
         {
-            return initiator != null && initiator.CurJob != null && initiator.CurJob.def == SRL_JobDefOf.SRL_Lovin_Group_Primary;
+            return initiator != null && initiator.CurJob != null && initiator.CurJob.def == SRL_JobDefOf.SRL_Lovin_Group_Primary
+                   && !(initiator.jobs.curDriver is JobDriver_Lovin_Group_Primary leader && leader.groupEnded);
         }
 
         /// <summary>Everyone else in the group. Jobs from older saves have no list; for those it is just the starter.</summary>

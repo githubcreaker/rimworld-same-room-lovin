@@ -97,13 +97,28 @@ namespace SameRoomLovin
             }
         }
 
+        /// <summary>Where the settings page is scrolled to, while it is taller than the window allows.</summary>
+        private static Vector2 scrollPosition;
+
+        /// <summary>The settings page's height as last drawn: it is known only once the page is drawn.</summary>
+        private static float contentHeight;
+
         /// <summary>
         /// The settings page. Its text comes from the translation keys in Languages/English/Keyed/SameRoomLovin.xml.
+        /// It scrolls when it is taller than the window allows, as with a wordy translation; the game's
+        /// AdjustRectsForScrollView leaves room for the scrollbar only then, so a page that fits looks as it would
+        /// without one.
         /// </summary>
         public void DoWindowContents(Rect canvas)
         {
-            Listing_Standard listingStandard = new Listing_Standard();
-            listingStandard.Begin(canvas);
+            Rect outRect = canvas;
+            Rect viewRect = new Rect(0f, 0f, canvas.width, contentHeight);
+            Widgets.AdjustRectsForScrollView(canvas, ref outRect, ref viewRect);
+            Widgets.BeginScrollView(outRect, ref scrollPosition, viewRect);
+            // One column, in a rectangle at least as tall as the page: a listing clips what it draws to its rectangle,
+            // and otherwise starts a new column where the page passes it (on the first frame, its height still unknown).
+            Listing_Standard listingStandard = new Listing_Standard { maxOneColumn = true };
+            listingStandard.Begin(new Rect(0f, 0f, viewRect.width, Mathf.Max(contentHeight, outRect.height)));
             listingStandard.Label("SRL_GroupChance".Translate(groupChance));
             groupChance = (int)listingStandard.Slider(groupChance, 0f, 100f);
 
@@ -157,7 +172,9 @@ namespace SameRoomLovin
                     GUI.color = Color.white;
                 }
             }
+            contentHeight = listingStandard.CurHeight;
             listingStandard.End();
+            Widgets.EndScrollView();
         }
 
         private static void GroupOutcomeOption(Listing_Standard listing, GroupOutcomeMode mode, string labelKey, string tooltipKey)

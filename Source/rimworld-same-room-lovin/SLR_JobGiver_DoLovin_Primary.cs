@@ -29,7 +29,8 @@ namespace SameRoomLovin
                 }
                 return null;
             }
-            // Only partners who could have lovin' right now (see SRL_LovePartnerRelationUtility).
+            // The lovers in this pawn's room that the room search allows (see SRL_LovePartnerRelationUtility). Whether
+            // each can have lovin' now is checked below, as the partner is chosen.
             Dictionary<Pawn, Building_Bed> partnersInMyRoom = SRL_LovePartnerRelationUtility.GetPartnersInMyRoom(pawn);
             if (partnersInMyRoom == null)
             {
@@ -44,18 +45,29 @@ namespace SameRoomLovin
             // job as a pair, as beds for more than two could otherwise give them this mod's group job.
             if (SRL_Removal.Preparing || Rand.RangeInclusive(1, 100) > groupChance)
             {
-                KeyValuePair<Pawn, Building_Bed> chosen = partnersInMyRoom.RandomElement();
-                Pawn partnerInMyRoom = chosen.Key;
-                string problem = WhyNotWith(pawn, partnerInMyRoom);
-                if (problem != null)
+                // The partner is chosen at random among the lovers who can have lovin' now: one who can't (on cooldown,
+                // reserved, ruled out by another mod) would otherwise cost the pawn its chance whenever it was chosen.
+                // Each of them is equally likely (reservoir sampling, so nothing is allocated).
+                KeyValuePair<Pawn, Building_Bed> chosen = default(KeyValuePair<Pawn, Building_Bed>);
+                int free = 0;
+                foreach (KeyValuePair<Pawn, Building_Bed> partner in partnersInMyRoom)
                 {
-                    if (SRL_Diagnostics.Enabled)
+                    string problem = WhyNotWith(pawn, partner.Key);
+                    if (problem != null)
                     {
-                        SRL_Diagnostics.Write(Name(pawn) + " starts no lovin' with " + Name(partnerInMyRoom) + ": " + problem + ".");
+                        if (SRL_Diagnostics.Enabled)
+                        {
+                            SRL_Diagnostics.Write(Name(pawn) + " starts no lovin' with " + Name(partner.Key) + ": " + problem + ".");
+                        }
+                        continue;
                     }
-                    return null;
+                    free++;
+                    if (Rand.Chance(1f / free))
+                    {
+                        chosen = partner;
+                    }
                 }
-                return PairJob(pawn, pawn.CurrentBed(), partnerInMyRoom, chosen.Value);
+                return chosen.Key == null ? null : PairJob(pawn, pawn.CurrentBed(), chosen.Key, chosen.Value);
             }
 
             // Group lovin': the partners and their beds travel in the job's target queues, so they are saved with it.

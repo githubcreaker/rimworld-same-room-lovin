@@ -47,6 +47,12 @@ namespace SRLTest
     //     it never bonds; left alone, it bonds with S once it gets there.
     //   pair-starter-interrupted: with only P2 left, S and P2 try lovin' as a pair in separate beds, and asking P2 ends
     //     its job, whose finish action drafts S. The pair's start stops with no error, and neither gets an outcome.
+    //   group-end-partner-taken, group-interrupted-partner-taken: S's group lovin' with P1 and P2 ends, as its time runs
+    //     out or as S is drafted, and the test's lovin'-finished callback drafts P2 while S's outcomes are given, as
+    //     another mod's callback could (or an effect that downs P2). P2 stayed to the end: it gets its outcome with S
+    //     (the lovin' memory and the cooldown), the callbacks are asked for it, and S and P1 get theirs with P2.
+    //   pair-chooses-free-lover: S has three lovers here, and P1 and X are on lovin' cooldown. Each of 30 calls of the
+    //     job giver, with group lovin' never rolled, gives S lovin' with P2, and logs why P1 and X were left out.
     //   partner-check-sees-starter-in-bed: the test's partner check, registered for the whole run, rules a partner out
     //     when the starter has no bed (CurrentBed() is null), as another mod's check may. Every time it was asked, at
     //     the job giver's choice or when a group starts, the starter lay in its bed, so it ruled no one out that way.
@@ -65,7 +71,7 @@ namespace SRLTest
         private const string P = "[SRLTEST] ";
         private const string D = "[Same Room Lovin'] ";
         private const string SaveName = "srltest-reservations";
-        private enum Stage { Start, WaitBeds, SkipCheck, WaitBedsLate, LateCheck, WaitBedsDeparted, DepartedCheck, WaitBedsCooldown, CooldownCheck, WaitBedsVeto, VetoCheck, WaitBedsRefuse, RefuseCheck, WaitBedsInterrupt, InterruptCheck, WaitBedsWalker, WalkerCheck, WaitBedsGroupEvent, GroupEventCheck, WaitBedsPairEvent, PairEventCheck, WaitBedsArrive, ArriveCheck, WaitBedsPairInterrupt, PairInterruptCheck, WaitBedsShared, SharedCheck, WaitBedsGroup, Grouped, AfterDraft, AfterX, WaitBedsReload, ReloadGrouped, Saving, Loading, AfterLoad, Done }
+        private enum Stage { Start, WaitBeds, SkipCheck, WaitBedsLate, LateCheck, WaitBedsDeparted, DepartedCheck, WaitBedsCooldown, CooldownCheck, WaitBedsVeto, VetoCheck, WaitBedsRefuse, RefuseCheck, WaitBedsInterrupt, InterruptCheck, WaitBedsWalker, WalkerCheck, WaitBedsGroupEvent, GroupEventCheck, WaitBedsPairEvent, PairEventCheck, WaitBedsArrive, ArriveCheck, WaitBedsPairInterrupt, PairInterruptCheck, WaitBedsGroupEnd, GroupEndRunning, GroupEndCheck, WaitBedsPairChoice, WaitBedsShared, SharedCheck, WaitBedsGroup, Grouped, AfterDraft, AfterX, WaitBedsReload, ReloadGrouped, Saving, Loading, AfterLoad, Done }
 
         private readonly bool active;
         private static Stage stage = Stage.Start;
@@ -110,6 +116,13 @@ namespace SRLTest
         // The pair-event stages, in order, and the one running: who the hook drafts at the pair's InitiatedLovin.
         private static readonly string[] pairEvents = { "starter", "partner" };
         private static int pairEvent;
+        // The group-end stages, in order, and the one running: how S's group ends. While watched, the test's
+        // lovin'-finished callback drafts the second partner once, when it is called for S; it records whom it was
+        // called for.
+        private static readonly string[] groupEnds = { "time", "drafted" };
+        private static int groupEnd;
+        private static bool watchingEnd, draftedAtEnd;
+        private static readonly List<Pawn> finishedFor = new List<Pawn>();
         // The second room: T and its spouse SP share bedT; T's lover L lies in bedL.
         private static Pawn tp, sp, lp;
         private static Building_Bed bedT, bedL;
@@ -134,6 +147,18 @@ namespace SRLTest
         }
 
         private static bool InLovin(Pawn p) => JobOf(p).Contains("Lovin");
+
+        private static void Finished(Pawn pawn, IReadOnlyList<Pawn> partners)
+        {
+            if (!watchingEnd) return;
+            finishedFor.Add(pawn);
+            if (pawn != s || draftedAtEnd) return;
+            draftedAtEnd = true;
+            second.drafter.Drafted = true;
+        }
+
+        private static bool ReachedBed(Pawn p) =>
+            (bool)ModType("SameRoomLovin.JobDriver_Lovin_Group_Secondary").GetMethod("ReachedBed", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, new object[] { p });
 
         private static string StartVeto(Pawn pawn) => pawn != null && pawn == startVetoed ? StartVetoReason : null;
 
@@ -337,6 +362,8 @@ namespace SRLTest
                     .Invoke(null, new object[] { VetoOwner, new Func<Pawn, Pawn, string>(Veto) });
                 ModType("SameRoomLovin.SameRoomLovinAPI").GetMethod("AddStartCheck", BindingFlags.Public | BindingFlags.Static)
                     .Invoke(null, new object[] { VetoOwner, new Func<Pawn, string>(StartVeto) });
+                ModType("SameRoomLovin.SameRoomLovinAPI").GetMethod("AddLovinFinished", BindingFlags.Public | BindingFlags.Static)
+                    .Invoke(null, new object[] { VetoOwner, new Action<Pawn, IReadOnlyList<Pawn>>(Finished) });
                 ReservationsPatches.Apply();
                 vetoRegistered = true;
             }
@@ -907,6 +934,95 @@ namespace SRLTest
                         + "...\" logged " + lines + " time(s) (1 expected); " + errors + " error(s) (0 expected)");
                     s.drafter.Drafted = false;
                     ResetRoom();
+                    groupEnd = 0;
+                    Next(Stage.WaitBedsGroupEnd);
+                    return;
+                }
+
+                case Stage.WaitBedsGroupEnd:
+                {
+                    if (!AllInBed(t)) return;
+                    Job group = GroupJob();
+                    if (group == null) return;
+                    first = group.targetQueueA[0].Pawn;
+                    second = group.targetQueueA[1].Pawn;
+                    ClearLovinMemories(s, first, second);
+                    stageMark = new SRLLogMark();
+                    s.jobs.StartJob(group, JobCondition.InterruptForced);
+                    Next(Stage.GroupEndRunning);
+                    return;
+                }
+
+                // Once both partners lie in their beds' lovin' step, the group ends: its time runs out a few ticks
+                // later, or S is drafted now.
+                case Stage.GroupEndRunning:
+                {
+                    if (t < 10) return;
+                    if (JobOf(s) != "SRL_Lovin_Group_Primary" || !ReachedBed(first) || !ReachedBed(second))
+                    {
+                        if (t < 300) return;
+                        Finish("group-end: S's group with " + first.LabelShort + " and " + second.LabelShort + " didn't get going: S " + JobOf(s) + ", the first " + JobOf(first)
+                               + " (reached its bed: " + ReachedBed(first) + "), the second " + JobOf(second) + " (reached its bed: " + ReachedBed(second) + ")");
+                        return;
+                    }
+                    finishedFor.Clear();
+                    draftedAtEnd = false;
+                    watchingEnd = true;
+                    if (groupEnds[groupEnd] == "time")
+                    {
+                        s.jobs.curDriver.GetType().GetField("ticksLeft", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(s.jobs.curDriver, 3);
+                    }
+                    else
+                    {
+                        s.drafter.Drafted = true;
+                    }
+                    Next(Stage.GroupEndCheck);
+                    return;
+                }
+
+                case Stage.GroupEndCheck:
+                {
+                    if (t < 10) return;
+                    watchingEnd = false;
+                    bool byTime = groupEnds[groupEnd] == "time";
+                    int errors = Errors(stageMark);
+                    string outcomeLine = stageMark.Last(D, second.LabelShort + "'s group lovin' outcomes.");
+                    bool secondGot = LovinMemoryWith(second, s) && second.mindState.canLovinTick > Now && finishedFor.Contains(second) && outcomeLine != "(none)";
+                    bool othersGot = LovinMemoryWith(s, first) && LovinMemoryWith(s, second) && LovinMemoryWith(first, s);
+                    Outcome(byTime ? "group-end-partner-taken" : "group-interrupted-partner-taken",
+                        draftedAtEnd && second.Drafted && !InLovin(s) && !InLovin(first) && !InLovin(second) && secondGot && othersGot && errors == 0,
+                        "S's group with the first, " + first.LabelShort + ", and the second, " + second.LabelShort + ", ended " + (byTime ? "as its time ran out" : "as S was drafted")
+                        + ", and the test's lovin'-finished callback drafted the second as S's outcomes were given (" + draftedAtEnd + "); S " + JobOf(s) + ", the first " + JobOf(first)
+                        + ", the second " + JobOf(second) + " (no lovin' expected); the second remembers lovin' with S: " + LovinMemoryWith(second, s) + ", on cooldown: "
+                        + (second.mindState.canLovinTick > Now) + ", callbacks asked for " + string.Join("/", finishedFor.Select(p => p.LabelShort)) + ", its outcome line: "
+                        + outcomeLine + " (all expected); S remembers lovin' with the first: " + LovinMemoryWith(s, first)
+                        + ", with the second: " + LovinMemoryWith(s, second) + ", the first with S: " + LovinMemoryWith(first, s) + " (all expected); " + errors + " error(s) (0 expected)");
+                    s.drafter.Drafted = false;
+                    second.drafter.Drafted = false;
+                    ResetRoom();
+                    if (++groupEnd < groupEnds.Length) Next(Stage.WaitBedsGroupEnd);
+                    else Next(Stage.WaitBedsPairChoice);
+                    return;
+                }
+
+                case Stage.WaitBedsPairChoice:
+                {
+                    if (!AllInBed(t)) return;
+                    s.mindState.canLovinTick = 0;
+                    p2.mindState.canLovinTick = 0;
+                    SRLLogMark mark = new SRLLogMark();
+                    List<Job> jobs = Enumerable.Range(0, 30).Select(_ => GiveLovinJob(s, 0)).ToList();
+                    HoldOffLovin();
+                    int withP2 = jobs.Count(j => j?.def.defName == "SRL_Lovin_Standard" && j.targetA.Pawn == p2);
+                    string LeftOut(Pawn p) => D + s.LabelShort + " starts no lovin' with " + p.LabelShort + ": they are on lovin' cooldown for another ";
+                    int p1Lines = mark.Count(m => m.text.StartsWith(LeftOut(p1), StringComparison.Ordinal));
+                    int xLines = mark.Count(m => m.text.StartsWith(LeftOut(x), StringComparison.Ordinal));
+                    int errors = Errors(mark);
+                    Outcome("pair-chooses-free-lover", withP2 == 30 && p1Lines == 30 && xLines == 30 && errors == 0,
+                        "30 calls of the job giver for S, with group lovin' never rolled, while its lovers P1 and X are on cooldown and P2 is free: " + withP2
+                        + " gave S lovin' with P2 (30 expected; the rest: " + string.Join(", ", jobs.Where(j => !(j?.def.defName == "SRL_Lovin_Standard" && j.targetA.Pawn == p2))
+                            .GroupBy(j => j == null ? "null" : j.def.defName + " with " + j.targetA.Pawn?.LabelShort).Select(g => g.Key + " x" + g.Count()))
+                        + "); \"" + LeftOut(p1) + "...\" logged " + p1Lines + " time(s), and the same for X " + xLines + " time(s) (30 each expected); " + errors + " error(s) (0 expected)");
                     Next(Stage.WaitBedsShared);
                     return;
                 }
