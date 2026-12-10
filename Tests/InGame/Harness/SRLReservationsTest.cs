@@ -50,9 +50,20 @@ namespace SRLTest
     //   group-end-partner-taken, group-interrupted-partner-taken: S's group lovin' with P1 and P2 ends, as its time runs
     //     out or as S is drafted, and the test's lovin'-finished callback drafts P2 while S's outcomes are given, as
     //     another mod's callback could (or an effect that downs P2). P2 stayed to the end: it gets its outcome with S
-    //     (the lovin' memory and the cooldown), the callbacks are asked for it, and S and P1 get theirs with P2.
+    //     (the lovin' memory and the cooldown), the callbacks are asked for it, and S and P1 get theirs with P2. P1
+    //     and P2, under the default Everyone setting, get theirs with each other too. Everyone's outcomes are given
+    //     once: one callback call and one outcome line each.
+    //   group-end-nested-callbacks: the same as the time runs out, but the callback also drafts S when it is called
+    //     for P2, while S's outcomes are still being given. Ending S's job makes the game run its lovin' toil's finish
+    //     actions again; S still gets its outcomes once. The game's own error as it clears that job (the toil is
+    //     returned to its pool while its finish actions run) is allowed, and no other.
+    //   group-end-self-drafted: the same as the time runs out, but the callback drafts each pawn it is called for, so
+    //     every member's job ends while its own outcomes are given. Each gets them once.
     //   pair-chooses-free-lover: S has three lovers here, and P1 and X are on lovin' cooldown. Each of 30 calls of the
     //     job giver, with group lovin' never rolled, gives S lovin' with P2, and logs why P1 and X were left out.
+    //   pair-end-self-drafted: S and P2 have lovin' as a pair, S's time runs out, and the test's lovin'-finished
+    //     callback drafts each pawn it is called for. Each gets its outcome with the other once; the game's own error
+    //     as it clears a job ended that way is allowed, and no other.
     //   partner-check-sees-starter-in-bed: the test's partner check, registered for the whole run, rules a partner out
     //     when the starter has no bed (CurrentBed() is null), as another mod's check may. Every time it was asked, at
     //     the job giver's choice or when a group starts, the starter lay in its bed, so it ruled no one out that way.
@@ -64,6 +75,9 @@ namespace SRLTest
     //   starter-not-taken: X, off cooldown, doesn't choose S while S leads the group; the reason is logged.
     //   resume-holds-bed, resume-bed-taken: a group saved as v1.4.0 saved it, with no partner holding its bed, and D
     //     holding P1's. After loading, P2 holds its bed again, and P1 leaves the group, which goes on with P2.
+    //   no-errors: no error logged during the run, counted as the game logs them (ErrorWatch), but the game's own as
+    //     it clears a lovin' job the test's callback ended, accepted only in the stages that do so. The scenario then
+    //     logs how many it accepted, and run.sh excuses that many such records in the game's log, and no other.
     // Active only with `-srltest=reservations`. Diagnostic logging is on. State that must survive the save-and-reload
     // step is static.
     public class SRLReservationsTestComponent : GameComponent
@@ -71,7 +85,7 @@ namespace SRLTest
         private const string P = "[SRLTEST] ";
         private const string D = "[Same Room Lovin'] ";
         private const string SaveName = "srltest-reservations";
-        private enum Stage { Start, WaitBeds, SkipCheck, WaitBedsLate, LateCheck, WaitBedsDeparted, DepartedCheck, WaitBedsCooldown, CooldownCheck, WaitBedsVeto, VetoCheck, WaitBedsRefuse, RefuseCheck, WaitBedsInterrupt, InterruptCheck, WaitBedsWalker, WalkerCheck, WaitBedsGroupEvent, GroupEventCheck, WaitBedsPairEvent, PairEventCheck, WaitBedsArrive, ArriveCheck, WaitBedsPairInterrupt, PairInterruptCheck, WaitBedsGroupEnd, GroupEndRunning, GroupEndCheck, WaitBedsPairChoice, WaitBedsShared, SharedCheck, WaitBedsGroup, Grouped, AfterDraft, AfterX, WaitBedsReload, ReloadGrouped, Saving, Loading, AfterLoad, Done }
+        private enum Stage { Start, WaitBeds, SkipCheck, WaitBedsLate, LateCheck, WaitBedsDeparted, DepartedCheck, WaitBedsCooldown, CooldownCheck, WaitBedsVeto, VetoCheck, WaitBedsRefuse, RefuseCheck, WaitBedsInterrupt, InterruptCheck, WaitBedsWalker, WalkerCheck, WaitBedsGroupEvent, GroupEventCheck, WaitBedsPairEvent, PairEventCheck, WaitBedsArrive, ArriveCheck, WaitBedsPairInterrupt, PairInterruptCheck, WaitBedsGroupEnd, GroupEndRunning, GroupEndCheck, WaitBedsPairChoice, WaitBedsPairSelf, PairSelfRunning, PairSelfCheck, WaitBedsShared, SharedCheck, WaitBedsGroup, Grouped, AfterDraft, AfterX, WaitBedsReload, ReloadGrouped, Saving, Loading, AfterLoad, Done }
 
         private readonly bool active;
         private static Stage stage = Stage.Start;
@@ -116,12 +130,17 @@ namespace SRLTest
         // The pair-event stages, in order, and the one running: who the hook drafts at the pair's InitiatedLovin.
         private static readonly string[] pairEvents = { "starter", "partner" };
         private static int pairEvent;
-        // The group-end stages, in order, and the one running: how S's group ends. While watched, the test's
-        // lovin'-finished callback drafts the second partner once, when it is called for S; it records whom it was
-        // called for.
-        private static readonly string[] groupEnds = { "time", "drafted" };
+        // The group-end stages, in order, and the one running: how S's group ends, and what the test's lovin'-finished
+        // callback does while watched. "time": S's time runs out, and the callback drafts the second partner once,
+        // when it is called for S. "drafted": the same, but S is drafted. "nested": as "time", and the callback also
+        // drafts S when it is called for the second. "self": S's time runs out, and the callback drafts each pawn it
+        // is called for; the pair-self stages use it too. The callback records whom it was called for.
+        private static readonly string[] groupEnds = { "time", "drafted", "nested", "self" };
         private static int groupEnd;
+        private static string endMode;
         private static bool watchingEnd, draftedAtEnd;
+        // ErrorWatch's counts as the current group-end or pair-self stage began: errors logged, and how many accepted.
+        private static int stageErrors0, stageAccepted0;
         private static readonly List<Pawn> finishedFor = new List<Pawn>();
         // The second room: T and its spouse SP share bedT; T's lover L lies in bedL.
         private static Pawn tp, sp, lp;
@@ -152,9 +171,20 @@ namespace SRLTest
         {
             if (!watchingEnd) return;
             finishedFor.Add(pawn);
-            if (pawn != s || draftedAtEnd) return;
-            draftedAtEnd = true;
-            second.drafter.Drafted = true;
+            if (endMode == "self")
+            {
+                draftedAtEnd = true;
+                pawn.drafter.Drafted = true;
+            }
+            else if (pawn == s && !draftedAtEnd)
+            {
+                draftedAtEnd = true;
+                second.drafter.Drafted = true;
+            }
+            else if (endMode == "nested" && pawn == second)
+            {
+                s.drafter.Drafted = true;
+            }
         }
 
         private static bool ReachedBed(Pawn p) =>
@@ -191,6 +221,9 @@ namespace SRLTest
         private static string Holder(Thing t, Pawn asker) => asker.Map.reservationManager.FirstRespectedReserver(t, asker)?.LabelShort ?? "nobody";
 
         private static int Errors(SRLLogMark mark) => mark.Count(m => m.type == LogMessageType.Error);
+
+        // How many diagnostic lines since the mark start with text.
+        private static int Lines(SRLLogMark mark, string text) => mark.Count(m => m.text.StartsWith(D + text, StringComparison.Ordinal));
 
         private static void Outcome(string test, bool pass, string detail)
         {
@@ -365,6 +398,7 @@ namespace SRLTest
                 ModType("SameRoomLovin.SameRoomLovinAPI").GetMethod("AddLovinFinished", BindingFlags.Public | BindingFlags.Static)
                     .Invoke(null, new object[] { VetoOwner, new Action<Pawn, IReadOnlyList<Pawn>>(Finished) });
                 ReservationsPatches.Apply();
+                ErrorWatch.Install();
                 vetoRegistered = true;
             }
             Map map = Find.CurrentMap;
@@ -948,6 +982,8 @@ namespace SRLTest
                     second = group.targetQueueA[1].Pawn;
                     ClearLovinMemories(s, first, second);
                     stageMark = new SRLLogMark();
+                    stageErrors0 = ErrorWatch.Errors;
+                    stageAccepted0 = ErrorWatch.Accepted;
                     s.jobs.StartJob(group, JobCondition.InterruptForced);
                     Next(Stage.GroupEndRunning);
                     return;
@@ -967,14 +1003,19 @@ namespace SRLTest
                     }
                     finishedFor.Clear();
                     draftedAtEnd = false;
+                    endMode = groupEnds[groupEnd];
+                    // The pawns whose lovin' job the callback ends inside the game's cleanup of it, with that job's driver.
+                    if (endMode == "nested") ErrorWatch.Open((s, "JobDriver_Lovin_Group_Primary"));
+                    else if (endMode == "self")
+                        ErrorWatch.Open((s, "JobDriver_Lovin_Group_Primary"), (first, "JobDriver_Lovin_Group_Secondary"), (second, "JobDriver_Lovin_Group_Secondary"));
                     watchingEnd = true;
-                    if (groupEnds[groupEnd] == "time")
+                    if (endMode == "drafted")
                     {
-                        s.jobs.curDriver.GetType().GetField("ticksLeft", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(s.jobs.curDriver, 3);
+                        s.drafter.Drafted = true;
                     }
                     else
                     {
-                        s.drafter.Drafted = true;
+                        s.jobs.curDriver.GetType().GetField("ticksLeft", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(s.jobs.curDriver, 3);
                     }
                     Next(Stage.GroupEndCheck);
                     return;
@@ -984,21 +1025,33 @@ namespace SRLTest
                 {
                     if (t < 10) return;
                     watchingEnd = false;
-                    bool byTime = groupEnds[groupEnd] == "time";
-                    int errors = Errors(stageMark);
-                    string outcomeLine = stageMark.Last(D, second.LabelShort + "'s group lovin' outcomes.");
-                    bool secondGot = LovinMemoryWith(second, s) && second.mindState.canLovinTick > Now && finishedFor.Contains(second) && outcomeLine != "(none)";
-                    bool othersGot = LovinMemoryWith(s, first) && LovinMemoryWith(s, second) && LovinMemoryWith(first, s);
-                    Outcome(byTime ? "group-end-partner-taken" : "group-interrupted-partner-taken",
-                        draftedAtEnd && second.Drafted && !InLovin(s) && !InLovin(first) && !InLovin(second) && secondGot && othersGot && errors == 0,
-                        "S's group with the first, " + first.LabelShort + ", and the second, " + second.LabelShort + ", ended " + (byTime ? "as its time ran out" : "as S was drafted")
-                        + ", and the test's lovin'-finished callback drafted the second as S's outcomes were given (" + draftedAtEnd + "); S " + JobOf(s) + ", the first " + JobOf(first)
-                        + ", the second " + JobOf(second) + " (no lovin' expected); the second remembers lovin' with S: " + LovinMemoryWith(second, s) + ", on cooldown: "
-                        + (second.mindState.canLovinTick > Now) + ", callbacks asked for " + string.Join("/", finishedFor.Select(p => p.LabelShort)) + ", its outcome line: "
-                        + outcomeLine + " (all expected); S remembers lovin' with the first: " + LovinMemoryWith(s, first)
-                        + ", with the second: " + LovinMemoryWith(s, second) + ", the first with S: " + LovinMemoryWith(first, s) + " (all expected); " + errors + " error(s) (0 expected)");
-                    s.drafter.Drafted = false;
-                    second.drafter.Drafted = false;
+                    string mode = groupEnds[groupEnd];
+                    Pawn[] members = { s, first, second };
+                    ErrorWatch.Close();
+                    int errors = ErrorWatch.Errors - stageErrors0, cleanupErrors = ErrorWatch.Accepted - stageAccepted0;
+                    string OutcomeLine(Pawn p) => p.LabelShort + "'s group lovin' outcomes.";
+                    bool givenOnce = members.All(p => finishedFor.Count(q => q == p) == 1 && Lines(stageMark, OutcomeLine(p)) == 1);
+                    string once = string.Join(", ", members.Select(p => p.LabelShort + " " + finishedFor.Count(q => q == p) + "/" + Lines(stageMark, OutcomeLine(p))));
+                    // Under the default Everyone setting each member gets the full outcome with each of the others.
+                    string missing = string.Join(", ", members.SelectMany(a => members.Where(b => b != a && !LovinMemoryWith(a, b)).Select(b => a.LabelShort + " with " + b.LabelShort)));
+                    string noCooldown = string.Join(", ", members.Where(p => p.mindState.canLovinTick <= Now).Select(p => p.LabelShort));
+                    Pawn[] drafted = mode == "self" ? members : mode == "time" ? new[] { second } : new[] { s, second };
+                    // Ending a pawn's job from its own lovin' toil's finish actions makes the game log an error of its own.
+                    bool errorsOk = mode == "time" || mode == "drafted" ? errors == 0 : errors == cleanupErrors;
+                    string name = mode == "time" ? "group-end-partner-taken" : mode == "drafted" ? "group-interrupted-partner-taken"
+                        : mode == "nested" ? "group-end-nested-callbacks" : "group-end-self-drafted";
+                    string how = mode == "time" ? "as its time ran out, and the test's lovin'-finished callback drafted the second as S's outcomes were given"
+                        : mode == "drafted" ? "as S was drafted, and the test's lovin'-finished callback drafted the second as S's outcomes were given"
+                        : mode == "nested" ? "as its time ran out, and the test's lovin'-finished callback drafted the second as S's outcomes were given, and S as the second's were"
+                        : "as its time ran out, and the test's lovin'-finished callback drafted each pawn it was called for";
+                    Outcome(name, draftedAtEnd && drafted.All(p => p.Drafted) && members.All(p => !InLovin(p)) && givenOnce && missing.Length == 0 && noCooldown.Length == 0 && errorsOk,
+                        "S's group with the first, " + first.LabelShort + ", and the second, " + second.LabelShort + ", ended " + how + " (" + draftedAtEnd + "); drafted: "
+                        + string.Join(", ", members.Where(p => p.Drafted).Select(p => p.LabelShort)) + " (" + string.Join(", ", drafted.Select(p => p.LabelShort)) + " expected); S " + JobOf(s)
+                        + ", the first " + JobOf(first) + ", the second " + JobOf(second) + " (no lovin' expected); callbacks asked / outcome lines logged: " + once
+                        + " (1/1 each expected); lovin' memories missing: " + (missing.Length == 0 ? "none" : missing) + " (none expected); not on cooldown: "
+                        + (noCooldown.Length == 0 ? "no one" : noCooldown) + " (no one expected); " + errors + " error(s), " + cleanupErrors + " of them the game's as it cleared a job ended this way ("
+                        + (mode == "time" || mode == "drafted" ? "0 expected" : "only those expected") + ")");
+                    foreach (Pawn p in members) p.drafter.Drafted = false;
                     ResetRoom();
                     if (++groupEnd < groupEnds.Length) Next(Stage.WaitBedsGroupEnd);
                     else Next(Stage.WaitBedsPairChoice);
@@ -1023,6 +1076,72 @@ namespace SRLTest
                         + " gave S lovin' with P2 (30 expected; the rest: " + string.Join(", ", jobs.Where(j => !(j?.def.defName == "SRL_Lovin_Standard" && j.targetA.Pawn == p2))
                             .GroupBy(j => j == null ? "null" : j.def.defName + " with " + j.targetA.Pawn?.LabelShort).Select(g => g.Key + " x" + g.Count()))
                         + "); \"" + LeftOut(p1) + "...\" logged " + p1Lines + " time(s), and the same for X " + xLines + " time(s) (30 each expected); " + errors + " error(s) (0 expected)");
+                    Next(Stage.WaitBedsPairSelf);
+                    return;
+                }
+
+                // S and P2 have lovin' as a pair (P1 and X are still on cooldown); once it has started, S's time runs
+                // out a few ticks later, and the test's lovin'-finished callback drafts each pawn it is called for.
+                case Stage.WaitBedsPairSelf:
+                {
+                    if (!AllInBed(t)) return;
+                    s.mindState.canLovinTick = 0;
+                    p2.mindState.canLovinTick = 0;
+                    Job pair = GiveLovinJob(s, 0);
+                    if (pair?.def.defName != "SRL_Lovin_Standard" || pair.targetA.Pawn != p2)
+                    {
+                        Finish("pair-self: S got no lovin' job with P2 as a pair: " + (pair == null ? "null" : pair.def.defName + " with " + pair.targetA.Pawn?.LabelShort));
+                        return;
+                    }
+                    ClearLovinMemories(s, p2);
+                    stageMark = new SRLLogMark();
+                    stageErrors0 = ErrorWatch.Errors;
+                    stageAccepted0 = ErrorWatch.Accepted;
+                    s.jobs.StartJob(pair, JobCondition.InterruptForced);
+                    Next(Stage.PairSelfRunning);
+                    return;
+                }
+
+                case Stage.PairSelfRunning:
+                {
+                    if (t < 10) return;
+                    JobDriver driver = s.jobs.curDriver;
+                    FieldInfo startedField = driver?.GetType().GetField("lovinStarted", BindingFlags.NonPublic | BindingFlags.Instance);
+                    if (JobOf(s) != "SRL_Lovin_Standard" || JobOf(p2) != "SRL_Lovin_Standard" || startedField == null || !(bool)startedField.GetValue(driver))
+                    {
+                        if (t < 300) return;
+                        Finish("pair-self: S's lovin' with P2 didn't get going: S " + JobOf(s) + ", P2 " + JobOf(p2));
+                        return;
+                    }
+                    finishedFor.Clear();
+                    draftedAtEnd = false;
+                    endMode = "self";
+                    ErrorWatch.Open((s, "JobDriver_Lovin_Standard"), (p2, "JobDriver_Lovin_Standard"));
+                    watchingEnd = true;
+                    driver.GetType().GetField("ticksLeft", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(driver, 3);
+                    Next(Stage.PairSelfCheck);
+                    return;
+                }
+
+                case Stage.PairSelfCheck:
+                {
+                    if (t < 10) return;
+                    watchingEnd = false;
+                    Pawn[] two = { s, p2 };
+                    ErrorWatch.Close();
+                    int errors = ErrorWatch.Errors - stageErrors0, cleanupErrors = ErrorWatch.Accepted - stageAccepted0;
+                    string OutcomeLine(Pawn p) => p.LabelShort + " gets lovin' with " + (p == s ? p2 : s).LabelShort + ": ";
+                    bool givenOnce = two.All(p => finishedFor.Count(q => q == p) == 1 && Lines(stageMark, OutcomeLine(p)) == 1);
+                    string once = string.Join(", ", two.Select(p => p.LabelShort + " " + finishedFor.Count(q => q == p) + "/" + Lines(stageMark, OutcomeLine(p))));
+                    bool memories = LovinMemoryWith(s, p2) && LovinMemoryWith(p2, s);
+                    Outcome("pair-end-self-drafted",
+                        draftedAtEnd && two.All(p => p.Drafted && !InLovin(p) && p.mindState.canLovinTick > Now) && givenOnce && memories && errors == cleanupErrors,
+                        "S's lovin' with P2 as a pair ended as its time ran out, and the test's lovin'-finished callback drafted each pawn it was called for (" + draftedAtEnd + "); S " + JobOf(s)
+                        + " (drafted: " + s.Drafted + "), P2 " + JobOf(p2) + " (drafted: " + p2.Drafted + "; both drafted, out of lovin', expected); callbacks asked / outcome lines logged: " + once
+                        + " (1/1 each expected); lovin' memories, S with P2: " + LovinMemoryWith(s, p2) + ", P2 with S: " + LovinMemoryWith(p2, s) + "; on cooldown, S: " + (s.mindState.canLovinTick > Now)
+                        + ", P2: " + (p2.mindState.canLovinTick > Now) + " (all expected); " + errors + " error(s), " + cleanupErrors + " of them the game's as it cleared a job ended this way (only those expected)");
+                    foreach (Pawn p in two) p.drafter.Drafted = false;
+                    ResetRoom();
                     Next(Stage.WaitBedsShared);
                     return;
                 }
@@ -1182,11 +1301,100 @@ namespace SRLTest
                     Outcome("partner-check-sees-starter-in-bed", checkCalls > 0 && checkNoBed == 0 && noBedLines == 0,
                         "the test's partner check was asked " + checkCalls + " time(s) (some expected); the starter had no bed in " + checkNoBed + " of them (0 expected); \""
                         + NoBedReason + "\" logged " + noBedLines + " time(s) (0 expected)");
-                    int runErrors = Errors(runMark);
-                    Outcome("no-errors", runErrors == 0, runErrors + " error(s) logged during the run");
+                    int unexpected = ErrorWatch.Errors - ErrorWatch.Accepted;
+                    Outcome("no-errors", unexpected == 0, ErrorWatch.Errors + " error(s) logged during the run, counted as the game logged them; " + ErrorWatch.Accepted
+                        + " of them the game's own as it cleared a lovin' job that the test's callback ended, in the stages that do so; " + unexpected + " other(s) (0 expected)"
+                        + (unexpected > 0 ? ": " + ErrorWatch.Unexpected(3) : ""));
+                    // run.sh excuses this many of the game's records of those errors in its log, and no other error record.
+                    Log.Message(P + "expected error records: " + ErrorWatch.Accepted);
                     Finish("all stages ran");
                     return;
                 }
+            }
+        }
+
+        // Counts the errors logged after the scenario starts, as the game logs them: the game keeps only its last 1,000
+        // log messages, so a count read from those at the end could miss some. A stage that has the test's callback end
+        // pawns' lovin' jobs inside the game's cleanup of them opens a window for those pawns. Clearing such a job
+        // returns its toils to the game's pool while their finish actions still run, and Toil.Cleanup throws. While the
+        // window is open, such an error is accepted once per pawn, when it is that in full: the game's header for an
+        // exception in that pawn's lovin' job, at its lovin' toil (index 3), then a NullReferenceException whose first
+        // stack frame is Toil.Cleanup. Every other error is unexpected.
+        private static class ErrorWatch
+        {
+            private static readonly object gate = new object();
+            private static readonly FieldInfo gameQueue = AccessTools.Field(typeof(Log), "messageQueue");
+            private static readonly string[] headers = { "Exception in JobDriver fixed tick ", "Exception in CheckCurrentToilEndOrFail " };
+            // The open window: each pawn, and the end of the header the game gives its error, from "for pawn".
+            private static List<(Pawn pawn, string tail)> window;
+            private static readonly HashSet<Pawn> accepted = new HashSet<Pawn>();
+            private static readonly List<string> unexpected = new List<string>();
+            private static int errors, acceptedCount;
+
+            internal static int Errors { get { lock (gate) return errors; } }
+            internal static int Accepted { get { lock (gate) return acceptedCount; } }
+
+            // The first lines of the first `max` unexpected errors.
+            internal static string Unexpected(int max)
+            {
+                lock (gate) return string.Join(" || ", unexpected.Take(max));
+            }
+
+            internal static void Install()
+            {
+                MethodInfo target = AccessTools.Method(typeof(LogMessageQueue), nameof(LogMessageQueue.Enqueue), new[] { typeof(LogMessage), typeof(bool).MakeByRefType() });
+                new Harmony("srltest.reservations.errors").Patch(target, postfix: new HarmonyMethod(typeof(ErrorWatch), nameof(Postfix)));
+            }
+
+            // Opens the window for these pawns, each with the type name of its lovin' job's driver.
+            internal static void Open(params (Pawn pawn, string driver)[] pawns)
+            {
+                lock (gate)
+                {
+                    window = pawns.Select(p => (p.pawn, "for pawn " + p.pawn.ToStringSafe() + " driver=" + p.driver + " (toilIndex=3)")).ToList();
+                    accepted.Clear();
+                }
+            }
+
+            internal static void Close()
+            {
+                lock (gate) window = null;
+            }
+
+            private static void Postfix(LogMessageQueue __instance, LogMessage msg)
+            {
+                if (msg.type != LogMessageType.Error || __instance != gameQueue.GetValue(null)) return;
+                lock (gate)
+                {
+                    errors++;
+                    if (Accept(msg.text)) acceptedCount++;
+                    else unexpected.Add((msg.text ?? "").Split('\n')[0]);
+                }
+            }
+
+            private static bool Accept(string text)
+            {
+                if (window == null || text == null) return false;
+                string[] lines = text.Split('\n');
+                if (lines.Length < 3 || !lines[1].StartsWith("System.NullReferenceException:", StringComparison.Ordinal)) return false;
+                string frame = lines.Skip(2).Select(l => l.Trim()).FirstOrDefault(l => l.StartsWith("at ", StringComparison.Ordinal));
+                if (frame == null || !(frame.StartsWith("at Verse.AI.Toil.Cleanup(", StringComparison.Ordinal) || frame.StartsWith("at Verse.AI.Toil.Cleanup (", StringComparison.Ordinal))) return false;
+                string header = lines[0].TrimEnd('\r');
+                foreach ((Pawn pawn, string tail) in window)
+                {
+                    if (accepted.Contains(pawn)) continue;
+                    foreach (string start in headers)
+                    {
+                        string expected = start + tail;
+                        // The game adds the job when the driver still has it.
+                        if (header == expected || header.StartsWith(expected + " driver.job=(", StringComparison.Ordinal))
+                        {
+                            accepted.Add(pawn);
+                            return true;
+                        }
+                    }
+                }
+                return false;
             }
         }
 

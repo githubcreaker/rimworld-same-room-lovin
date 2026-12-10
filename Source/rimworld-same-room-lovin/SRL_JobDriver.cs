@@ -19,6 +19,14 @@ namespace SameRoomLovin
         private Building_Bed Bed => (Building_Bed)(Thing)job.GetTarget(BedInd);
 
         /// <summary>
+        /// Whether this pawn's outcomes have been given. If something ends this job while they are given (another
+        /// mod's end-of-lovin' callback that drafts or downs the pawn), the game runs the lovin' toil's finish actions
+        /// again as it clears the job; this keeps the pawn from getting them twice. Not saved: it is set and read
+        /// within one call.
+        /// </summary>
+        private bool outcomesGiven;
+
+        /// <summary>
         /// Whether the lovin' has started: the pawn starting it sets it for both once its partner has taken the job. A
         /// partner whose lovin' never started, as the starter was taken away while asking it, gets no outcomes. Saved,
         /// and true when missing: lovin' is saved only once it has started, and v1.4.0 and earlier didn't save it.
@@ -178,8 +186,9 @@ namespace SameRoomLovin
             });
             toil2.AddFinishAction(delegate
             {
-                if (lovinStarted)
+                if (lovinStarted && !outcomesGiven)
                 {
+                    outcomesGiven = true;
                     SRL_LovinUtility.ApplyLovinOutcome(pawn, Partner);
                 }
             });
@@ -201,7 +210,9 @@ namespace SameRoomLovin
         /// <summary>
         /// Whether the group has ended: set as the lovin' toil ends, before anyone's outcomes. The game clears this job
         /// only after those, so a partner whose job ends while they are given (something another mod does at the end of
-        /// lovin' can down or interrupt it) has still stayed to the end. Not saved: it is set and read within one call.
+        /// lovin' can down or interrupt it) has still stayed to the end. If something ends this job while they are
+        /// given, the game runs the lovin' toil's finish actions again as it clears the job; this also keeps the group
+        /// from ending twice. Not saved: it is set and read within one call.
         /// </summary>
         internal bool groupEnded;
 
@@ -660,6 +671,10 @@ namespace SameRoomLovin
             });
             toil2.AddFinishAction(delegate
             {
+                if (groupEnded)
+                {
+                    return;
+                }
                 groupEnded = true;
                 // The group as it ends: this pawn and the partners still taking part. Each of those partners gets
                 // this final list in its own job, so a partner who left early counts for nobody.
@@ -708,6 +723,14 @@ namespace SameRoomLovin
         /// <see cref="TryMakePreToilReservations"/>, so each job checks once.
         /// </summary>
         private bool bedChecked;
+
+        /// <summary>
+        /// Whether this pawn's outcomes have been given. If something ends this job while they are given (another
+        /// mod's end-of-lovin' callback that drafts or downs the pawn), the game runs the lovin' toil's finish actions
+        /// again as it clears the job; this keeps the pawn from getting them twice. Not saved: it is set and read
+        /// within one call.
+        /// </summary>
+        private bool outcomesGiven;
 
         /// <summary>
         /// Whether the group has started: the starter sets it once every partner has been asked. A partner whose group
@@ -901,11 +924,12 @@ namespace SameRoomLovin
                 // Leaving while the starter still leads is leaving early: no outcomes for this pawn, and the starter
                 // leaves it out of the final group, so no one else gets any with it either. A group that never started
                 // gives none.
-                if (!groupStarted || InitiatorStillLeading())
+                if (!groupStarted || InitiatorStillLeading() || outcomesGiven)
                 {
                     return;
                 }
                 // The group has ended. The starter has replaced this job's list with the members still taking part.
+                outcomesGiven = true;
                 SRL_LovinUtility.ApplyGroupLovinOutcomes(pawn, OtherMembers(), starter: false);
             });
             toil2.socialMode = RandomSocialMode.Off;

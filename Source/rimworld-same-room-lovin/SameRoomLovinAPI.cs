@@ -119,8 +119,11 @@ namespace SameRoomLovin
         /// got it with: its partner, or the members of its group it got the full outcome with. Lovin' between two
         /// pawns gives the outcome however it ends, interrupted or not, as vanilla's does; members who leave group
         /// lovin' early get no outcome and no call. It reports outcomes, not when lovin' starts or ends. It isn't called for vanilla's lovin' job, which lovers sharing a bed get unless
-        /// Intimacy is active: a patch on vanilla's JobDriver_Lovin still covers those. <paramref name="owner"/> is your
-        /// mod's package ID.
+        /// Intimacy is active: a patch on vanilla's JobDriver_Lovin still covers those. Drafting or downing a pawn whose
+        /// outcome is still being given (the one it is called for, or one whose callback this call came from) ends its
+        /// lovin' job as the game is finishing it: the game logs an error as it clears the job, as it would for
+        /// vanilla's lovin', and the pawn still gets its outcome once. Change what a pawn does on a later tick instead.
+        /// <paramref name="owner"/> is your mod's package ID.
         /// </summary>
         public static void AddLovinFinished(string owner, Action<Pawn, IReadOnlyList<Pawn>> finished)
         {

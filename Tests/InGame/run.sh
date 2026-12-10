@@ -21,6 +21,8 @@ SRL=githubcreaker.SameRoomLovin
 SRL_FOLDER=SameRoomLovin-Continued
 SETTINGS_FILE="$WORK/savedata/Config/Mod_${SRL_FOLDER}_SRL_Mod.xml"
 BACKUP="$WORK/backup"
+# The marker, in the Mods folder and the logs folder, of a backup still to be put back.
+MARK=.srl-ingame-tests.pending
 RESULTS="$WORK/results"
 # Every folder this script adds to Mods/, and removes again afterwards.
 TEST_FOLDERS="SRLTest_Harness SRLTest_Harmony SRLTest_RotR SRLTest_Intimacy SRLTest_WBR SRLTest_VEF SRLTest_Highmate SRLTest_Charmweavers SRLTest_Yayo SRLTest_BreakTree SRLTest_TagTree SRLTest_Subtree SRLTest_WrapTree SRLTest_ApiOther"
@@ -91,8 +93,9 @@ Options:
                    doesn't own it would; scenarios that need it are skipped. Repeat for more than one.
   --headless       start the game with no window (-Headless), so nothing pops up during a run. It isn't
                    faster: loading takes most of each run either way. A headless game draws no UI and no
-                   pawns, so settings and german, which check the settings page, and yayo, which checks
-                   pawns as they are drawn, still run in a window.
+                   pawns, so settings and german, which check the settings page, removal-prep, which draws
+                   it as at the title screen too, and yayo, which checks pawns as they are drawn, still run
+                   in a window.
 
 Scenarios that need a Workshop mod you aren't subscribed to, or a DLC that isn't installed, are skipped. The
 game's logs from each run are kept in $RESULTS.
@@ -237,57 +240,432 @@ done
 [ "$(uname)" = Darwin ] || { echo "This script runs on macOS only." >&2; exit 2; }
 [ -x "$GAME" ] || { echo "RimWorld not found at $GAME; set RIMWORLD_DIR." >&2; exit 2; }
 [ -d "$MODS_DIR" ] || { echo "No Mods folder at $MODS_DIR." >&2; exit 2; }
-if pgrep -x RimWorld >/dev/null; then echo "RimWorld is running; close it first." >&2; exit 2; fi
+
+# A folder's path as stored on disk: bash's own pwd -P keeps the capitalization it was given, /bin/pwd -P doesn't.
+real_path() { (cd "$1" && /bin/pwd -P); }
+# A folder's device and inode.
+folder_id() { stat -f '%d:%i' "$1"; }
+# The UUID of the volume a folder is on, which stays the same when the volume is mounted again, unlike its device
+# number; nothing when diskutil can't tell.
+volume_uuid() {
+  local dev
+  dev=$(stat -f %Sd "$1") || return 0
+  diskutil info -plist "$dev" 2>/dev/null | plutil -extract VolumeUUID raw - 2>/dev/null
+}
+# Whether folder $1 is folder $2: the same path on disk, or, while both exist, the same device and inode.
+same_folder() { [ "$1" = "$2" ] || { [ -d "$1" ] && [ -d "$2" ] && [ "$(folder_id "$1")" = "$(folder_id "$2")" ]; }; }
+
+# One run at a time per Mods folder, logs folder and work folder: a second run would take the first one's test copies
+# for the player's own, put the first one's backup back while it is still building, or mix two games' logs. Each
+# folder gets a lock file, which stays there (the game lists only folders in Mods, and reads no other file in its logs
+# folder). The lock is the system's own on the open file (lockf -s), held by every process that inherits it: the build
+# and the game hold it with this script, so a build or game still running after the script was killed keeps the next
+# run out until it ends. It is free once they have all ended, however they ended.
+mkdir -p "$LOG_DIR" "$WORK" || exit 1
+MODS_REAL=$(real_path "$MODS_DIR") && LOG_REAL=$(real_path "$LOG_DIR") && WORK_REAL=$(real_path "$WORK") || exit 1
+
+# Takes the lock in folder $2 on file descriptor $1, which stays open until the script ends, or stops the script when
+# another process holds it. Bash 3.2, macOS's, can't choose a free descriptor itself, so the caller gives one.
+take_lock() {
+  local file="$2/.srl-ingame-tests.lock" status holders
+  eval "exec $1>>\"\$file\"" || { echo "Could not open $file." >&2; exit 2; }
+  lockf -s -t 0 "$1"
+  status=$?
+  [ "$status" -eq 0 ] && return
+  # This script's own descriptor is closed first, so it isn't listed with the others.
+  eval "exec $1>&-"
+  if [ "$status" -ne 75 ]; then echo "Could not lock $file." >&2; exit 2; fi
+  holders=$(lsof -t -- "$file" 2>/dev/null | paste -sd, -)
+  echo "Another run of this script is using $2, or a build or game it started is still running; wait for it to finish." >&2
+  [ -z "$holders" ] || { echo "Processes holding $file:" >&2; ps -o pid=,command= -p "$holders" | LC_ALL=C cut -c1-200 >&2; }
+  exit 2
+}
+# A folder given twice is locked once: a second lock on the same file would find this script's own and stop it.
+locked=" "
+fd=7
+for dir in "$MODS_REAL" "$LOG_REAL" "$WORK_REAL"; do
+  id=$(folder_id "$dir") || exit 1
+  case "$locked" in *" $id "*) continue ;; esac
+  take_lock "$fd" "$dir"
+  locked="$locked$id "
+  fd=$((fd + 1))
+done
+trap 'exit 130' INT TERM
+# pgrep exits with 1 when nothing matches, and with 2 or 3 when it couldn't look.
+pgrep -x RimWorld >/dev/null
+case $? in
+  0) echo "RimWorld is running; close it first." >&2; exit 2 ;;
+  1) ;;
+  *) echo "Could not check whether RimWorld is running (pgrep failed)." >&2; exit 2 ;;
+esac
 
 GAME_PID=""
 
+# Whether $2 is an exact copy of $1: the same symbolic link, or a folder (not a link) with the same files.
+same_copy() {
+  if [ -L "$1" ]; then
+    [ -L "$2" ] && [ "$(readlink "$1")" = "$(readlink "$2")" ]
+  else
+    [ -d "$2" ] && [ ! -L "$2" ] && diff -rq "$1" "$2" >/dev/null
+  fi
+}
+
+# A backup made by this version of this script records what it holds (see record_contents); one made by an earlier
+# version doesn't, and has neither of these files.
+current_format() { [ -e "$BACKUP/contents" ] || [ -e "$BACKUP/checksums" ]; }
+
+# What the backup holds for $1 (Player.log, Player-prev.log or the mod's folder): "file", "folder", "link -> <where
+# it points>", "none", or "other".
+item_state() {
+  if [ -L "$BACKUP/$1" ]; then echo "link -> $(readlink "$BACKUP/$1")"
+  elif [ -d "$BACKUP/$1" ]; then echo folder
+  elif [ -f "$BACKUP/$1" ]; then echo file
+  elif [ -e "$BACKUP/$1" ]; then echo other
+  else echo none; fi
+}
+
+# The files in the backup's copies (not following a symbolic link), sorted, one per line; fails if they can't be listed.
+backup_files() {
+  local f list items=()
+  for f in Player.log Player-prev.log "$SRL_FOLDER"; do
+    if [ -e "$BACKUP/$f" ] && [ ! -L "$BACKUP/$f" ]; then items+=("$f"); fi
+  done
+  [ ${#items[@]} -gt 0 ] || return 0
+  list=$(cd "$BACKUP" && find "${items[@]}" -type f) || return 1
+  [ -z "$list" ] || printf '%s\n' "$list" | LC_ALL=C sort
+}
+
+# The value the backup's record gives for $1, which must have exactly one line there.
+recorded_item() {
+  local line value="" n=0
+  while IFS= read -r line; do
+    case "$line" in "$1: "*) value=${line#"$1: "}; n=$((n + 1)) ;; esac
+  done <"$BACKUP/contents"
+  [ "$n" -eq 1 ] && printf '%s\n' "$value"
+}
+
+# The SHA-256 of file $1.
+file_sum() {
+  local sum
+  sum=$(shasum -a 256 "$1") || return 1
+  printf '%s\n' "${sum%% *}"
+}
+
+# The SHA-256 of a listing of every folder, file and symbolic link in the backup's copy of the mod, with where each
+# link points (links aren't followed), or "none" when the copy is missing or is itself a link (its own line says where
+# it points). mtree -n prints no comments, so the listing has no date, user or machine name in it.
+tree_sum() (
+  set -o pipefail
+  cd "$BACKUP" || exit 1
+  if [ -d "$SRL_FOLDER" ] && [ ! -L "$SRL_FOLDER" ]; then
+    LC_ALL=C /usr/sbin/mtree -c -n -P -k type,link -p "$SRL_FOLDER" | shasum -a 256 | cut -d' ' -f1
+  else
+    echo none
+  fi
+)
+
+# Records what the backup holds, once it is complete: a checksum of every file in its copies, then, in "contents", one
+# line for each of the three things it may hold, saying what it has for it ("none" when the player had none), and the
+# checksums of the checksums, of the record of the folders it came from, and of what is in its copy of the mod.
+# restore() checks all of it before it changes anything, so that a copy lost or changed since, or a record damaged
+# since, isn't taken for the player having had none. The record is complete once "contents" is there.
+record_contents() {
+  local f files sums checksums destinations tree
+  files=$(backup_files) || return 1
+  if [ -n "$files" ]; then
+    sums=$(cd "$BACKUP" && printf '%s\n' "$files" | tr '\n' '\0' | xargs -0 shasum -a 256) || return 1
+    printf '%s\n' "$sums" | LC_ALL=C sort >"$BACKUP/checksums" || return 1
+  else
+    : >"$BACKUP/checksums" || return 1
+  fi
+  checksums=$(file_sum "$BACKUP/checksums") || return 1
+  destinations=$(file_sum "$BACKUP/destinations") || return 1
+  tree=$(tree_sum) || return 1
+  {
+    for f in Player.log Player-prev.log "$SRL_FOLDER"; do echo "$f: $(item_state "$f")"; done
+    echo "checksums: $checksums"
+    echo "destinations: $destinations"
+    echo "tree: $tree"
+  } >"$BACKUP/contents.tmp" && mv "$BACKUP/contents.tmp" "$BACKUP/contents"
+}
+
+# Whether the backup's record gives $2 for $1, which must have exactly one line there. Prints $3 if it gives
+# something else.
+record_says() {
+  local want
+  if ! want=$(recorded_item "$1"); then echo "  its record doesn't have exactly one \"$1\" line" >&2; return 1; fi
+  [ "$want" = "$2" ] || { echo "  $3" >&2; return 1; }
+}
+
+# Whether the backup still holds what its record says: one line for each thing it may hold, each matching what is
+# there; its checksums, its record of the folders it came from and what is in its copy of the mod as recorded; and
+# checksums for exactly the files in its copies, all of them right. Prints what doesn't match.
+backup_intact() {
+  local f want now n files names ok=yes
+  if [ ! -f "$BACKUP/contents" ] || [ ! -f "$BACKUP/checksums" ]; then
+    echo "  its record of what it holds is missing" >&2
+    return 1
+  fi
+  n=$(wc -l <"$BACKUP/contents" | tr -d ' ')
+  [ "$n" = 6 ] || { echo "  its record of what it holds has $n lines, not 6" >&2; ok=""; }
+  for f in Player.log Player-prev.log "$SRL_FOLDER"; do
+    if ! want=$(recorded_item "$f"); then echo "  its record doesn't say once what it holds for $f" >&2; ok=""; continue; fi
+    now=$(item_state "$f")
+    [ "$now" = "$want" ] || { echo "  $f: the record says $want, but the backup has $now" >&2; ok=""; }
+  done
+  record_says checksums "$(file_sum "$BACKUP/checksums" 2>/dev/null)" "its checksums have changed" || ok=""
+  record_says destinations "$(file_sum "$BACKUP/destinations" 2>/dev/null)" "its record of the folders it came from has changed" || ok=""
+  record_says tree "$(tree_sum 2>/dev/null)" "the folders, files or links in its copy of $SRL_FOLDER have changed" || ok=""
+  names=$(sed 's/^[0-9a-f]\{64\} [ *]//' "$BACKUP/checksums" | LC_ALL=C sort)
+  if ! files=$(backup_files); then
+    echo "  its files can't be listed" >&2; ok=""
+  elif [ "$names" != "$files" ]; then
+    echo "  its files aren't the ones its checksums cover" >&2; ok=""
+  fi
+  if [ -s "$BACKUP/checksums" ] && ! (cd "$BACKUP" && shasum -a 256 -c checksums >/dev/null 2>&1); then
+    (cd "$BACKUP" && shasum -a 256 -c checksums 2>&1) | LC_ALL=C grep -v -e ': OK$' -e '^shasum: ' | sed 's/^/  /' >&2
+    ok=""
+  fi
+  [ -n "$ok" ]
+}
+
+# Whether the backup holds a copy of $1 (Player.log, Player-prev.log or the mod's folder): as its record says, once
+# backup_intact has checked it, or, for a backup from an earlier version of this script, which kept no record, whether
+# it is there.
+had() {
+  local state
+  if current_format; then
+    state=$(recorded_item "$1") && [ "$state" != none ]
+    return
+  fi
+  [ -e "$BACKUP/$1" ] || [ -L "$BACKUP/$1" ]
+}
+
 # Puts the Mods folder and the logs back as they were before the run. Also runs at the start, when an earlier run was
-# interrupted before it could do this itself.
+# interrupted before it could do this itself. If anything can't be put back, it keeps the backup, for the next run to
+# try again, and returns 1. Once everything is back, it records that in the backup, so that a run that couldn't finish
+# cleaning up isn't followed by one that puts the backup back again, over whatever the player has changed since.
 restore() {
+  local f failed="" done="Restored the Mods folder and the game's logs."
   if [ -n "$GAME_PID" ] && kill -0 "$GAME_PID" 2>/dev/null; then
     kill "$GAME_PID"; sleep 3; kill -9 "$GAME_PID" 2>/dev/null
   fi
   [ -e "$BACKUP/pending" ] || return 0
-  for f in $TEST_FOLDERS; do rm -rf "${MODS_DIR:?}/$f"; done
-  rm -rf "${MODS_DIR:?}/$SRL_FOLDER"
-  if [ -d "$BACKUP/$SRL_FOLDER" ]; then
-    if ! cp -Rp "$BACKUP/$SRL_FOLDER" "$MODS_DIR/" || ! diff -rq "$BACKUP/$SRL_FOLDER" "$MODS_DIR/$SRL_FOLDER" >/dev/null; then
-      echo "Could not restore Mods/$SRL_FOLDER; your copy is in $BACKUP/$SRL_FOLDER" >&2
+  if [ -e "$BACKUP/restored" ]; then
+    done="Finished cleaning up after the earlier run."
+  else
+    if current_format && ! backup_intact; then
+      echo "The backup in $BACKUP isn't as it was made, so nothing was put back, and Mods may still hold this script's test copies. Put back by hand what the backup still has, then delete it, $MODS_REAL/$MARK and $LOG_REAL/$MARK." >&2
+      return 1
+    fi
+    for f in $TEST_FOLDERS; do rm -rf "${MODS_DIR:?}/${f:?}" || failed=yes; done
+    # The test copy, or the player's own if the run stopped before removing it (the backup has it). A symbolic link is
+    # removed, not the folder it points to.
+    rm -rf "${MODS_DIR:?}/${SRL_FOLDER:?}"
+    if [ -e "$MODS_DIR/$SRL_FOLDER" ] || [ -L "$MODS_DIR/$SRL_FOLDER" ]; then
+      echo "Could not remove the test copy in Mods/$SRL_FOLDER." >&2
+      failed=yes
+    elif had "$SRL_FOLDER"; then
+      if ! cp -RPp "$BACKUP/$SRL_FOLDER" "$MODS_DIR/" || ! same_copy "$BACKUP/$SRL_FOLDER" "$MODS_DIR/$SRL_FOLDER"; then
+        echo "Could not restore Mods/$SRL_FOLDER." >&2
+        failed=yes
+      fi
+    fi
+    for f in Player.log Player-prev.log; do
+      if had "$f"; then
+        cp -p "$BACKUP/$f" "$LOG_DIR/" || { echo "Could not restore the game's $f." >&2; failed=yes; }
+      else
+        rm -f "${LOG_DIR:?}/${f:?}" || failed=yes
+      fi
+    done
+    if [ -n "$failed" ]; then
+      echo "Your copies are still in $BACKUP; the next run tries again to put them back." >&2
+      return 1
+    fi
+    if ! touch "$BACKUP/restored"; then
+      echo "Everything is back, but that couldn't be recorded in $BACKUP. Delete it, $MODS_REAL/$MARK and $LOG_REAL/$MARK by hand, or the next run puts the backup back again." >&2
       return 1
     fi
   fi
-  for f in Player.log Player-prev.log; do
-    if [ -f "$BACKUP/$f" ]; then cp -p "$BACKUP/$f" "$LOG_DIR/"; else rm -f "$LOG_DIR/$f"; fi
+  # Then the markers go, and then the backup, its pending file first, so that a backup only partly deleted is never put
+  # back again. A marker left behind would send other runs to a backup that no longer exists.
+  rm -f "${MODS_REAL:?}/${MARK:?}" "${LOG_REAL:?}/${MARK:?}"
+  for f in "$MODS_REAL/$MARK" "$LOG_REAL/$MARK"; do
+    [ ! -e "$f" ] || { echo "Could not remove the marker $f." >&2; failed=yes; }
   done
-  rm -rf "$BACKUP"
-  echo "Restored the Mods folder and the game's logs."
+  [ -n "$failed" ] || rm -f "${BACKUP:?}/pending"
+  if [ -n "$failed" ] || [ -e "$BACKUP/pending" ]; then
+    echo "Everything is back; the next run tries again to clean up, and changes nothing else." >&2
+    return 1
+  fi
+  rm -rf "${BACKUP:?}"
+  if [ -e "$BACKUP" ]; then
+    echo "Everything is back, but the old backup in $BACKUP could not be deleted completely. It is no longer used, so delete it by hand." >&2
+    return 1
+  fi
+  echo "$done"
 }
 
-if [ -e "$BACKUP/pending" ]; then
-  echo "An earlier run was interrupted; restoring first."
+# On exit, once the backups are made: puts everything back, and fails the run if it couldn't.
+# shellcheck disable=SC2329 # run by trap
+on_exit() {
+  local status=$?
+  restore || status=1
+  exit "$status"
+}
+
+# While a backup is pending, a marker in the Mods folder and in the logs folder names the work folder that holds it, so
+# that a run with another work folder doesn't back up the test copy and logs left there as the player's own. The
+# markers are written once the backup is complete and recorded, just before its pending file, so a marker that names
+# this run's work folder means its backup is pending, even if that file is gone.
+pending=""
+[ -e "$BACKUP/pending" ] && pending=yes
+marked=""
+for dir in "$MODS_REAL" "$LOG_REAL"; do
+  [ -f "$dir/$MARK" ] || continue
+  other=$(cat "$dir/$MARK")
+  if same_folder "$other" "$WORK_REAL"; then marked=yes; continue; fi
+  echo "An earlier run with the work folder $other was interrupted, and its backup of $dir is still pending. Nothing was changed." >&2
+  if [ -e "$other/backup/pending" ]; then
+    echo "Run this script with SRL_TEST_DIR set to that folder first, so it can put the backup back." >&2
+  else
+    echo "That backup is gone, so Mods/$SRL_FOLDER and the game's logs may still be that run's: check them, then delete $dir/$MARK." >&2
+  fi
+  exit 2
+done
+if [ -n "$marked" ] && [ -z "$pending" ]; then
+  if ! current_format; then
+    echo "A marker names this run's work folder, but its backup in $BACKUP is gone or incomplete, so Mods/$SRL_FOLDER and the game's logs may still be an earlier run's. Nothing was changed. Check them, then delete $MODS_REAL/$MARK and $LOG_REAL/$MARK." >&2
+    exit 2
+  fi
+  echo "The backup in $BACKUP has lost its pending record, but the markers still point to it."
+  touch "$BACKUP/pending" || exit 1
+  pending=yes
+fi
+
+# The folders a backup belongs to: by path, by device and inode, and by the volume's UUID. It is put back only there.
+destinations() {
+  local d
+  printf 'Mods folder: %s\nlogs folder: %s\n' "$MODS_REAL" "$LOG_REAL"
+  printf 'Mods id: %s\nlogs id: %s\n' "$(folder_id "$MODS_REAL")" "$(folder_id "$LOG_REAL")"
+  d=$(volume_uuid "$MODS_REAL"); [ -z "$d" ] || printf 'Mods volume: %s\n' "$d"
+  d=$(volume_uuid "$LOG_REAL"); [ -z "$d" ] || printf 'logs volume: %s\n' "$d"
+}
+recorded() { sed -n "s/^$1 $2: //p" "$BACKUP/destinations"; }
+# Whether the backup's record of its $1 folder ("Mods" or "logs") fits folder $2 as it is now: the same inode on the
+# same volume, whatever its device number, which can change when the volume is mounted again. A folder put in place of
+# the old one has another inode; one on another volume mounted at the same path may have the same inode, and even the
+# same device number, but not the same volume UUID. Without the UUIDs: the same device and inode. A record without the inode, from an earlier version
+# of this script: the same path, or the same device and inode now.
+fits_record() {
+  local id vol now volnow
+  id=$(recorded "$1" id)
+  if [ -z "$id" ]; then same_folder "$(recorded "$1" folder)" "$2"; return; fi
+  now=$(folder_id "$2") || return 1
+  [ "${id#*:}" = "${now#*:}" ] || return 1
+  vol=$(recorded "$1" volume)
+  volnow=$(volume_uuid "$2")
+  if [ -n "$vol" ] && [ -n "$volnow" ]; then [ "$vol" = "$volnow" ]; return; fi
+  [ "${id%%:*}" = "${now%%:*}" ]
+}
+if [ -n "$pending" ]; then
+  if current_format; then
+    # Without its record of where it came from it can't be checked against these folders, and without its record of
+    # what it holds a copy lost since would be taken for the player having had none.
+    missing=""
+    for f in destinations contents checksums; do [ -f "$BACKUP/$f" ] || missing="$missing $f"; done
+    if [ -n "$missing" ]; then
+      echo "An earlier run with the work folder $WORK was interrupted, but its backup in $BACKUP has lost part of its record (missing:$missing), so it can't be checked. Nothing was changed." >&2
+      echo "Your copy of Mods/$SRL_FOLDER (if you had one) and your logs are in $BACKUP; put them back by hand where they came from if you want them, then delete $BACKUP and the $MARK files in those Mods and logs folders." >&2
+      exit 2
+    fi
+    # Checked before its record of the folders is used. One already put back has nothing left to put back.
+    if [ ! -e "$BACKUP/restored" ] && ! backup_intact; then
+      echo "An earlier run with the work folder $WORK was interrupted, but its backup in $BACKUP isn't as it was made, so it can't be checked against these folders or put back. Nothing was changed." >&2
+      echo "Mods may still hold this script's test copies. Put back by hand what the backup still has, where it came from, then delete it and the $MARK files in those Mods and logs folders." >&2
+      exit 1
+    fi
+  else
+    # Made by an earlier version of this script, which didn't record what a backup holds (nor, before that, where it
+    # came from, and took no lock): it is put back only when the player says it came from these folders, and not while
+    # a build that may be that run's is still deploying.
+    case "${SRL_TEST_RESTORE_OLD_BACKUP:-}" in
+      1) ;;
+      "")
+        echo "An earlier run of an older version of this script, with the work folder $WORK, was interrupted, and its backup doesn't record what it holds or which Mods and logs folders it came from. Nothing was changed." >&2
+        echo "Make sure that run, and any build or game it started, has ended. If the backup came from $MODS_REAL and $LOG_REAL, run this script again with SRL_TEST_RESTORE_OLD_BACKUP=1 to put it back there; if it came from other folders, set RIMWORLD_DIR and LOG_DIR to those too. To drop it instead, delete $BACKUP." >&2
+        exit 2 ;;
+      *)
+        echo "SRL_TEST_RESTORE_OLD_BACKUP is \"$SRL_TEST_RESTORE_OLD_BACKUP\"; set it to 1 to put the backup in $BACKUP back. Nothing was changed." >&2
+        exit 2 ;;
+    esac
+    builds=$(pgrep -f 'DeployToRimWorld=true')
+    case $? in
+      0)
+        echo "A build that deploys this mod is still running, perhaps from the run that left the backup in $BACKUP; wait for it to end. Nothing was changed." >&2
+        ps -o pid=,command= -p "$(printf '%s\n' "$builds" | paste -sd, -)" | LC_ALL=C cut -c1-200 >&2
+        exit 2 ;;
+      1) ;;
+      *)
+        echo "Could not check for a build that deploys this mod (pgrep failed), so the backup in $BACKUP wasn't put back. Nothing was changed." >&2
+        exit 2 ;;
+    esac
+  fi
+  if [ -f "$BACKUP/destinations" ] && { ! fits_record Mods "$MODS_REAL" || ! fits_record logs "$LOG_REAL"; }; then
+    if [ "$(recorded Mods folder)" = "$MODS_REAL" ] && [ "$(recorded logs folder)" = "$LOG_REAL" ]; then
+      echo "An earlier run with the work folder $WORK was interrupted, but its backup's Mods or logs folder has been replaced since: the folder at that path isn't the one the backup came from. Nothing was changed." >&2
+      echo "Your copy of Mods/$SRL_FOLDER (if you had one) and your logs are in $BACKUP; put them back by hand if you want them, then delete $BACKUP." >&2
+    else
+      echo "An earlier run with the work folder $WORK was interrupted, and its backup belongs to other folders:" >&2
+      sed -n 's/^\([A-Za-z]* folder: \)/  \1/p' "$BACKUP/destinations" >&2
+      echo "Nothing was changed. Run this script with RIMWORLD_DIR (the folder that holds that Mods folder) and LOG_DIR set to those first, so it can put them back; if they no longer exist, delete $BACKUP." >&2
+    fi
+    exit 2
+  fi
+  if [ -e "$BACKUP/restored" ]; then
+    echo "An earlier run put everything back but couldn't finish cleaning up; finishing now, without changing anything else."
+  else
+    echo "An earlier run was interrupted; restoring first."
+  fi
   restore || exit 1
 fi
 for f in $TEST_FOLDERS; do
   [ -e "$MODS_DIR/$f" ] && { echo "Mods/$f already exists; remove it first (it isn't from an interrupted run of this script)." >&2; exit 2; }
 done
 
-# Backups: the game's logs, and this mod's deployed copy if there is one. Only once they are complete does restore()
-# have anything to do.
-rm -rf "$BACKUP"
+# Backups: the game's logs, and this mod's copy in Mods if there is one, a folder or a symbolic link, copied as it is.
+# Only once they are complete and recorded does restore() have anything to do. Then that copy is removed, and the build
+# deploys into a fresh folder: deploying into the player's copy would change the folder that a symbolic link points to.
+rm -rf "${BACKUP:?}"
+if [ -e "$BACKUP" ]; then echo "Could not delete the old backup in $BACKUP; delete it by hand. Nothing was changed." >&2; exit 1; fi
 mkdir -p "$BACKUP" "$RESULTS" "$WORK/savedata/Config" || exit 1
+destinations >"$BACKUP/destinations" || exit 1
 for f in Player.log Player-prev.log; do
   if [ -f "$LOG_DIR/$f" ]; then cp -p "$LOG_DIR/$f" "$BACKUP/" || exit 1; fi
 done
-if [ -d "$MODS_DIR/$SRL_FOLDER" ]; then cp -Rp "$MODS_DIR/$SRL_FOLDER" "$BACKUP/" || exit 1; fi
-touch "$BACKUP/pending"
-trap restore EXIT
-trap 'exit 130' INT TERM
+if [ -e "$MODS_DIR/$SRL_FOLDER" ] || [ -L "$MODS_DIR/$SRL_FOLDER" ]; then
+  if ! cp -RPp "$MODS_DIR/$SRL_FOLDER" "$BACKUP/" || ! same_copy "$MODS_DIR/$SRL_FOLDER" "$BACKUP/$SRL_FOLDER"; then
+    echo "Could not back up Mods/$SRL_FOLDER; nothing was changed." >&2
+    exit 1
+  fi
+fi
+record_contents || { echo "Could not record what the backup in $BACKUP holds; nothing was changed." >&2; exit 1; }
+backup_intact || { echo "The backup in $BACKUP doesn't match its own record right after it was made; nothing was changed." >&2; exit 1; }
+for dir in "$MODS_REAL" "$LOG_REAL"; do printf '%s\n' "$WORK_REAL" >"$dir/$MARK" || exit 1; done
+touch "$BACKUP/pending" || exit 1
+trap on_exit EXIT
+rm -rf "${MODS_DIR:?}/$SRL_FOLDER"
+if [ -e "$MODS_DIR/$SRL_FOLDER" ] || [ -L "$MODS_DIR/$SRL_FOLDER" ]; then
+  echo "Could not remove Mods/$SRL_FOLDER before deploying a fresh copy." >&2
+  exit 1
+fi
 
 # The mod, deployed as usual; the harness and the test mods next to it.
 echo "Building the mod and the harness..."
 build_log="$WORK/build.log"
-if ! dotnet build "$REPO/Source/rimworld-same-room-lovin" -c Release -p:DeployToRimWorld=true -p:RimWorldModsDir="$MODS_DIR" >"$build_log" 2>&1 \
-  || ! dotnet build "$HERE/Harness/SRLTestHarness.csproj" -c Release >>"$build_log" 2>&1; then
+# Without build servers, which would outlive the build and hold this script's locks after it ends.
+if ! dotnet build "$REPO/Source/rimworld-same-room-lovin" -c Release --disable-build-servers -p:DeployToRimWorld=true -p:RimWorldModsDir="$MODS_DIR" >"$build_log" 2>&1 \
+  || ! dotnet build "$HERE/Harness/SRLTestHarness.csproj" -c Release --disable-build-servers >>"$build_log" 2>&1; then
   grep -E 'error' "$build_log" | sort -u >&2
   echo "Build failed; see $build_log" >&2
   exit 1
@@ -349,24 +727,112 @@ write_mods_config() {
   } >"$MODS_CONFIG"
 }
 
-# An error record in the game's log, from any source, e.g. "2026-12-08 02:35:31.059  ERROR [Verse] ...". A passing
-# run logs none: the scenarios' deliberate failures are logged as warnings.
-ERROR_RECORD='^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:.]+ +(ERROR|FATAL|CRITICAL) \['
+# The game's log is a series of records, each starting with a line like "2026-12-08 02:35:31.059  ERROR [Verse] ...",
+# followed by any further lines (an exception, a stack trace) until the next. A passing run logs no error record
+# (ERROR, FATAL or CRITICAL) but those its scenario expects: the scenarios' deliberate failures are logged as warnings.
 
-# Error records a scenario expects, as an extended regular expression ("^$" for none). Loading a save without this mod,
-# the game can't make its empty world component and logs two errors about it, once.
+# Searches the game's log as bytes: with a NUL byte in it, grep would take it for a binary file and print "Binary file
+# ... matches" instead of the lines, and text that isn't valid UTF-8 can keep a pattern from matching.
+log_grep() { LC_ALL=C grep -a "$@"; }
+
+# Error records a scenario expects, one per line, each as an extended regular expression for its first line without the
+# time and level (nothing for none). Each must be logged exactly once, before the scenario's RESULT line. Loading a
+# save without this mod, the game can't make its empty world component and logs two errors about it.
 expected_errors() {
   case "$1" in
-    removal-load | removal-prep-load) echo "Could not find class SameRoomLovin\.SRL_WorldComp |SaveableFromNode exception: System\.ArgumentException: Can't load abstract class RimWorld\.Planet\.WorldComponent" ;;
-    *) echo '^$' ;;
+    removal-load | removal-prep-load)
+      echo "^Could not find class SameRoomLovin\.SRL_WorldComp "
+      echo "^SaveableFromNode exception: System\.ArgumentException: Can't load abstract class RimWorld\.Planet\.WorldComponent" ;;
   esac
+}
+
+# The first line, without the time and level, of the game's error as it clears a lovin' job that reservations'
+# lovin'-finished callback ended inside the game's cleanup of it (by drafting a pawn whose outcome was still being
+# given): clearing the job returns its toils to the game's pool while their finish actions run, and Toil.Cleanup throws.
+CLEANUP_HEADER='^Exception in (JobDriver fixed tick|CheckCurrentToilEndOrFail) for pawn .+ driver=JobDriver_Lovin_(Group_Primary|Group_Secondary|Standard) \(toilIndex=3\)( driver\.job=\(.*\))?$'
+
+# Lists the error records in the game's log $2 for scenario $1, one per line: a class, a tab and the record's text as
+# shown (its first line without the time and level, or, when that is empty, its first nonempty line). The class is
+# "cleanup" for a record that is, in full, the error CLEANUP_HEADER describes (that first line, then a
+# NullReferenceException whose first stack frame is Toil.Cleanup) logged before the scenario's RESULT line, in
+# reservations only; "expected" for the first record before that line whose first line matches one of expected_errors'
+# patterns; "other" for any other, a second match included. Then "missing", a tab and the pattern, for each pattern no
+# record matched. Reservations logs how many cleanup errors it accepted, each for a pawn its stage ended that way, and
+# the run passes only if that many records are "cleanup". The log is read as bytes, so no text stops it; awk's status
+# is returned.
+error_records() {
+  local cleanup=""
+  if [ "$1" = reservations ]; then cleanup=$CLEANUP_HEADER; fi
+  CLEANUP="$cleanup" EXPECTED="$(expected_errors "$1")" LC_ALL=C awk '
+    BEGIN { patterns = ENVIRON["EXPECTED"] == "" ? 0 : split(ENVIRON["EXPECTED"], pattern, "\n") }
+    function flush(  first, shown, class, i) {
+      if (header ~ /^[0-9-]+ [0-9:.]+ +(ERROR|FATAL|CRITICAL) \[/) {
+        first = header
+        sub(/^[0-9-]+ [0-9:.]+ +[A-Z]+ \[[^ ]*\]/, "", first)
+        sub(/^ /, "", first)
+        shown = first != "" ? first : nonempty != "" ? nonempty : "(an error record with no text)"
+        class = "other"
+        if (ENVIRON["CLEANUP"] != "" && !after && first ~ ENVIRON["CLEANUP"] && second ~ /^System\.NullReferenceException: / && frame ~ /^at Verse\.AI\.Toil\.Cleanup[ (]/) class = "cleanup"
+        else if (!after && first != "") {
+          for (i = 1; i <= patterns; i++) if (!seen[i] && first ~ pattern[i]) { seen[i] = 1; class = "expected"; break }
+        }
+        print class "\t" shown
+      }
+      header = ""
+    }
+    /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9:.]+ +[A-Z]+ \[/ {
+      flush()
+      header = $0; lines = 0; second = ""; frame = ""; nonempty = ""
+      if (index($0, "[SRLTEST] RESULT ") > 0) after = 1
+      next
+    }
+    header != "" {
+      lines++
+      if (lines == 1) second = $0
+      line = $0
+      sub(/^[ \t]+/, "", line)
+      if (nonempty == "" && line != "") nonempty = line
+      if (frame == "" && line ~ /^at /) frame = line
+    }
+    END {
+      flush()
+      for (i = 1; i <= patterns; i++) if (!seen[i]) print "missing\t" pattern[i]
+    }
+  ' "$2"
+}
+
+# Checks the error records in the game's log $2 for scenario $1. Prints up to five unexpected records as shown, and the
+# expected ones missing, and sets error_summary to the problems found, joined by "; ", or to nothing. Records are
+# counted by their class, whatever their text.
+check_error_records() {
+  local records others missing cleanup accepted
+  error_summary=""
+  if ! records=$(error_records "$1" "$2"); then
+    error_summary="the log could not be read to the end, so its error records weren't checked"
+    return
+  fi
+  others=$(printf '%s\n' "$records" | awk -F '\t' '$1 == "other"' | wc -l | tr -d ' ')
+  if [ "$others" -gt 0 ]; then
+    error_summary="$others error record(s) in the log"
+    printf '%s\n' "$records" | LC_ALL=C awk -F '\t' '$1 == "other" { sub(/^[^\t]*\t/, ""); print "  log: " $0 }' | head -n 5 | LC_ALL=C cut -c1-300
+  fi
+  missing=$(printf '%s\n' "$records" | awk -F '\t' '$1 == "missing"' | wc -l | tr -d ' ')
+  if [ "$missing" -gt 0 ]; then
+    error_summary="${error_summary:+$error_summary; }$missing expected error record(s) not logged before the result"
+    printf '%s\n' "$records" | LC_ALL=C awk -F '\t' '$1 == "missing" { sub(/^[^\t]*\t/, ""); print "  expected: " $0 }'
+  fi
+  cleanup=$(printf '%s\n' "$records" | awk -F '\t' '$1 == "cleanup"' | wc -l | tr -d ' ')
+  accepted=$(log_grep -m1 -oE '\[SRLTEST\] expected error records: [0-9]+' "$2" | grep -oE '[0-9]+$')
+  if [ "$cleanup" -ne "${accepted:-0}" ]; then
+    error_summary="${error_summary:+$error_summary; }$cleanup record(s) of the game's error as it clears a lovin' job ended inside its cleanup, but the scenario accepted ${accepted:-0}"
+  fi
 }
 
 # Starts the game for one scenario and waits for its result. Prints the checks. Returns 0 only when this launch wrote
 # the log, the game quit by itself with status 0, the scenario logged RESULT PASS and the log has no error records;
 # 3 when the harness skipped the scenario (RESULT SKIP, for a missing DLC), with the reason in $skip_reason; else 1.
 run_scenario() {
-  local scenario=$1 harness diag lang mods start run_id outcome status killed="" problems="" errors
+  local scenario=$1 harness diag lang mods start run_id outcome status killed="" problems=""
   local result="$RESULTS/player-$scenario.log" mod_arg=() window_arg=()
   read -r harness diag lang _ mods <<<"$(plan "$scenario")"
   if [ -n "$headless" ]; then
@@ -401,7 +867,7 @@ run_scenario() {
   outcome="timed out"
   while [ $(($(date +%s) - start)) -lt "$TIMEOUT" ]; do
     if ! kill -0 "$GAME_PID" 2>/dev/null; then outcome="game exited"; break; fi
-    if grep -qF -- "-srltestrun=$run_id" "$LOG" 2>/dev/null && grep -q "\[SRLTEST\] RESULT .*scenario=$harness" "$LOG"; then
+    if log_grep -qF -- "-srltestrun=$run_id" "$LOG" 2>/dev/null && log_grep -q "\[SRLTEST\] RESULT .*scenario=$harness" "$LOG"; then
       outcome="result logged"; break
     fi
     sleep 2
@@ -419,23 +885,20 @@ run_scenario() {
   if [ -n "$killed" ]; then problems="the game didn't quit by itself"
   elif [ "$status" -ne 0 ]; then problems="the game quit with status $status"
   fi
-  if ! grep -qF -- "-srltestrun=$run_id" "$LOG" 2>/dev/null; then
+  if ! log_grep -qF -- "-srltestrun=$run_id" "$LOG" 2>/dev/null; then
     problems="${problems:+$problems; }no log from this launch"
   elif ! cp "$LOG" "$result"; then
     problems="${problems:+$problems; }could not copy the log"
   else
-    grep -E '\[SRLTEST\] (TEST|RESULT)' "$result" | sed -E 's/^.*\[SRLTEST\] /  /' | cut -c1-300
-    skip_reason=$(grep -m1 "\[SRLTEST\] RESULT SKIP scenario=$harness : " "$result" | sed -E 's/^.*\[SRLTEST\] RESULT SKIP scenario=[^ ]+ : //')
+    log_grep -E '\[SRLTEST\] (TEST|RESULT)' "$result" | LC_ALL=C sed -E 's/^.*\[SRLTEST\] /  /' | LC_ALL=C cut -c1-300
+    skip_reason=$(log_grep -m1 "\[SRLTEST\] RESULT SKIP scenario=$harness : " "$result" | LC_ALL=C sed -E 's/^.*\[SRLTEST\] RESULT SKIP scenario=[^ ]+ : //')
     # A skipped scenario says so before it does anything, so what else is in the log doesn't count.
     if [ -n "$skip_reason" ] && [ -z "$problems" ]; then return 3; fi
-    grep -q "\[SRLTEST\] RESULT PASS .*scenario=$harness" "$result" || problems="${problems:+$problems; }no RESULT PASS"
+    log_grep -q "\[SRLTEST\] RESULT PASS .*scenario=$harness" "$result" || problems="${problems:+$problems; }no RESULT PASS"
     # The prerequisite check fails a run whose mods didn't all load, whatever the scenario logs after it.
-    ! grep -q "\[SRLTEST\] RESULT FAIL .*scenario=$harness" "$result" || problems="${problems:+$problems; }RESULT FAIL"
-    errors=$(grep -E "$ERROR_RECORD" "$result" | grep -cvE "$(expected_errors "$scenario")")
-    if [ "$errors" -gt 0 ]; then
-      problems="${problems:+$problems; }$errors error record(s) in the log"
-      grep -E "$ERROR_RECORD" "$result" | grep -vE "$(expected_errors "$scenario")" | head -n 5 | sed -E 's/^[^ ]+ [^ ]+ +/  log: /' | cut -c1-300
-    fi
+    ! log_grep -q "\[SRLTEST\] RESULT FAIL .*scenario=$harness" "$result" || problems="${problems:+$problems; }RESULT FAIL"
+    check_error_records "$scenario" "$result"
+    [ -z "$error_summary" ] || problems="${problems:+$problems; }$error_summary"
   fi
   [ -z "$problems" ] || { echo "  FAIL: $problems"; return 1; }
 }

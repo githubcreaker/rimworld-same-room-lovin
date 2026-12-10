@@ -314,6 +314,12 @@ namespace SRLTest
         private static FieldInfo SettingsField(string name) =>
             GenTypes.GetTypeInAnyAssembly("SameRoomLovin.SRL_Settings").GetField(name, BindingFlags.NonPublic | BindingFlags.Static);
 
+        // Whether the mod's settings page keeps a scroll position and its height. A build from before the page
+        // scrolled has neither; the checks on scrolling then fail and the others still run.
+        private static bool CanScroll => SettingsField("scrollPosition") != null && SettingsField("contentHeight") != null;
+
+        private const string NoScroll = "this build's settings page keeps no scroll position or height (SRL_Settings.scrollPosition, contentHeight), so it can't scroll";
+
         // Asks the page to scroll far past its end; the scroll view keeps it within the page.
         private static void ScrollFarDown() => SettingsField("scrollPosition").SetValue(null, new UnityEngine.Vector2(0f, 99999f));
 
@@ -334,7 +340,7 @@ namespace SRLTest
             }
             else if (uiFrames == 60)
             {
-                ScrollFarDown();
+                if (CanScroll) ScrollFarDown();
             }
             else if (uiFrames == 90)
             {
@@ -344,16 +350,16 @@ namespace SRLTest
             else if (uiFrames == 150)
             {
                 bool open = Find.WindowStack.IsOpen(dialog);
-                pageHeight = (float)SettingsField("contentHeight").GetValue(null);
+                pageHeight = CanScroll ? (float)SettingsField("contentHeight").GetValue(null) : 0f;
                 // Dialog_ModSettings gives the page its inner rectangle below a 40-unit title, above the close button.
                 pageRoom = dialog.Inner.height - 40f - Window.CloseButSize.y;
-                pageScroll = Scroll();
+                pageScroll = CanScroll ? Scroll() : 0f;
                 Find.WindowStack.TryRemove(dialog, doCloseSound: false);
                 int errors = ErrorCount() - uiErrorBaseline;
                 Outcome("settings-page", open && dialog.Drawn > 0 && errors == 0, "settings dialog " + (open ? "was open" : "was NOT open")
                     + " for 150 frames; its contents were drawn " + dialog.Drawn + " time(s); errors while drawing it=" + errors);
-                Outcome("settings-page-fits", pageHeight > 200f && pageHeight < pageRoom && pageScroll == 0f,
-                    "the page is " + pageHeight.ToString("0.#") + " units tall in " + pageRoom.ToString("0.#") + " units of room (more than 200, and less than the room, expected); "
+                Outcome("settings-page-fits", CanScroll && pageHeight > 200f && pageHeight < pageRoom && pageScroll == 0f, !CanScroll ? NoScroll
+                    : "the page is " + pageHeight.ToString("0.#") + " units tall in " + pageRoom.ToString("0.#") + " units of room (more than 200, and less than the room, expected); "
                     + "asked to scroll far down, it is at " + pageScroll.ToString("0.#") + " (0 expected: nothing to scroll)");
                 uiErrorBaseline = ErrorCount();
                 shortWindow = new ShortSettingsWindow(SrlMod());
@@ -361,7 +367,7 @@ namespace SRLTest
             }
             else if (uiFrames == 210)
             {
-                ScrollFarDown();
+                if (CanScroll) ScrollFarDown();
             }
             else if (uiFrames == 240)
             {
@@ -371,18 +377,27 @@ namespace SRLTest
             else if (uiFrames == 300)
             {
                 bool open = Find.WindowStack.IsOpen(shortWindow);
-                float height = (float)SettingsField("contentHeight").GetValue(null);
-                float scroll = Scroll();
-                // AdjustRectsForScrollView takes 6 units off the top and the bottom of a page that scrolls.
-                float bottom = height - (shortWindow.Inner.height - 12f);
                 Find.WindowStack.TryRemove(shortWindow, doCloseSound: false);
                 int errors = ErrorCount() - uiErrorBaseline;
-                // Back to the top, for the page's next showing.
-                SettingsField("scrollPosition").SetValue(null, UnityEngine.Vector2.zero);
-                Outcome("settings-page-scrolls", open && shortWindow.Drawn > 0 && height == pageHeight && bottom > 0f && Math.Abs(scroll - bottom) < 1f && errors == 0,
-                    "in a window " + shortWindow.Inner.height.ToString("0.#") + " units tall inside (drawn " + shortWindow.Drawn + " time(s)), the page is " + height.ToString("0.#")
-                    + " units tall (" + pageHeight.ToString("0.#") + " expected, as in the settings window); asked to scroll far down, it is at " + scroll.ToString("0.#")
-                    + " (" + bottom.ToString("0.#") + " expected: its last row at the bottom); errors while drawing it=" + errors);
+                if (!CanScroll)
+                {
+                    Outcome("settings-page-scrolls", false, NoScroll + "; in a window " + shortWindow.Inner.height.ToString("0.#") + " units tall inside (drawn " + shortWindow.Drawn
+                        + " time(s)); errors while drawing it=" + errors);
+                }
+                else
+                {
+                    float height = (float)SettingsField("contentHeight").GetValue(null);
+                    float scroll = Scroll();
+                    // AdjustRectsForScrollView takes 6 units off the top and the bottom of a page that scrolls.
+                    float bottom = height - (shortWindow.Inner.height - 12f);
+                    // Back to the top, for the page's next showing.
+                    SettingsField("scrollPosition").SetValue(null, UnityEngine.Vector2.zero);
+                    // The scrollbar narrows the page, so a line that just fit may wrap: the page can be taller here.
+                    Outcome("settings-page-scrolls", open && shortWindow.Drawn > 0 && height >= pageHeight && bottom > 0f && Math.Abs(scroll - bottom) < 1f && errors == 0,
+                        "in a window " + shortWindow.Inner.height.ToString("0.#") + " units tall inside (drawn " + shortWindow.Drawn + " time(s)), the page is " + height.ToString("0.#")
+                        + " units tall (at least " + pageHeight.ToString("0.#") + " expected, its height in the settings window; the scrollbar may make a line wrap); asked to scroll far down, it is at "
+                        + scroll.ToString("0.#") + " (" + bottom.ToString("0.#") + " expected: its last row at the bottom); errors while drawing it=" + errors);
+                }
                 SetupOutdoor();
                 NextStage(Stage.OutdoorWait);
             }
