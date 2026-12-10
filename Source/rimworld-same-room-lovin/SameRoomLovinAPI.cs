@@ -116,7 +116,8 @@ namespace SameRoomLovin
         /// <summary>
         /// Adds a callback for the outcome of this mod's lovin'. It is called once for each pawn whose lovin' ends with
         /// the full outcome (the mood memory, the cooldown and a pregnancy roll), after that outcome, with the pawns it
-        /// got it with: its partner, or the members of its group it got the full outcome with. Lovin' between two
+        /// got it with: its partner, or the members of its group it got the full outcome with. That list is read-only and
+        /// shared with the other callbacks, so copy it to keep or change it. Lovin' between two
         /// pawns gives the outcome however it ends, interrupted or not, as vanilla's does; members who leave group
         /// lovin' early get no outcome and no call. It reports outcomes, not when lovin' starts or ends. It isn't called for vanilla's lovin' job, which lovers sharing a bed get unless
         /// Intimacy is active: a patch on vanilla's JobDriver_Lovin still covers those. Drafting or downing a pawn whose
@@ -152,7 +153,8 @@ namespace SameRoomLovin
 
         /// <summary>
         /// Whether <paramref name="def"/> is a lovin' job: vanilla's <c>Lovin</c>, or one of this mod's three
-        /// (<c>SRL_Lovin_Standard</c>, <c>SRL_Lovin_Group_Primary</c>, <c>SRL_Lovin_Group_Secondary</c>).
+        /// (<c>SRL_Lovin_Standard</c>, <c>SRL_Lovin_Group_Primary</c>, <c>SRL_Lovin_Group_Secondary</c>). Their names won't
+        /// change, so a mod that keeps its own list of jobs can also add them to it by name.
         /// </summary>
         public static bool IsLovinJob(JobDef def)
         {
