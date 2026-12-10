@@ -42,7 +42,11 @@ namespace SameRoomLovin
         /// <summary>Whether the patch is applied, so that this mod can be removed from a game at any time.</summary>
         internal static bool Active { get; private set; }
 
-        /// <summary>What one pawn's job tracker held before its save swapped in the Wait job, put back once it is written.</summary>
+        /// <summary>
+        /// What one pawn's job tracker held before its save swapped in the Wait job, put back once it is written. Harmony
+        /// keeps one for each call to ExposeData, passed from the prefix to the finalizer, so that a pawn's jobs saved
+        /// while another pawn's are being written put back only their own.
+        /// </summary>
         private sealed class Swapped
         {
             public Pawn_JobTracker tracker;
@@ -54,8 +58,6 @@ namespace SameRoomLovin
             public bool expireRequiresEnemiesNearby;
             public TargetIndex intervalScalingTarget;
         }
-
-        private static Swapped swapped;
 
         static SRL_JobSaving()
         {
@@ -106,15 +108,16 @@ namespace SameRoomLovin
 
         /// <summary>
         /// Saving: for a pawn in this mod's lovin', writes this mod's part of the job in the extra entry, then swaps in the
-        /// Wait job for the game to write. Anything that goes wrong before the swap leaves the job to be saved as before.
+        /// Wait job for the game to write. Anything that goes wrong before the swap, including an extra entry that can't
+        /// be written, leaves the job to be saved as before.
         /// </summary>
-        private static void BeforeExposeData(Pawn_JobTracker __instance)
+        private static void BeforeExposeData(Pawn_JobTracker __instance, out Swapped __state)
         {
+            __state = null;
             if (Scribe.mode != LoadSaveMode.Saving)
             {
                 return;
             }
-            PutBack();
             Job job = __instance.curJob;
             JobDriver driver = __instance.curDriver;
             if (!IsThisModsJob(job) || driver == null)
@@ -139,23 +142,24 @@ namespace SameRoomLovin
             int expiryInterval = job.expiryInterval;
             bool checkOverrideOnExpire = job.checkOverrideOnExpire, expireRequiresEnemiesNearby = job.expireRequiresEnemiesNearby;
             TargetIndex intervalScalingTarget = job.intervalScalingTarget;
-            if (Scribe.EnterNode(EntryName))
+            if (!Scribe.EnterNode(EntryName))
             {
-                try
-                {
-                    Scribe_Defs.Look(ref def, "def");
-                    Scribe_Values.Look(ref expiryInterval, "expiryInterval", -1, forceSave: true);
-                    Scribe_Values.Look(ref checkOverrideOnExpire, "checkOverrideOnExpire");
-                    Scribe_Values.Look(ref expireRequiresEnemiesNearby, "expireRequiresEnemiesNearby");
-                    Scribe_Values.Look(ref intervalScalingTarget, "intervalScalingTarget");
-                    Scribe_Deep.Look(ref driver, "driver");
-                }
-                finally
-                {
-                    Scribe.ExitNode();
-                }
+                return;
             }
-            swapped = new Swapped
+            try
+            {
+                Scribe_Defs.Look(ref def, "def");
+                Scribe_Values.Look(ref expiryInterval, "expiryInterval", -1, forceSave: true);
+                Scribe_Values.Look(ref checkOverrideOnExpire, "checkOverrideOnExpire");
+                Scribe_Values.Look(ref expireRequiresEnemiesNearby, "expireRequiresEnemiesNearby");
+                Scribe_Values.Look(ref intervalScalingTarget, "intervalScalingTarget");
+                Scribe_Deep.Look(ref driver, "driver");
+            }
+            finally
+            {
+                Scribe.ExitNode();
+            }
+            __state = new Swapped
             {
                 tracker = __instance, job = job, def = job.def, driver = __instance.curDriver, expiryInterval = job.expiryInterval,
                 checkOverrideOnExpire = job.checkOverrideOnExpire, expireRequiresEnemiesNearby = job.expireRequiresEnemiesNearby,
@@ -222,20 +226,18 @@ namespace SameRoomLovin
         }
 
         /// <summary>Saving: puts the pawn's job back as it was once the game has written it, even if writing it threw.</summary>
-        private static Exception FinallyAfterExposeData(Exception __exception)
+        private static Exception FinallyAfterExposeData(Exception __exception, Swapped __state)
         {
-            PutBack();
+            PutBack(__state);
             return __exception;
         }
 
-        private static void PutBack()
+        private static void PutBack(Swapped s)
         {
-            Swapped s = swapped;
             if (s == null)
             {
                 return;
             }
-            swapped = null;
             s.job.def = s.def;
             s.job.expiryInterval = s.expiryInterval;
             s.job.checkOverrideOnExpire = s.checkOverrideOnExpire;

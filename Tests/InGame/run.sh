@@ -43,12 +43,15 @@ Scenarios (all of them when none is given):
                    pleasure pulse check)
   departures       lovers 14 or younger, pawns told to leave when their quest ends, guests and slaves (needs
                    Ideology, else skipped) as partners, and lovers whose quest ends, who leave the map or die
-                   during lovin', with a save and reload
+                   during lovin', with a save and reload; a pair whose partner's job names someone else or whose
+                   partner didn't load; group partners whose job names someone else as their starter, or
+                   another group's; and a pair and a group loaded mid-lovin' from a save made to look older
   scale            a large colony: times the room search and the job giver in a 60-bed barracks of 30
                    couples, on and off lovin' cooldown
   settings         the settings page, defaults, saving, translations, diagnostics
   german           the settings scenario in German, with a test-only translation of one key
-  compat           vanilla's job for shared beds; cooldown and job giver patches (needs Harmony)
+  compat           vanilla's job for shared beds; cooldown and job giver patches; beds that list
+                   a pawn twice, or overlap (needs Harmony)
   reservations     reservations during group lovin': beds, partners who leave, the starter, and a save and
                    reload of a group as v1.4.0 saved it (needs Harmony)
   ideology         Ideology's physical love precepts: who can have lovin' and who can join a group (needs

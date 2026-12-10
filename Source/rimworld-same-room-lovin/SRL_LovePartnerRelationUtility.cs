@@ -69,11 +69,25 @@ namespace SameRoomLovin
                 }
                 foreach (Pawn curOccupant in bed.CurOccupants)
                 {
-                    if (curOccupant == pawn)
+                    // Another mod's bed can list a pawn more than once, as a bunk bed with several sleeping slots on one
+                    // cell might. A lover found already is skipped.
+                    if (curOccupant == pawn || curOccupants.ContainsKey(curOccupant))
                     {
                         continue;
                     }
-                    string loverRuledOut = WhyLoverRuledOut(pawn, curOccupant, out float mtbHours) ?? SRL_Ideoligions.WhyRuledOut(pawn, building_Bed, curOccupant, bed, inGroup: false);
+                    string loverRuledOut = WhyLoverRuledOut(pawn, curOccupant, out float mtbHours);
+                    // A bed lists whoever lies on its sleeping spots, so another mod's beds that overlap can each list a
+                    // pawn lying where they meet. A lover counts from the bed the game says it lies in, the one its
+                    // lovin' job uses.
+                    if (loverRuledOut != NotALover)
+                    {
+                        Building_Bed loverBed = curOccupant.CurrentBed();
+                        if (loverBed != null && loverBed != bed)
+                        {
+                            continue;
+                        }
+                    }
+                    loverRuledOut = loverRuledOut ?? SRL_Ideoligions.WhyRuledOut(pawn, building_Bed, curOccupant, bed, inGroup: false);
                     if (loverRuledOut == null)
                     {
                         if (curOccupants.Count == 0)

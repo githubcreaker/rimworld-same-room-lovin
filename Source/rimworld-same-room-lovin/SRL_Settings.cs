@@ -212,7 +212,10 @@ namespace SameRoomLovin
         /// </summary>
         public override void ExposeData()
         {
-            Scribe_Values.Look(ref groupChance, "SRL_group_chance");
+            // 0, not the 5 the field starts at. Every version of this mod has saved the chance this way, which leaves the
+            // entry out at 0, so a settings file without it is one where the player chose 0%. With no settings file at
+            // all, nothing is loaded and the chance stays 5%.
+            Scribe_Values.Look(ref groupChance, "SRL_group_chance", defaultValue: 0);
             Scribe_Values.Look(ref groupOutcomes, "SRL_group_outcomes", GroupOutcomeMode.Everyone);
             Scribe_Values.Look(ref outdoorBeds, "SRL_outdoor_beds", OutdoorBedsMode.AnyDistance);
             Scribe_Values.Look(ref ideoligions, "SRL_ideoligions", IdeoligionMode.Ignore);

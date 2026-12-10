@@ -254,10 +254,11 @@ namespace SRLTest
             DebugSettings.alwaysDoLovin = false;
             runErrorBaseline = ErrorCount();
             string groupDefault = GetSetting("groupOutcomes"), outdoorDefault = GetSetting("outdoorBeds"), diagDefault = GetSetting("diagnosticLogging");
-            string ideoDefault = GetSetting("ideoligions"), penaltiesDefault = GetSetting("noPreceptPenalties");
-            Outcome("settings-defaults", groupDefault == "Everyone" && outdoorDefault == "AnyDistance" && diagDefault == "False" && ideoDefault == "Ignore" && penaltiesDefault == "False",
+            string ideoDefault = GetSetting("ideoligions"), penaltiesDefault = GetSetting("noPreceptPenalties"), chanceDefault = GetSetting("groupChance");
+            Outcome("settings-defaults", groupDefault == "Everyone" && outdoorDefault == "AnyDistance" && diagDefault == "False" && ideoDefault == "Ignore" && penaltiesDefault == "False"
+                                         && chanceDefault == "5",
                 "with no saved settings, groupOutcomes=" + groupDefault + " outdoorBeds=" + outdoorDefault + " diagnosticLogging=" + diagDefault + " ideoligions=" + ideoDefault
-                + " noPreceptPenalties=" + penaltiesDefault + " (expected Everyone, AnyDistance, False, Ignore, False)");
+                + " noPreceptPenalties=" + penaltiesDefault + " groupChance=" + chanceDefault + " (expected Everyone, AnyDistance, False, Ignore, False, 5)");
             // The settings page's text comes from Languages/<language>/Keyed. A German run uses a test-only German file
             // that translates only SRL_GroupChance, so the other keys must fall back to English.
             List<string> srlKeys = LanguageDatabase.defaultLanguage.keyedReplacements.Keys.Where(k => k.StartsWith("SRL_")).ToList();
@@ -680,6 +681,27 @@ namespace SRLTest
                         Outcome("settings-saved", written && readGroup == "LoversOnly" && readOutdoor == "WithinMediumDistance" && readIdeo == "AvoidPenalizedLovin" && readPenalties == "True",
                             "written to " + Path.GetFileName(file) + "=" + written + "; read back groupOutcomes=" + readGroup + " outdoorBeds=" + readOutdoor + " ideoligions=" + readIdeo
                             + " noPreceptPenalties=" + readPenalties);
+                        // The group chance's entry is left out at 0%, not at the 5% it starts at, as every version of the mod
+                        // wrote it: a file without the entry, such as one an earlier version wrote for a player who chose
+                        // 0%, must load as 0%. 5% is written and loads as 5%. Each read starts from another value.
+                        SettingField("groupChance").SetValue(null, 0);
+                        mod.WriteSettings();
+                        string atZero = File.ReadAllText(file);
+                        bool zeroLeftOut = !atZero.Contains("SRL_group_chance");
+                        File.WriteAllText(file, System.Text.RegularExpressions.Regex.Replace(atZero, @"\s*<SRL_group_chance>[^<]*</SRL_group_chance>", ""));
+                        SettingField("groupChance").SetValue(null, 37);
+                        typeof(LoadedModManager).GetMethod("ReadModSettings").MakeGenericMethod(ModType("SameRoomLovin.SRL_Settings")).Invoke(null, new object[] { mod.Content.FolderName, mod.GetType().Name });
+                        string zeroRead = GetSetting("groupChance");
+                        SettingField("groupChance").SetValue(null, 5);
+                        mod.WriteSettings();
+                        bool fiveWritten = File.ReadAllText(file).Contains("<SRL_group_chance>5</SRL_group_chance>");
+                        SettingField("groupChance").SetValue(null, 37);
+                        typeof(LoadedModManager).GetMethod("ReadModSettings").MakeGenericMethod(ModType("SameRoomLovin.SRL_Settings")).Invoke(null, new object[] { mod.Content.FolderName, mod.GetType().Name });
+                        string fiveRead = GetSetting("groupChance");
+                        SettingField("groupChance").SetValue(null, 5);
+                        Outcome("group-chance-saved", zeroLeftOut && zeroRead == "0" && fiveWritten && fiveRead == "5",
+                            "at 0% the file " + (zeroLeftOut ? "leaves the entry out" : "has the entry") + " (expected left out); a file without it read back as " + zeroRead + "% (expected 0%); at 5% the entry "
+                            + (fiveWritten ? "is written" : "is NOT written") + ", read back as " + fiveRead + "% (expected 5%)");
                         SetSetting("groupOutcomes", "GroupOutcomeMode", "Everyone");
                         SetSetting("outdoorBeds", "OutdoorBedsMode", "AnyDistance");
                         SetSetting("ideoligions", "IdeoligionMode", "Ignore");

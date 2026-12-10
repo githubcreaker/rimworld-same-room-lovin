@@ -33,11 +33,24 @@ namespace SameRoomLovin
         /// </summary>
         private bool lovinStarted;
 
+        /// <summary>
+        /// The partner this pawn's lovin' started with, for its outcomes. Another mod could change the job's target while
+        /// it runs; the lovin' then ends, with this partner. Saved, so a change made after loading is caught too. A save
+        /// made before it was saved has none; the job's target is then that partner, taken as the job finishes loading,
+        /// before anything can change it.
+        /// </summary>
+        private Pawn lovinPartner;
+
         public override void ExposeData()
         {
             base.ExposeData();
             Scribe_Values.Look(ref ticksLeft, "ticksLeft", 0);
             Scribe_Values.Look(ref lovinStarted, "lovinStarted", defaultValue: true);
+            Scribe_References.Look(ref lovinPartner, "lovinPartner");
+            if (Scribe.mode == LoadSaveMode.PostLoadInit && lovinPartner == null)
+            {
+                lovinPartner = job?.GetTarget(PartnerInd).Thing as Pawn;
+            }
         }
 
         public override bool TryMakePreToilReservations(bool errorOnFailed)
@@ -148,6 +161,8 @@ namespace SameRoomLovin
                     }
                     lovinStarted = true;
                     partnerDriver.lovinStarted = true;
+                    lovinPartner = partner;
+                    partnerDriver.lovinPartner = pawn;
                     float longer = SRL_ModHooks.LovinDurationFactor(pawn, new[] { partner });
                     ticksLeft = (int)(SRL_LovinUtility.RandomLovinDurationTicks() * longer);
                     if (SRL_Diagnostics.Enabled)
@@ -171,7 +186,8 @@ namespace SameRoomLovin
             toil.defaultCompleteMode = ToilCompleteMode.Instant;
             yield return toil;
             Toil toil2 = Toils_LayDown.LayDown(BedInd, hasBed: true, lookForOtherJobs: false, canSleep: false, gainRestAndHealth: false);
-            toil2.FailOn(() => Partner.CurJob == null || Partner.CurJob.def != SRL_JobDefOf.SRL_Lovin_Standard);
+            // The partner's side of this lovin': its pair job, with this pawn.
+            toil2.FailOn(() => Partner.CurJob == null || Partner.CurJob.def != SRL_JobDefOf.SRL_Lovin_Standard || Partner.CurJob.targetA.Thing != pawn);
             toil2.AddPreTickAction(delegate
             {
                 ticksLeft--;
@@ -186,10 +202,13 @@ namespace SameRoomLovin
             });
             toil2.AddFinishAction(delegate
             {
-                if (lovinStarted && !outcomesGiven)
+                // No outcomes with a partner who isn't there: one that failed to load (its race's mod removed, say)
+                // loads as no target, and this job ends at its first tick.
+                Pawn partner = lovinPartner ?? Partner;
+                if (lovinStarted && !outcomesGiven && partner != null)
                 {
                     outcomesGiven = true;
-                    SRL_LovinUtility.ApplyLovinOutcome(pawn, Partner);
+                    SRL_LovinUtility.ApplyLovinOutcome(pawn, partner);
                 }
             });
             toil2.socialMode = RandomSocialMode.Off;
@@ -677,7 +696,8 @@ namespace SameRoomLovin
                 }
                 groupEnded = true;
                 // The group as it ends: this pawn and the partners still taking part. Each of those partners gets
-                // this final list in its own job, so a partner who left early counts for nobody.
+                // this final list in its own job and is marked as counted, so a partner who left early counts for
+                // nobody and gets no outcomes itself.
                 List<Pawn> active = ActivePartners();
                 if (SRL_Diagnostics.Enabled)
                 {
@@ -692,6 +712,7 @@ namespace SameRoomLovin
                 foreach (Pawn partner in active)
                 {
                     partner.CurJob.targetQueueA = new List<LocalTargetInfo>(finalGroup);
+                    ((JobDriver_Lovin_Group_Secondary)partner.jobs.curDriver).inFinalGroup = true;
                 }
                 SRL_LovinUtility.ApplyGroupLovinOutcomes(pawn, active, starter: true);
             });
@@ -745,6 +766,16 @@ namespace SameRoomLovin
         /// missing: v1.4.0 and earlier bonded at the start.
         /// </summary>
         private bool arrived;
+
+        /// <summary>
+        /// Whether the starter counted this pawn in the group as it ended. Only then does this pawn get its outcomes, so
+        /// it and the starter agree on who took part. The starter counts a partner by its job's target, which another mod
+        /// could change while the lovin' goes on; this pawn then leaves at its next tick, with outcomes only if the group
+        /// ended before the change. Saved, and true when missing, as in saves made before it was saved. As the job
+        /// finishes loading, it is set back to false while the starter still leads a group with this pawn in it, so only
+        /// a group that had ended before the save counts this pawn.
+        /// </summary>
+        internal bool inFinalGroup;
 
         /// <summary>Whether <paramref name="member"/> has reached its bed for the group lovin' it is in.</summary>
         internal static bool ReachedBed(Pawn member)
@@ -814,6 +845,11 @@ namespace SameRoomLovin
             Scribe_Values.Look(ref ticksLeft, "ticksLeft", 0);
             Scribe_Values.Look(ref groupStarted, "groupStarted", defaultValue: true);
             Scribe_Values.Look(ref arrived, "arrived", defaultValue: true);
+            Scribe_Values.Look(ref inFinalGroup, "inFinalGroup", defaultValue: true);
+            if (Scribe.mode == LoadSaveMode.PostLoadInit && InitiatorStillLeading())
+            {
+                inFinalGroup = false;
+            }
         }
 
         public override bool TryMakePreToilReservations(bool errorOnFailed)
@@ -824,13 +860,29 @@ namespace SameRoomLovin
         }
 
         /// <summary>
-        /// Whether the starter still leads the group lovin': its job is still the group's, and the group hasn't ended
-        /// (see <see cref="JobDriver_Lovin_Group_Primary.groupEnded"/>).
+        /// Whether the starter still leads the group lovin' with this pawn in it: its job is still the group's, the group
+        /// hasn't ended (see <see cref="JobDriver_Lovin_Group_Primary.groupEnded"/>), and its partners include this pawn.
+        /// Another mod could make this job name the starter of another group, which never took this pawn in.
         /// </summary>
         private bool InitiatorStillLeading()
         {
-            return initiator != null && initiator.CurJob != null && initiator.CurJob.def == SRL_JobDefOf.SRL_Lovin_Group_Primary
-                   && !(initiator.jobs.curDriver is JobDriver_Lovin_Group_Primary leader && leader.groupEnded);
+            Pawn starter = initiator;
+            Job starterJob = starter?.CurJob;
+            if (starterJob == null || starterJob.def != SRL_JobDefOf.SRL_Lovin_Group_Primary || starterJob.targetQueueA == null
+                || (starter.jobs.curDriver is JobDriver_Lovin_Group_Primary leader && leader.groupEnded))
+            {
+                return false;
+            }
+            // Checked every tick, so it builds no list.
+            List<LocalTargetInfo> partners = starterJob.targetQueueA;
+            for (int i = 0; i < partners.Count; i++)
+            {
+                if (partners[i].Pawn == pawn)
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         /// <summary>Everyone else in the group. Jobs from older saves have no list; for those it is just the starter.</summary>
@@ -922,9 +974,9 @@ namespace SameRoomLovin
             toil2.AddFinishAction(delegate
             {
                 // Leaving while the starter still leads is leaving early: no outcomes for this pawn, and the starter
-                // leaves it out of the final group, so no one else gets any with it either. A group that never started
-                // gives none.
-                if (!groupStarted || InitiatorStillLeading() || outcomesGiven)
+                // leaves it out of the final group, so no one else gets any with it either. Nor for a pawn the starter
+                // didn't count as the group ended (see inFinalGroup). A group that never started gives none.
+                if (!groupStarted || InitiatorStillLeading() || outcomesGiven || !inFinalGroup)
                 {
                     return;
                 }

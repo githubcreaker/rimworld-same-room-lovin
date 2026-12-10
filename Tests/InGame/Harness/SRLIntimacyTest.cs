@@ -92,6 +92,23 @@ namespace SRLTest
         public static bool Any(string method) => calls.Any(c => c.method == method);
     }
 
+    // Stands in for Intimacy's CommonChecks in the intimacy scenario's check of that class failing to load: its static
+    // constructor always throws, so reading its field and calling its TryGainIntimacy both fail, as they would with
+    // Intimacy's own class.
+    public static class ThrowingIntimacyChecks
+    {
+        public static float intimacyFromLovin = 0.5f;
+
+        static ThrowingIntimacyChecks()
+        {
+            throw new InvalidOperationException("srltest: this class's static constructor always throws");
+        }
+
+        public static void TryGainIntimacy(Pawn pawn, float amount)
+        {
+        }
+    }
+
     // Intimacy hooks: with Intimacy active, lovers sharing a bed get this mod's own lovin' job; every lovin' raises
     // Intimacy's need once per pawn, leaves pregnancy to Intimacy's roll (once per pair, contraceptives and its chance
     // setting), and pawns Intimacy never lets have lovin' (asexual) get none. Needs Harmony and Intimacy loaded before
@@ -456,12 +473,72 @@ namespace SRLTest
                         Outcome("diagnostics-outcome-lines", missing.Count == 0,
                             (missing.Count == 0 ? "each outcome line reports the Intimacy need change and Intimacy's pregnancy roll" : string.Join(" | ", missing))
                             + "; e.g. " + LastDiag(lines[2].line) + " || " + LastDiag(lines[4].line));
+                        CheckFailingChecksClass();
                         List<string> runErrors = Errors().Skip(runErrorBaseline).Select(m => m.text.Split('\n')[0]).ToList();
                         Outcome("no-errors", runErrors.Count == 0, runErrors.Count + " error(s) logged during the run" + (runErrors.Count == 0 ? "" : ": " + string.Join(" | ", runErrors.Take(5))));
                     }
                     Finish("all stages ran");
                     return;
             }
+        }
+
+        // The mod reads Intimacy's CommonChecks.intimacyFromLovin through reflection, and the first read runs that class's
+        // static constructor, at startup from the mod's own static initializers. With the field's type checked, only that
+        // constructor failing makes the read fail, and then TryGainIntimacy, on the same class, fails too. Shown with both
+        // of the mod's hooks pointed at a class of the harness's whose static constructor always throws: the read is
+        // turned off with one warning, which says the usual amount will be tried, and that amount is used; then a lovin'
+        // outcome turns the need hook off with its own warning, raises nothing and throws nothing. Both hooks and the
+        // status line are put back after.
+        private void CheckFailingChecksClass()
+        {
+            Type hooks = ModType("SameRoomLovin.SRL_ModHooks");
+            const BindingFlags Hidden = BindingFlags.NonPublic | BindingFlags.Static;
+            FieldInfo gainField = hooks.GetField("intimacyGainField", Hidden) ?? throw new Exception("SRL_ModHooks.intimacyGainField not found");
+            MethodInfo gainOf = hooks.GetMethod("IntimacyGainFromLovin", Hidden) ?? throw new Exception("SRL_ModHooks.IntimacyGainFromLovin not found");
+            MethodInfo giveOutcome = hooks.GetMethod("GiveIntimacyOutcome", Hidden) ?? throw new Exception("SRL_ModHooks.GiveIntimacyOutcome not found");
+            FieldInfo hook = hooks.GetField("intimacyGain", Hidden) ?? throw new Exception("SRL_ModHooks.intimacyGain not found");
+            FieldInfo status = hooks.GetField("intimacyStatus", Hidden) ?? throw new Exception("SRL_ModHooks.intimacyStatus not found");
+            float usual = (float)hooks.GetField("IntimacyDefaultGainFromLovin").GetValue(null);
+            FieldInfo throwingField = typeof(ThrowingIntimacyChecks).GetField(nameof(ThrowingIntimacyChecks.intimacyFromLovin));
+            // Making the delegate doesn't run the class's static constructor; calling it does.
+            Action<Pawn, float> throwingGain = ThrowingIntimacyChecks.TryGainIntimacy;
+            object originalField = gainField.GetValue(null), originalHook = hook.GetValue(null), originalStatus = status.GetValue(null);
+            string problem = null, outcome = null;
+            float first = -1f, second = -1f;
+            bool readOff = false, hookOff = false;
+            int gainsBefore = IntimacyWatch.Of("TryGainIntimacy", a, "srl").Count;
+            SRLLogMark mark = new SRLLogMark();
+            gainField.SetValue(null, throwingField);
+            hook.SetValue(null, throwingGain);
+            try
+            {
+                first = (float)gainOf.Invoke(null, null);
+                second = (float)gainOf.Invoke(null, null);
+                readOff = gainField.GetValue(null) == null;
+                // At the end of lovin'.
+                outcome = (string)giveOutcome.Invoke(null, new object[] { a });
+                hookOff = hook.GetValue(null) == null;
+            }
+            catch (Exception ex)
+            {
+                Exception inner = ex is TargetInvocationException && ex.InnerException != null ? ex.InnerException : ex;
+                problem = inner.GetType().Name + ": " + inner.Message;
+            }
+            finally
+            {
+                gainField.SetValue(null, originalField);
+                hook.SetValue(null, originalHook);
+                status.SetValue(null, originalStatus);
+            }
+            // The warning says the usual amount will be tried, not that it is added: the need hook says whether it was.
+            string tries = "will try to raise the Intimacy need by " + usual.ToStringPercent() + " instead";
+            int readWarnings = mark.Count(m => m.type == LogMessageType.Warning && m.text.Contains("CommonChecks.intimacyFromLovin") && m.text.Contains(tries));
+            int hookWarnings = mark.Count(m => m.type == LogMessageType.Warning && m.text.Contains("Intimacy's Intimacy need hook failed and is turned off"));
+            int gains = IntimacyWatch.Of("TryGainIntimacy", a, "srl").Count - gainsBefore;
+            Outcome("failing-checks-class", problem == null && first == usual && second == usual && readOff && readWarnings == 1 && hookOff && hookWarnings == 1 && gains == 0,
+                (problem != null ? "threw " + problem + "; " : "") + "read twice: " + first + " and " + second + " (" + usual + " expected), read turned off=" + readOff + ", "
+                + readWarnings + " warning(s) saying it " + tries + " (1 expected); then " + a.LabelShort + "'s outcome: \"" + outcome + "\", need hook turned off=" + hookOff + ", " + hookWarnings
+                + " warning(s) (1 expected), Intimacy's gain called " + gains + " time(s) (none expected)");
         }
 
         private void Finish(string reason)

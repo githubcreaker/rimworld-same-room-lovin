@@ -29,6 +29,15 @@ namespace SameRoomLovin
         /// </summary>
         private static readonly Dictionary<int, (string text, float mtbHours)> lastRoomCheck = new Dictionary<int, (string text, float mtbHours)>();
 
+        /// <summary>
+        /// Forgets the room checks logged so far, so that each is logged again: for the report, and for each save loaded
+        /// or new colony, whose pawns can have the same IDs as before.
+        /// </summary>
+        internal static void ForgetRoomChecks()
+        {
+            lastRoomCheck.Clear();
+        }
+
         public static void Write(string text)
         {
             Log.Message(Prefix + text);
@@ -65,9 +74,16 @@ namespace SameRoomLovin
             return job == null ? "doing nothing" : "doing " + DefName(job.def);
         }
 
-        /// <summary>A def's name, and the mod it comes from unless that is the base game.</summary>
+        /// <summary>
+        /// A job's def name, and the mod it comes from unless that is the base game. A saved job whose def didn't load
+        /// (removed with its mod) has none until the game ends it.
+        /// </summary>
         public static string DefName(Def def)
         {
+            if (def == null)
+            {
+                return "an unknown job";
+            }
             ModContentPack mod = def.modContentPack;
             return mod == null || mod.IsCoreMod ? def.defName : def.defName + " (from " + mod.Name + ")";
         }
@@ -306,7 +322,7 @@ namespace SameRoomLovin
         /// </summary>
         public static void Report()
         {
-            lastRoomCheck.Clear();
+            ForgetRoomChecks();
             StringBuilder text = new StringBuilder(Prefix + "Diagnostic report. Diagnostic logging is on; turn it off in the mod settings when done.\n");
             bool problem = false;
             try

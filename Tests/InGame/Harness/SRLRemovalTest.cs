@@ -5,6 +5,7 @@ using System.Linq;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using System.Xml;
+using HarmonyLib;
 using RimWorld;
 using Verse;
 using Verse.AI;
@@ -156,12 +157,54 @@ namespace SRLTest
         }
     }
 
+    // Hooks on the game's job saving for the removal scenario's checks of this mod's save patch, which do nothing unless
+    // one of those checks has set them: what a pawn's job tracker holds just before the game's own code would save it,
+    // and another pawn's jobs written while a pawn's job is being written.
+    internal static class SRLSaveWatch
+    {
+        // While set, the game's own code is skipped for this job tracker, and what it would have seen is kept in Seen.
+        public static Pawn_JobTracker SkipFor;
+        public static string Seen;
+        // While set, writing this job writes the jobs in Nested too, inside it.
+        public static Job NestIn;
+        public static Pawn_JobTracker Nested;
+        private static bool installed;
+
+        public static void Install()
+        {
+            if (installed) return;
+            installed = true;
+            Harmony harmony = new Harmony("srltest.removal");
+            harmony.Patch(AccessTools.Method(typeof(Pawn_JobTracker), nameof(Pawn_JobTracker.ExposeData)),
+                prefix: new HarmonyMethod(typeof(SRLSaveWatch), nameof(BeforeGameCode)) { priority = Priority.Last });
+            harmony.Patch(AccessTools.Method(typeof(Job), nameof(Job.ExposeData)), postfix: new HarmonyMethod(typeof(SRLSaveWatch), nameof(AfterJob)));
+        }
+
+        // The last prefix, so it runs after this mod's, just before the game's own code.
+        private static bool BeforeGameCode(Pawn_JobTracker __instance)
+        {
+            if (__instance != SkipFor) return true;
+            Seen = __instance.curJob?.def?.defName + "/" + __instance.curDriver?.GetType().Name;
+            return false;
+        }
+
+        private static void AfterJob(Job __instance)
+        {
+            if (__instance != NestIn || Scribe.mode != LoadSaveMode.Saving) return;
+            NestIn = null;
+            Nested.ExposeData();
+        }
+    }
+
     // Saving during lovin' with Harmony loaded, with diagnostic logging on. Lovers sharing a bed, a pair in separate beds
     // and a group of three are in lovin' when the game is saved. The save holds each pawn in this mod's lovin' as doing
     // the game's Wait job with its Wait driver, with this mod's def and driver in an extra entry, and names none of this
     // mod's jobs or drivers anywhere else; vanilla's lovin' in the shared bed is saved as usual. The live game is
-    // untouched by saving: the same jobs and drivers go on. Loaded with this mod, the jobs are put back with the same
-    // partners and run to the end. The save and a list of the lovers are left for removal-load. `-srltest=removal`.
+    // untouched by saving: the same jobs and drivers go on. Two more checks of the save patch follow, in the same frame:
+    // with no writer for the extra entry the job is saved as it is, not as a Wait job; and a lover's jobs saved while
+    // another lover's job is being written leave the other saved as a Wait job, with both put back after. Loaded with
+    // this mod, the jobs are put back with the same partners and run to the end. The save and a list of the lovers are
+    // left for removal-load. `-srltest=removal`.
     public class SRLRemovalTestComponent : GameComponent
     {
         private const string P = "[SRLTEST] ";
@@ -239,6 +282,8 @@ namespace SRLTest
                     GameDataSaveLoader.SaveGame(SRLRemovalShared.SaveName);
                     CheckLiveState();
                     CheckSaveFormat();
+                    CheckSaveWithoutWriter();
+                    CheckNestedSave();
                     File.WriteAllLines(ListPath(SaveName), Lovers.Select(p => ListLine(p, ModJob(p) ? "Wait" : p.CurJobDef.defName)));
                     NextStage(Stage.Continue);
                 }
@@ -283,6 +328,7 @@ namespace SRLTest
             runErrorBaseline = SRLRemovalShared.Errors().Count;
             string harmonyLine = HarmonyLine();
             bool shown = PrepareShown();
+            SRLSaveWatch.Install();
             Outcome("harmony-hook", harmonyLine.Contains("]: active") && !shown, harmonyLine + "; the setting \"Prepare to remove this mod\" is " + (shown ? "SHOWN" : "hidden") + " (expected hidden)");
 
             pawns.Clear();
@@ -422,6 +468,64 @@ namespace SRLTest
                 problems.Add("outside the extra entries: " + jobDefs + " mention(s) of this mod's job defs, classes " + string.Join(", ", classes) + " (expected none, and SRL_WorldComp once)");
             Outcome("save-format", problems.Count == 0,
                 (problems.Count == 0 ? "saved " : "") + string.Join("; ", seen) + (problems.Count == 0 ? "; outside the extra entries only SRL_WorldComp names this mod" : " | " + string.Join(" | ", problems)));
+        }
+
+        // Whether pawn p's job, def, expiry and driver are as they were before saving.
+        private static bool AsBefore(Pawn p)
+        {
+            Before was = before[p.thingIDNumber];
+            Job job = p.CurJob;
+            return job == was.job && job.loadID == was.loadID && job.def.defName == was.def && job.expiryInterval == was.expiry && p.jobs.curDriver == was.driver;
+        }
+
+        // The save patch when the game's saver is saving but has no writer, so the extra entry can't be written: the job
+        // is left to be saved as it is. The game's own code is skipped, as it would log that the writer is missing; the
+        // harness's last prefix records what it would have saved.
+        private void CheckSaveWithoutWriter()
+        {
+            Pawn p = Lovers.First(ModJob);
+            Before was = before[p.thingIDNumber];
+            SRLSaveWatch.Seen = null;
+            SRLSaveWatch.SkipFor = p.jobs;
+            try
+            {
+                Scribe.mode = LoadSaveMode.Saving;
+                p.jobs.ExposeData();
+            }
+            finally
+            {
+                SRLSaveWatch.SkipFor = null;
+                Scribe.saver.ForceStop();
+            }
+            string expected = was.def + "/" + was.driver.GetType().Name;
+            bool intact = AsBefore(p);
+            Outcome("save-without-writer", SRLSaveWatch.Seen == expected && intact && Scribe.mode == LoadSaveMode.Inactive,
+                "with no writer for the extra entry, the game's code would save " + p.LabelShort + "'s job as " + (SRLSaveWatch.Seen ?? "(nothing seen)") + " (expected " + expected
+                + ", the job as it is)" + (intact ? ", and it is as before" : "; changed: " + SRLRemovalShared.Describe(p)));
+        }
+
+        // One lover's jobs written while another lover's job is being written, as another mod's saving code could: each
+        // is saved as a Wait job with its own extra entry, and both are put back once written. The inner jobs are written
+        // inside the outer job's node.
+        private void CheckNestedSave()
+        {
+            Pawn[] mod = Lovers.Where(ModJob).ToArray();
+            Pawn outer = mod[0], inner = mod[1];
+            string xml;
+            SRLSaveWatch.NestIn = outer.CurJob;
+            SRLSaveWatch.Nested = inner.jobs;
+            try { xml = Scribe.saver.DebugOutputFor(outer.jobs); }
+            finally { SRLSaveWatch.NestIn = null; SRLSaveWatch.Nested = null; }
+            XmlDocument doc = new XmlDocument();
+            doc.LoadXml(xml);
+            XmlNode outerNode = doc.DocumentElement, innerNode = outerNode?["curJob"];
+            string Saved(XmlNode n) => n?["curJob"]?["def"]?.InnerText + "/" + n?["curDriver"]?.Attributes?["Class"]?.Value + " + " + (n?["SameRoomLovin_job"]?["def"]?.InnerText ?? "no entry");
+            string Want(Pawn p) => "Wait/JobDriver_Wait + " + before[p.thingIDNumber].def;
+            string savedOuter = Saved(outerNode), savedInner = innerNode?["SameRoomLovin_job"] != null ? Saved(innerNode) : "nothing nested";
+            bool intact = AsBefore(outer) && AsBefore(inner);
+            Outcome("nested-save", savedOuter == Want(outer) && savedInner == Want(inner) && intact,
+                outer.LabelShort + " saved as " + savedOuter + " (expected " + Want(outer) + "), " + inner.LabelShort + " inside it as " + savedInner + " (expected " + Want(inner) + ")"
+                + (intact ? "; both are as before" : "; changed: " + SRLRemovalShared.Describe(outer) + ", " + SRLRemovalShared.Describe(inner)));
         }
 
         // Loaded with this mod, before the first tick: each job is put back as it was, with the same partners.

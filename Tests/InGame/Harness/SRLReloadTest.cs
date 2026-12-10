@@ -47,6 +47,9 @@ namespace SRLTest
         private static readonly Dictionary<int, float[]> levelsBefore = new Dictionary<int, float[]>();
         // Where the log stood when the round's lovin' started: the round's outcome messages must come after it.
         private static SRLLogMark roundMark;
+        // a's room check before saving: how many times it was logged when asked twice, and its text.
+        private static int roomCheckLinesBefore;
+        private static string roomCheckBefore;
 
         private readonly bool active;
 
@@ -62,6 +65,14 @@ namespace SRLTest
         private static bool InLovin(Pawn p) => p.CurJobDef == JobDefOf.Lovin || (p.CurJobDef?.defName.StartsWith("SRL_Lovin") ?? false);
         private static Pawn[] Lovers => new[] { a, b, c, d, e, f, g };
         private static string SharedJob => intimacy ? "SRL_Lovin_Standard" : "Lovin";
+        private static string RoomCheckPrefix => "Room check: " + a.LabelShort + " lies in ";
+
+        // The room check as the hourly lovin' chance asks it with diagnostic logging on, with nobody found: logged only
+        // when it differs from the last one logged for the pawn.
+        private static void RoomCheck(Pawn p) =>
+            ModType("SameRoomLovin.SRL_Diagnostics").GetMethod("RoomCheck", BindingFlags.Public | BindingFlags.Static)
+                .Invoke(null, new object[] { p, null, new Dictionary<Pawn, string>(), -1f });
+
         private static Pawn FindPawn(int id) => Find.CurrentMap.mapPawns.AllPawns.FirstOrDefault(p => p.thingIDNumber == id);
 
         private static string Hooks() => string.Join("\n", (IEnumerable<string>)ModType("SameRoomLovin.SRL_ModHooks").GetProperty("Status", BindingFlags.Public | BindingFlags.Static).GetValue(null));
@@ -71,6 +82,10 @@ namespace SRLTest
 
         // A pawn's lovin' job and who is in it with it, by ID, so it can be compared across the load.
         private static string JobOf(Pawn p) => p.CurJobDef?.defName + " with " + string.Join("/", Partners(p).Select(x => x.thingIDNumber).OrderBy(x => x));
+
+        // The partner a pair job's lovin' started with, as the job notes it for its outcomes.
+        private static Pawn LovinPartnerNote(Pawn p) =>
+            p.jobs.curDriver?.GetType().GetField("lovinPartner", BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(p.jobs.curDriver) as Pawn;
 
         private static string Describe(Pawn p) => p.LabelShort + "=" + p.CurJobDef?.defName + "[" + string.Join("/", Partners(p).Select(x => x.LabelShort)) + "]";
 
@@ -386,6 +401,11 @@ namespace SRLTest
                         if (!Lovers.All(InLovin)) { Finish("lovin' not running before saving: " + string.Join(", ", Lovers.Select(Describe))); return; }
                         jobsBeforeSave.Clear();
                         foreach (Pawn p in Lovers) jobsBeforeSave[p.thingIDNumber] = JobOf(p);
+                        SRLLogMark roomMark = new SRLLogMark();
+                        RoomCheck(a);
+                        RoomCheck(a);
+                        roomCheckLinesBefore = roomMark.Count(m => m.text.StartsWith(D + RoomCheckPrefix));
+                        roomCheckBefore = roomMark.Last(D, RoomCheckPrefix);
                         Log.Message(P + "saving during lovin': " + string.Join(", ", Lovers.Select(Describe)));
                     }
                     SRLTestSpeed.Hold();
@@ -408,6 +428,23 @@ namespace SRLTest
                         Outcome("jobs-after-load", changed.Count == 0 && errors.Count == 0,
                             (changed.Count == 0 ? "the same lovin' jobs and partners: " + string.Join(", ", Lovers.Select(Describe)) : "changed: " + string.Join(", ", changed))
                             + "; errors so far: " + errors.Count + (errors.Count == 0 ? "" : " (" + string.Join(" | ", errors.Take(3)) + ")"));
+
+                        // Each pair job's note of whom its lovin' started with is saved, so a later change to its target
+                        // can't give the outcomes to someone else.
+                        List<Pawn> inPairs = Lovers.Where(p => p.CurJobDef?.defName == "SRL_Lovin_Standard").ToList();
+                        Outcome("pair-partner-after-load", inPairs.Count >= 2 && inPairs.All(p => LovinPartnerNote(p) != null && LovinPartnerNote(p) == p.CurJob.targetA.Thing),
+                            "pair jobs' notes after loading: " + string.Join(", ", inPairs.Select(p => p.LabelShort + " with " + (LovinPartnerNote(p)?.LabelShort ?? "nobody") + " (job names "
+                                + p.CurJob.targetA.Thing?.LabelShort + ")")) + " (expected each the partner its job names)");
+
+                        // Diagnostic logging logs a pawn's room check again only when it changes, but after loading every
+                        // pawn's is logged again: a's, unchanged since the save, where asking twice logged it once.
+                        SRLLogMark roomMark = new SRLLogMark();
+                        RoomCheck(a);
+                        int linesAfter = roomMark.Count(m => m.text.StartsWith(D + RoomCheckPrefix));
+                        string roomCheckAfter = roomMark.Last(D, RoomCheckPrefix);
+                        Outcome("room-check-after-load", roomCheckLinesBefore == 1 && linesAfter == 1 && roomCheckAfter == roomCheckBefore,
+                            "before saving, asked twice, logged " + roomCheckLinesBefore + " time(s) (once expected); after loading, asked once, logged " + linesAfter
+                            + " time(s) (once expected), " + (roomCheckAfter == roomCheckBefore ? "the same text" : "a different text: " + roomCheckAfter) + ": " + roomCheckBefore);
                     }
                     NextStage(Stage.Round1End);
                     return;

@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Xml;
 using RimWorld;
 using RimWorld.Planet;
 using Verse;
@@ -13,8 +14,12 @@ namespace SRLTest
 {
     // Temporary and departing pawns. Lovers 14 or younger, whom vanilla gives no lovin' chance; pawns told to leave when
     // their quest ends, before the job giver chooses them or after it, as either pawn's old job ends; guests and slaves as
-    // partners; and lovers whose quest ends, who leave the map or die during lovin',
-    // in pairs and groups, with a save and reload while a group's departed partner is still in its list. Active only with
+    // partners; lovers whose quest ends, who leave the map or die during lovin', in pairs and groups, with a save and
+    // reload while a group's departed partner is still in its list, and while a group that has just ended has partners
+    // still to get their outcomes; a pair whose partner's job names someone else, or whose partner is gone as one that
+    // failed to load leaves it; group partners whose jobs name someone else as their starter, before the group ends and
+    // just after, or the starter of another group; and a pair and a group in lovin' loaded from a save made to look as
+    // one from before the jobs saved whom they are with, whose jobs then name someone else. Active only with
     // `-srltest=departures`, with diagnostic logging on. Runs on the base game; the slave check needs Ideology. State that
     // must survive the save and reload is static.
     public class SRLDeparturesTestComponent : GameComponent
@@ -24,12 +29,21 @@ namespace SRLTest
         private const string SaveName = "srltest-departures";
         private const string Pair = "SRL_Lovin_Standard", GroupStarter = "SRL_Lovin_Group_Primary", GroupPartner = "SRL_Lovin_Group_Secondary";
 
-        private enum Stage { Start, Checks, DutyAtStart, QuestEnd, LeaveMap, Death, StarterDies, GroupDepart, Saving, Loading, AfterLoad, Done }
+        private enum Stage { Start, Checks, DutyAtStart, QuestEnd, LeaveMap, Death, PartnerLost, StarterDies, GroupRetarget, GroupDepart, Saving, Loading, AfterLoad, Done }
 
         private static Stage stage = Stage.Start;
         // `phase`: how far the stage has got (0 = not started); `actTick`: when it last acted on the pawns.
         private static int stageTick, quitFrame, runErrorBaseline, stageErrorBaseline, loadErrorBaseline, phase, actTick;
         private static bool anyFail, quitRequested, finished, reloadChecked;
+        // The group-retarget stage's state 5 ticks after the first partner's job was changed, for its outcome.
+        private static bool retargetedLeft, strayLeft;
+        private static string retargetState, strayState;
+        // The older-save pair and group, by ID; what was taken out of their saved jobs; and their state 5 ticks after their
+        // jobs were changed once loaded.
+        private static readonly List<string> olderPairIds = new List<string>(), olderGroupIds = new List<string>();
+        private static Dictionary<string, int> olderRemoved = new Dictionary<string, int>();
+        private static bool olderChanged, olderRecorded, olderPairOver, olderMemberLeft;
+        private static string olderState;
         private static readonly List<string> outcomes = new List<string>();
         private static readonly List<CellRect> usedRects = new List<CellRect>();
         private static Game gameBeforeReload;
@@ -49,10 +63,11 @@ namespace SRLTest
         // the test's call makes it, comes after it. Diagnostic logging logs a room check only when it changes.
         private static SRLLogMark chanceMark;
         private static SRLLogMark stageMark;
-        private static string starterId, departedId;
-        private static readonly List<string> stayerIds = new List<string>();
+        private static string starterId, departedId, endedStarterId;
+        private static readonly List<string> stayerIds = new List<string>(), endedIds = new List<string>();
         // Each room's pawns, the pawn starting lovin' first.
-        private static List<Pawn> chanceRoom, soloRoom, dutyRoom, sharedRoom, guestRoom, slaveRoom, questRoom, leaveRoom, deathRoom, starterRoom, groupRoom;
+        private static List<Pawn> chanceRoom, soloRoom, dutyRoom, sharedRoom, guestRoom, slaveRoom, questRoom, leaveRoom, deathRoom, elsewhereRoom, otherPairRoom, goneRoom,
+            starterRoom, retargetRoom, strayRoom, groupRoom, endedRoom, olderPairRoom, olderGroupRoom;
 
         private readonly bool active;
 
@@ -253,6 +268,78 @@ namespace SRLTest
             if (field != null && (int)field.GetValue(pawn.jobs.curDriver) > ticks) field.SetValue(pawn.jobs.curDriver, ticks);
         }
 
+        // Takes the named fields out of the given pawns' saved jobs, as a save made before this mod saved them lacks them,
+        // so the save loads as such a save would. Returns how many of each were taken out.
+        private static Dictionary<string, int> MakeOlderSave(string path, List<string> pawnIds, params string[] fields)
+        {
+            XmlDocument doc = new XmlDocument { PreserveWhitespace = true };
+            doc.Load(path);
+            Dictionary<string, int> removed = fields.ToDictionary(f => f, _ => 0);
+            foreach (string field in fields)
+            {
+                foreach (XmlNode node in doc.GetElementsByTagName(field).Cast<XmlNode>().ToList())
+                {
+                    for (XmlNode up = node.ParentNode; up != null; up = up.ParentNode)
+                    {
+                        if (up is XmlElement e && e["id"] != null && pawnIds.Contains(e["id"].InnerText))
+                        {
+                            node.ParentNode.RemoveChild(node);
+                            removed[field]++;
+                            break;
+                        }
+                    }
+                }
+            }
+            doc.Save(path);
+            return removed;
+        }
+
+        // On the first tick after loading: the older-save pair's partner has its job name the ended group's starter, and
+        // the older-save group's first partner has its job name the other partner as its starter. False if their lovin'
+        // didn't carry on after loading.
+        private static bool ChangeOlderSaveJobs()
+        {
+            List<Pawn> pair = olderPairIds.Select(FindPawn).ToList(), group = olderGroupIds.Select(FindPawn).ToList();
+            Pawn named = FindPawn(endedStarterId);
+            if (named == null || pair.Any(p => JobOf(p) != Pair) || JobOf(group[0]) != GroupStarter || group.Skip(1).Any(p => JobOf(p) != GroupPartner))
+            {
+                olderState = "lovin' didn't carry on after loading: " + string.Join(", ", pair.Concat(group).Select(p => p == null ? "(not found)" : p.LabelShort + "=" + JobOf(p)));
+                return false;
+            }
+            pair[1].CurJob.targetA = named;
+            group[1].CurJob.targetA = group[2];
+            Log.Message(P + "after loading the older save, " + pair[1].LabelShort + "'s lovin' job names " + named.LabelShort + " as its partner, not " + pair[0].LabelShort + "; "
+                        + group[1].LabelShort + "'s group lovin' job names " + group[2].LabelShort + " as its starter, not " + group[0].LabelShort);
+            return true;
+        }
+
+        // The older-save pair and group, once their lovin' has ended: each pair pawn has its outcome once, with the other;
+        // the group's changed partner left at once with no outcomes for anyone, while the group went on.
+        private void CheckOlderSave(Pawn named)
+        {
+            List<Pawn> pair = olderPairIds.Select(FindPawn).ToList(), group = olderGroupIds.Select(FindPawn).ToList();
+            string taken = "taken out of the save: " + string.Join(", ", olderRemoved.Select(kv => kv.Key + " " + kv.Value));
+            olderRemoved.TryGetValue("lovinPartner", out int partnersTaken);
+            olderRemoved.TryGetValue("inFinalGroup", out int flagsTaken);
+            if (!olderChanged)
+            {
+                Outcome("older-save-pair-partner-elsewhere", false, olderState + "; " + taken);
+                Outcome("older-save-group-partner-elsewhere", false, olderState + "; " + taken);
+                return;
+            }
+            bool pairRight = olderPairOver && LovinMemoryPartners(pair[0]).Count(p => p == pair[1]) == 1 && LovinMemoryPartners(pair[1]).Count(p => p == pair[0]) == 1
+                             && !LovinMemoryPartners(pair[1]).Contains(named);
+            Outcome("older-save-pair-partner-elsewhere", partnersTaken == 2 && pairRight,
+                taken + " (2 lovinPartner expected); 5 ticks after " + pair[1].LabelShort + "'s job named " + named.LabelShort + ": " + olderState + " (expected both pair jobs over); "
+                + Memories(pair[0]) + ", " + Memories(pair[1]) + " (expected each the other once, and " + named.LabelShort + " never)");
+            bool leftForNobody = !LovinMemoryPartners(group[1]).Any() && group.All(p => !LovinMemoryPartners(p).Contains(group[1]));
+            bool othersDone = LovinMemoryPartners(group[2]).Contains(group[0]) && LovinMemoryPartners(group[0]).Contains(group[2]) && group.All(p => JobOf(p) != GroupStarter && JobOf(p) != GroupPartner);
+            Outcome("older-save-group-partner-elsewhere", flagsTaken == 2 && olderMemberLeft && leftForNobody && othersDone,
+                taken + " (2 inFinalGroup expected); 5 ticks after " + group[1].LabelShort + "'s job named " + group[2].LabelShort + ": " + olderState + " (expected its lovin' over and the group "
+                + "going on); after the group ended: " + string.Join(", ", group.Select(Memories)) + " (expected nobody with " + group[1].LabelShort + ", and " + group[2].LabelShort + " with "
+                + group[0].LabelShort + " both ways); jobs " + string.Join(", ", group.Select(JobOf)));
+        }
+
         // ---------- driving ----------
 
         public override void GameComponentUpdate()
@@ -276,6 +363,8 @@ namespace SRLTest
                 }
                 else if (stage == Stage.Loading)
                 {
+                    olderRemoved = MakeOlderSave(GenFilePaths.FilePathForSavedGame(SaveName), olderPairIds.Concat(olderGroupIds).ToList(), "lovinPartner", "inFinalGroup");
+                    Log.Message(P + "took out of the older-save pawns' saved jobs: " + string.Join(", ", olderRemoved.Select(kv => kv.Key + " " + kv.Value)));
                     loadErrorBaseline = ErrorCount();
                     Log.Message(P + "saved '" + SaveName + "' with a departed partner still in the group's list; reloading it");
                     gameBeforeReload = Current.Game;
@@ -335,8 +424,16 @@ namespace SRLTest
             questRoom = MakeLovers(map, 2);
             leaveRoom = MakeLovers(map, 2);
             deathRoom = MakeLovers(map, 2);
+            elsewhereRoom = MakeLovers(map, 2);
+            otherPairRoom = MakeLovers(map, 2);
+            goneRoom = MakeLovers(map, 2);
             starterRoom = MakeLovers(map, 3);
+            retargetRoom = MakeLovers(map, 4);
+            strayRoom = MakeLovers(map, 3);
             groupRoom = MakeLovers(map, 4);
+            endedRoom = MakeLovers(map, 3);
+            olderPairRoom = MakeLovers(map, 2);
+            olderGroupRoom = MakeLovers(map, 3);
             NextStage(Stage.Checks);
         }
 
@@ -496,6 +593,74 @@ namespace SRLTest
                     int errors = ErrorCount() - stageErrorBaseline;
                     Outcome("partner-dies-mid-lovin", JobOf(a) != Pair && b.Dead && LovinMemoryPartners(a).Contains(b) && errors == 0,
                         "5 ticks after " + b.LabelShort + " died: " + a.LabelShort + "'s job " + JobOf(a) + "; " + Memories(a) + " (as vanilla's lovin' gives it); errors " + errors);
+                    NextStage(Stage.PartnerLost);
+                    return;
+                }
+
+                // The partner's job is still this mod's pair job, but names a pawn of another pair in lovin' as its
+                // partner, as only another mod could make it: this pawn's lovin' ends at once, with its outcome, once, and
+                // the other pair's goes on. The partner's own lovin' ends too, with its outcome with the pawn it had lovin'
+                // with, not the pawn its job names now. Then a pair's partner is gone, as when the partner didn't load (its race's mod
+                // removed, say): a saved reference to it loads as no target, and the job's own note of whom its lovin' is
+                // with, which isn't saved, is empty. The pawn's lovin' ends at its next tick with no error and no outcome.
+                case Stage.PartnerLost:
+                {
+                    Pawn a = elsewhereRoom[0], b = elsewhereRoom[1], c = otherPairRoom[0], lone = goneRoom[0];
+                    if (phase == 0)
+                    {
+                        phase = 1;
+                        foreach (List<Pawn> room in new[] { elsewhereRoom, otherPairRoom, goneRoom })
+                        {
+                            string why = StartLovin(room);
+                            if (why != null) { Finish("partner-lost stage: " + why); return; }
+                        }
+                        return;
+                    }
+                    if (phase == 1)
+                    {
+                        if (t < 30) return;
+                        if (!Running(elsewhereRoom) || !Running(otherPairRoom) || !Running(goneRoom))
+                        {
+                            Finish("partner-lost stage: lovin' wasn't running: " + string.Join(", ", elsewhereRoom.Concat(otherPairRoom).Concat(goneRoom).Select(p => p.LabelShort + "=" + JobOf(p))));
+                            return;
+                        }
+                        phase = 2;
+                        actTick = Now;
+                        stageErrorBaseline = ErrorCount();
+                        b.CurJob.targetA = c;
+                        Log.Message(P + b.LabelShort + "'s lovin' job now names " + c.LabelShort + " as its partner, not " + a.LabelShort);
+                        return;
+                    }
+                    if (phase == 2)
+                    {
+                        if (Now - actTick < 5) return;
+                        int errors = ErrorCount() - stageErrorBaseline;
+                        int withB = LovinMemoryPartners(a).Count(p => p == b);
+                        int bWithA = LovinMemoryPartners(b).Count(p => p == a), bWithC = LovinMemoryPartners(b).Count(p => p == c);
+                        bool othersGoOn = Running(otherPairRoom);
+                        Outcome("pair-partner-elsewhere", JobOf(a) != Pair && withB == 1 && JobOf(b) != Pair && bWithA == 1 && bWithC == 0 && othersGoOn && errors == 0,
+                            "5 ticks after " + b.LabelShort + "'s job named " + c.LabelShort + ": " + a.LabelShort + "=" + JobOf(a) + " (expected its lovin' over), " + Memories(a) + " (expected "
+                            + b.LabelShort + " once); " + b.LabelShort + "=" + JobOf(b) + " (expected its lovin' over), " + Memories(b) + " (expected " + a.LabelShort + " once, "
+                            + c.LabelShort + " never); " + c.LabelShort + "'s own lovin' " + (othersGoOn ? "goes on" : "ended") + "; errors " + errors);
+                        b.jobs.EndCurrentJob(JobCondition.InterruptForced);
+                        EndSoon(c, 60);
+                        phase = 3;
+                        actTick = Now;
+                        stageErrorBaseline = ErrorCount();
+                        lone.CurJob.targetA = LocalTargetInfo.Invalid;
+                        lone.jobs.curDriver.GetType().GetField("lovinPartner", BindingFlags.NonPublic | BindingFlags.Instance)?.SetValue(lone.jobs.curDriver, null);
+                        Log.Message(P + lone.LabelShort + "'s lovin' job now has no partner, as a partner that didn't load leaves it");
+                        return;
+                    }
+                    if (Now - actTick < 5) return;
+                    {
+                        int errors = ErrorCount() - stageErrorBaseline;
+                        bool noOutcome = !LovinMemoryPartners(lone).Any() && lone.mindState.canLovinTick < Now;
+                        Outcome("pair-partner-gone", JobOf(lone) != Pair && noOutcome && errors == 0,
+                            "5 ticks after its partner was gone: " + lone.LabelShort + "=" + JobOf(lone) + " (expected its lovin' over), " + Memories(lone) + " (expected nobody), on cooldown "
+                            + (lone.mindState.canLovinTick >= Now) + " (expected not); errors " + errors
+                            + (errors > 0 ? ": " + Log.Messages.Where(m => m.type == LogMessageType.Error).Last().text.Split('\n')[0] : ""));
+                    }
                     NextStage(Stage.StarterDies);
                     return;
                 }
@@ -527,19 +692,94 @@ namespace SRLTest
                     Outcome("group-starter-dies", partners.All(p => JobOf(p) != GroupPartner && LovinMemoryPartners(p).Contains(g)) && errors == 0,
                         "5 ticks after " + g.LabelShort + " died: " + string.Join(", ", partners.Select(p => p.LabelShort + "=" + JobOf(p))) + "; "
                         + string.Join(", ", partners.Select(Memories)) + "; errors " + errors);
+                    NextStage(Stage.GroupRetarget);
+                    return;
+                }
+
+                // A group partner's job is still this mod's, but names another partner as its starter, as only another mod
+                // could make it: that partner leaves at its next tick with no outcomes, and nobody gets any with it, as a
+                // partner leaving early; the group goes on. Then the starter's job ends, and a second partner's job is changed
+                // the same way before that partner's next tick: the starter counted it as the group ended, so it gets its
+                // outcomes with the group, and the starter has its with it. Meanwhile a partner of another group has its job
+                // name this group's starter, whose group never took it in: it too leaves at its next tick with no outcomes,
+                // and both groups go on without it.
+                case Stage.GroupRetarget:
+                {
+                    Pawn g = retargetRoom[0], early = retargetRoom[1], late = retargetRoom[2], named = retargetRoom[3];
+                    Pawn strayStarter = strayRoom[0], stray = strayRoom[1], strayOther = strayRoom[2];
+                    if (phase == 0)
+                    {
+                        phase = 1;
+                        string why = StartLovin(retargetRoom) ?? StartLovin(strayRoom);
+                        if (why != null) Finish("group-retarget stage: " + why);
+                        return;
+                    }
+                    if (phase == 1)
+                    {
+                        if (t < 60) return;
+                        if (!Running(retargetRoom) || !Running(strayRoom))
+                        {
+                            Finish("group-retarget stage: group lovin' wasn't running: " + string.Join(", ", retargetRoom.Concat(strayRoom).Select(p => p.LabelShort + "=" + JobOf(p))));
+                            return;
+                        }
+                        phase = 2;
+                        actTick = Now;
+                        stageErrorBaseline = ErrorCount();
+                        early.CurJob.targetA = named;
+                        stray.CurJob.targetA = g;
+                        Log.Message(P + early.LabelShort + "'s group lovin' job now names " + named.LabelShort + " as its starter, not " + g.LabelShort + "; " + stray.LabelShort + "'s names "
+                                    + g.LabelShort + ", not " + strayStarter.LabelShort);
+                        return;
+                    }
+                    if (phase == 2)
+                    {
+                        if (Now - actTick < 5) return;
+                        retargetedLeft = JobOf(early) != GroupPartner && JobOf(g) == GroupStarter && JobOf(late) == GroupPartner && JobOf(named) == GroupPartner;
+                        retargetState = string.Join(", ", retargetRoom.Select(p => p.LabelShort + "=" + JobOf(p)));
+                        strayLeft = JobOf(stray) != GroupPartner && JobOf(strayStarter) == GroupStarter && JobOf(strayOther) == GroupPartner && JobOf(g) == GroupStarter;
+                        strayState = string.Join(", ", strayRoom.Select(p => p.LabelShort + "=" + JobOf(p))) + ", " + g.LabelShort + "=" + JobOf(g);
+                        phase = 3;
+                        actTick = Now;
+                        g.jobs.EndCurrentJob(JobCondition.InterruptForced);
+                        late.CurJob.targetA = named;
+                        strayStarter.jobs.EndCurrentJob(JobCondition.InterruptForced);
+                        Log.Message(P + g.LabelShort + "'s group lovin' ends; before its next tick, " + late.LabelShort + "'s job names " + named.LabelShort + " as its starter. "
+                                    + strayStarter.LabelShort + "'s group lovin' ends too");
+                        return;
+                    }
+                    if (Now - actTick < 5) return;
+                    {
+                        int errors = ErrorCount() - stageErrorBaseline;
+                        bool earlyForNobody = !LovinMemoryPartners(early).Any() && retargetRoom.All(p => !LovinMemoryPartners(p).Contains(early));
+                        bool lateCounted = LovinMemoryPartners(late).Contains(g) && LovinMemoryPartners(g).Contains(late);
+                        bool namedDone = LovinMemoryPartners(named).Contains(g) && LovinMemoryPartners(g).Contains(named);
+                        bool allOver = retargetRoom.All(p => JobOf(p) != GroupStarter && JobOf(p) != GroupPartner);
+                        Outcome("group-partner-elsewhere", retargetedLeft && earlyForNobody && lateCounted && namedDone && allOver && errors == 0,
+                            "5 ticks after " + early.LabelShort + "'s job named " + named.LabelShort + ": " + retargetState + " (expected " + early.LabelShort + "'s lovin' over and the group going on); "
+                            + "5 ticks after the group ended: " + string.Join(", ", retargetRoom.Select(Memories)) + " (expected nobody with " + early.LabelShort + ", and "
+                            + late.LabelShort + " and " + named.LabelShort + " with " + g.LabelShort + " both ways); jobs " + string.Join(", ", retargetRoom.Select(JobOf)) + "; errors " + errors);
+                        bool strayForNobody = !LovinMemoryPartners(stray).Any() && retargetRoom.Concat(strayRoom).All(p => !LovinMemoryPartners(p).Contains(stray));
+                        bool strayOthersDone = LovinMemoryPartners(strayOther).Contains(strayStarter) && LovinMemoryPartners(strayStarter).Contains(strayOther)
+                                               && strayRoom.All(p => JobOf(p) != GroupStarter && JobOf(p) != GroupPartner);
+                        Outcome("group-partner-other-leader", strayLeft && strayForNobody && strayOthersDone && errors == 0,
+                            "5 ticks after " + stray.LabelShort + "'s job named " + g.LabelShort + ": " + strayState + " (expected " + stray.LabelShort + "'s lovin' over and both groups going on); "
+                            + "5 ticks after both groups ended: " + string.Join(", ", strayRoom.Select(Memories)) + " (expected nobody with " + stray.LabelShort + ", and " + strayOther.LabelShort
+                            + " with " + strayStarter.LabelShort + " both ways); errors " + errors);
+                    }
                     NextStage(Stage.GroupDepart);
                     return;
                 }
 
                 // A partner leaves the map during group lovin': the group goes on without it. Then a save and reload,
-                // while the departed partner, now a world pawn, is still in the starter's list.
+                // while the departed partner, now a world pawn, is still in the starter's list. Another group's starter
+                // ends its lovin' just before the save, so its partners get their outcomes only after the load.
                 case Stage.GroupDepart:
                 {
                     Pawn g = groupRoom[0], leaver = groupRoom[1];
                     if (phase == 0)
                     {
                         phase = 1;
-                        string why = StartLovin(groupRoom);
+                        string why = StartLovin(groupRoom) ?? StartLovin(endedRoom) ?? StartLovin(olderPairRoom) ?? StartLovin(olderGroupRoom);
                         if (why != null) Finish("group stage: " + why);
                         return;
                     }
@@ -548,7 +788,11 @@ namespace SRLTest
                         if (t < 60) return;
                         phase = 2;
                         actTick = Now;
-                        if (!Running(groupRoom)) { Finish("group stage: group lovin' wasn't running: " + string.Join(", ", groupRoom.Select(p => p.LabelShort + "=" + JobOf(p)))); return; }
+                        if (!Running(groupRoom) || !Running(endedRoom) || !Running(olderPairRoom) || !Running(olderGroupRoom))
+                        {
+                            Finish("group stage: lovin' wasn't running: " + string.Join(", ", groupRoom.Concat(endedRoom).Concat(olderPairRoom).Concat(olderGroupRoom).Select(p => p.LabelShort + "=" + JobOf(p))));
+                            return;
+                        }
                         leaver.DeSpawn();
                         Find.WorldPawns.PassToWorld(leaver, PawnDiscardDecideMode.KeepForever);
                         Log.Message(P + leaver.LabelShort + " leaves the map during group lovin'");
@@ -565,6 +809,22 @@ namespace SRLTest
                     departedId = leaver.ThingID;
                     stayerIds.Clear();
                     stayerIds.AddRange(stayers.Select(p => p.ThingID));
+                    // The game is paused before the next tick, so the ended group's partners are saved still in its lovin'.
+                    if (!Running(endedRoom)) { Finish("group stage: the second group's lovin' wasn't running before the save: " + string.Join(", ", endedRoom.Select(p => p.LabelShort + "=" + JobOf(p)))); return; }
+                    endedRoom[0].jobs.EndCurrentJob(JobCondition.InterruptForced);
+                    endedStarterId = endedRoom[0].ThingID;
+                    endedIds.Clear();
+                    endedIds.AddRange(endedRoom.Skip(1).Select(p => p.ThingID));
+                    Log.Message(P + endedRoom[0].LabelShort + "'s group lovin' ends just before the save, with " + string.Join(", ", endedRoom.Skip(1).Select(p => p.LabelShort + "=" + JobOf(p))));
+                    if (!Running(olderPairRoom) || !Running(olderGroupRoom))
+                    {
+                        Finish("group stage: the older-save lovin' wasn't running before the save: " + string.Join(", ", olderPairRoom.Concat(olderGroupRoom).Select(p => p.LabelShort + "=" + JobOf(p))));
+                        return;
+                    }
+                    olderPairIds.Clear();
+                    olderPairIds.AddRange(olderPairRoom.Select(p => p.ThingID));
+                    olderGroupIds.Clear();
+                    olderGroupIds.AddRange(olderGroupRoom.Select(p => p.ThingID));
                     SRLTestSpeed.Hold();
                     stage = Stage.Saving; // GameComponentUpdate saves and loads, before any further tick
                     return;
@@ -590,10 +850,21 @@ namespace SRLTest
                         EndSoon(g, 120);
                         stageTick = Now;
                         stageErrorBaseline = ErrorCount();
+                        olderChanged = ChangeOlderSaveJobs();
                         return;
                     }
+                    List<Pawn> olderPair = olderPairIds.Select(FindPawn).ToList(), olderGroup = olderGroupIds.Select(FindPawn).ToList();
+                    if (olderChanged && !olderRecorded && Now - stageTick >= 5)
+                    {
+                        olderRecorded = true;
+                        olderPairOver = olderPair.All(p => JobOf(p) != Pair);
+                        olderMemberLeft = JobOf(olderGroup[1]) != GroupPartner && JobOf(olderGroup[0]) == GroupStarter && JobOf(olderGroup[2]) == GroupPartner;
+                        olderState = string.Join(", ", olderPair.Concat(olderGroup).Select(p => p.LabelShort + "=" + JobOf(p)));
+                        EndSoon(olderGroup[0], 60);
+                    }
                     // The partners' jobs end on their own ticks, up to a tick after the starter's.
-                    if ((JobOf(g) == GroupStarter || stayers.Any(p => JobOf(p) == GroupPartner)) && Now - stageTick < 4000) return;
+                    bool olderGoesOn = olderChanged && (!olderRecorded || olderGroup.Any(p => JobOf(p) == GroupStarter || JobOf(p) == GroupPartner));
+                    if ((JobOf(g) == GroupStarter || stayers.Any(p => JobOf(p) == GroupPartner) || olderGoesOn) && Now - stageTick < 4000) return;
                     int errors = ErrorCount() - stageErrorBaseline;
                     bool stayersRemember = stayers.All(p => LovinMemoryPartners(p).Contains(g)) && stayers.All(p => LovinMemoryPartners(g).Contains(p));
                     bool departedForNobody = !LovinMemoryPartners(g).Any(p => p?.ThingID == departedId) && stayers.All(p => !LovinMemoryPartners(p).Any(o => o?.ThingID == departedId))
@@ -601,6 +872,16 @@ namespace SRLTest
                     Outcome("group-ends-after-reload", JobOf(g) != GroupStarter && stayers.All(p => JobOf(p) != GroupPartner) && stayersRemember && departedForNobody && errors == 0,
                         "group ended after " + (Now - stageTick) + " ticks (" + JobOf(g) + ", " + string.Join(", ", stayers.Select(JobOf)) + "); " + Memories(g) + ", " + string.Join(", ", stayers.Select(Memories))
                         + (leaver == null ? "" : ", " + Memories(leaver)) + " (expected the stayers and the starter, and nobody with the departed partner); errors " + errors);
+                    // The group that ended just before the save: its partners, saved still in its lovin', got their outcomes
+                    // once loaded, as the starter counted them.
+                    Pawn endedStarter = FindPawn(endedStarterId);
+                    List<Pawn> ended = endedIds.Select(FindPawn).ToList();
+                    bool endedFound = endedStarter != null && ended.All(p => p != null);
+                    bool endedRemember = endedFound && ended.All(p => LovinMemoryPartners(p).Contains(endedStarter) && LovinMemoryPartners(endedStarter).Contains(p) && JobOf(p) != GroupPartner);
+                    Outcome("group-ended-at-save", endedRemember,
+                        !endedFound ? "the ended group's pawns not found after reload"
+                            : Memories(endedStarter) + ", " + string.Join(", ", ended.Select(Memories)) + " (expected each partner with the starter, both ways); jobs " + string.Join(", ", ended.Select(JobOf)));
+                    CheckOlderSave(endedStarter);
                     int runErrors = ErrorCount() - runErrorBaseline;
                     Outcome("no-errors", runErrors == 0, runErrors + " error(s) logged during the whole run");
                     Finish("all stages ran");

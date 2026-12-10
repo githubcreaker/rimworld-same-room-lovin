@@ -67,9 +67,11 @@ namespace SameRoomLovin
         /// Romance On The Rim's RomanceUtility.TryAffectRomanceNeedLevelForPawn(Pawn, float), which raises a pawn's
         /// Romance need when the need is active for it. Null while the mod isn't active or the method can't be used.
         /// </summary>
-        private static Action<Pawn, float> romanceOnTheRimGain = FindRomanceOnTheRimGain(out romanceOnTheRimStatus);
+        private static Action<Pawn, float> romanceOnTheRimGain;
 
-        private static string romanceOnTheRimStatus;
+        // Each mod's setup below sets the hook fields declared above it and returns its status. Static initializers run
+        // in the order they are written, so a hook field declared after the setup that sets it could be set again.
+        private static string romanceOnTheRimStatus = FindRomanceOnTheRimHooks();
 
         /// <summary>
         /// Whether Intimacy is active. It replaces vanilla's lovin' with its own, so while it is, lovers sharing a bed
@@ -158,17 +160,22 @@ namespace SameRoomLovin
         /// <summary>Lovin' approaches whose change to the lovin' toil failed, each turned off on its own in the same way.</summary>
         private static readonly HashSet<Def> failedApproachToils = new HashSet<Def>();
 
+        /// <summary>Lovin' approaches whose duration factor isn't a number above 0, warned about once each.</summary>
+        private static readonly HashSet<Def> brokenApproachDurations = new HashSet<Def>();
+
         private static string approachStatus = FindApproachHooks();
 
         /// <summary>Set last, once every hook above is set up; only its initializer matters.</summary>
         private static readonly bool hooksRegistered = RegisterHooks();
 
-        private static Action<Pawn, float> FindRomanceOnTheRimGain(out string status)
+        /// <summary>
+        /// Sets up the Romance On The Rim hook if it can be used, and returns its status for the diagnostic report.
+        /// </summary>
+        private static string FindRomanceOnTheRimHooks()
         {
             if (!IsModActive(RomanceOnTheRimPackageId))
             {
-                status = "not active";
-                return null;
+                return "not active";
             }
             Type type = GenTypes.GetTypeInAnyAssembly("RomanceOnTheRim.RomanceUtility");
             Type[] parameters = { typeof(Pawn), typeof(float) };
@@ -177,21 +184,18 @@ namespace SameRoomLovin
                 ?? type?.GetMethod("TryAffectRomanceNeedLevel", BindingFlags.Public | BindingFlags.Static, null, parameters, null);
             if (method == null)
             {
-                status = "active, but its RomanceUtility.TryAffectRomanceNeedLevelForPawn(Pawn, float) wasn't found, so lovers in separate beds and groups don't get its Romance need from lovin'";
                 Log.Warning("[Same Room Lovin'] Romance On The Rim is active, but its RomanceUtility.TryAffectRomanceNeedLevelForPawn(Pawn, float) wasn't found, so lovin' between separate beds and group lovin' won't raise its Romance need. Lovers sharing a bed still get it from Romance On The Rim itself.");
-                return null;
+                return "active, but its RomanceUtility.TryAffectRomanceNeedLevelForPawn(Pawn, float) wasn't found, so lovers in separate beds and groups don't get its Romance need from lovin'";
             }
             try
             {
-                Action<Pawn, float> gain = (Action<Pawn, float>)Delegate.CreateDelegate(typeof(Action<Pawn, float>), method);
-                status = "active: lovers in separate beds and groups get its Romance need from lovin' (+" + RomanceOnTheRimGainFromLovin + ", once per lovin'), through " + type.Name + "." + method.Name;
-                return gain;
+                romanceOnTheRimGain = (Action<Pawn, float>)Delegate.CreateDelegate(typeof(Action<Pawn, float>), method);
+                return "active: lovers in separate beds and groups get its Romance need from lovin' (+" + RomanceOnTheRimGainFromLovin + ", once per lovin'), through " + type.Name + "." + method.Name;
             }
             catch (Exception e)
             {
-                status = "active, but its " + type.Name + "." + method.Name + " couldn't be used (see the warning earlier in the log)";
                 Log.Warning("[Same Room Lovin'] Couldn't use Romance On The Rim's " + type.Name + "." + method.Name + "; lovin' between separate beds and group lovin' won't raise its Romance need. " + e);
-                return null;
+                return "active, but its " + type.Name + "." + method.Name + " couldn't be used (see the warning earlier in the log)";
             }
         }
 
@@ -460,9 +464,31 @@ namespace SameRoomLovin
             return null;
         }
 
+        /// <summary>
+        /// What Intimacy's own lovin' adds to its Intimacy need. The first read runs Intimacy's CommonChecks static
+        /// constructor, at startup from this class's own static initializers, which nothing may stop, so a read that
+        /// fails is turned off and the usual amount used instead. With the field's type checked, only that constructor
+        /// failing makes it fail, and then TryGainIntimacy, on the same class, fails too: the need hook is turned off at
+        /// the first lovin' outcome, and this mod's lovin' and its other hooks go on.
+        /// </summary>
         private static float IntimacyGainFromLovin()
         {
-            return intimacyGainField != null ? (float)intimacyGainField.GetValue(null) : IntimacyDefaultGainFromLovin;
+            FieldInfo field = intimacyGainField;
+            if (field == null)
+            {
+                return IntimacyDefaultGainFromLovin;
+            }
+            try
+            {
+                return (float)field.GetValue(null);
+            }
+            catch (Exception e)
+            {
+                intimacyGainField = null;
+                Log.Warning("[Same Room Lovin'] Couldn't read Intimacy's CommonChecks.intimacyFromLovin, so this mod's lovin' will try to raise the Intimacy need by "
+                    + IntimacyDefaultGainFromLovin.ToStringPercent() + " instead, what Intimacy's own lovin' added when this mod was last updated. " + Unwrap(e));
+                return IntimacyDefaultGainFromLovin;
+            }
         }
 
         /// <summary>For the diagnostic report: each hooked mod, and which of its hooks are in use.</summary>
@@ -725,7 +751,9 @@ namespace SameRoomLovin
         /// <summary>
         /// How much longer <paramref name="pawn"/>'s lovin' with <paramref name="partners"/> lasts for the framework's
         /// lovin' approaches between them, as its patch on vanilla's lovin' job makes it: for the partners with an
-        /// approach, the largest of their factors; 1 when there are none.
+        /// approach, the largest of their factors; 1 when there are none. A factor that isn't a number above 0, which
+        /// only a broken approach could have, is ignored: 0 or less would end lovin' at once, and infinity, cast to
+        /// ticks, could make it last for good.
         /// </summary>
         internal static float LovinDurationFactor(Pawn pawn, IEnumerable<Pawn> partners)
         {
@@ -742,6 +770,16 @@ namespace SameRoomLovin
                 if (approach != null)
                 {
                     float own = (float)duration.GetValue(approach);
+                    if (float.IsNaN(own) || float.IsInfinity(own) || own <= 0f)
+                    {
+                        if (brokenApproachDurations.Add(approach))
+                        {
+                            approachStatus += ". " + approach.defName + "'s lovin' duration factor, " + own + ", isn't a number above 0, so it's ignored (see the warning earlier in the log)";
+                            Log.Warning("[Same Room Lovin'] The Vanilla Expanded Framework's lovin' approach " + approach.defName + " has a lovin' duration factor of " + own
+                                + ", which isn't a number above 0, so this mod's lovin' with it lasts as long as without it.");
+                        }
+                        continue;
+                    }
                     factor = any ? Math.Max(factor, own) : own;
                     any = true;
                 }

@@ -12,8 +12,10 @@ namespace SameRoomLovin
         public SRL_WorldComp(World world) : base(world)
         {
             // Made for each world a save loads or a new colony generates: preparing one colony for removal must not
-            // end the lovin' of the next one loaded without restarting the game.
+            // end the lovin' of the next one loaded without restarting the game, and diagnostic logging logs each
+            // pawn's room check again, as after reloading the same save nothing else would make it.
             SRL_Settings.prepareRemoval = false;
+            SRL_Diagnostics.ForgetRoomChecks();
         }
 
         public override void WorldComponentUpdate()

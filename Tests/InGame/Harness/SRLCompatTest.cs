@@ -52,6 +52,45 @@ namespace SRLTest
         }
 
         public static int Calls(Dictionary<Pawn, int> d, Pawn p) => d.TryGetValue(p, out int n) ? n : 0;
+
+        // Like another mod's bunk bed with several sleeping slots on one cell, whose occupants come out once for each
+        // slot: the beds in `doubled` list each pawn lying in them twice. Patched only for the check that uses it, under
+        // its own Harmony ID, so the diagnostic report and the other checks see the patches above alone.
+        public static readonly HashSet<Building_Bed> doubled = new HashSet<Building_Bed>();
+        // Like another mod's beds that overlap, each listing a pawn lying where they meet: each bed here also lists its
+        // pawn, after its own occupants.
+        public static readonly Dictionary<Building_Bed, Pawn> alsoLists = new Dictionary<Building_Bed, Pawn>();
+        private const string BedsId = "srltest.compat.beds";
+        private static MethodInfo Occupants => AccessTools.PropertyGetter(typeof(Building_Bed), nameof(Building_Bed.CurOccupants));
+
+        public static void PatchBeds() => new Harmony(BedsId).Patch(Occupants, postfix: new HarmonyMethod(typeof(CompatPatches), nameof(OccupantsPostfix)));
+
+        public static void UnpatchBeds()
+        {
+            doubled.Clear();
+            alsoLists.Clear();
+            new Harmony(BedsId).Unpatch(Occupants, HarmonyPatchType.All, BedsId);
+        }
+
+        public static void OccupantsPostfix(Building_Bed __instance, ref IEnumerable<Pawn> __result)
+        {
+            if (doubled.Contains(__instance)) __result = Twice(__result.ToList());
+            if (alsoLists.TryGetValue(__instance, out Pawn extra))
+            {
+                List<Pawn> listed = __result.ToList();
+                if (!listed.Contains(extra)) listed.Add(extra);
+                __result = listed;
+            }
+        }
+
+        private static IEnumerable<Pawn> Twice(List<Pawn> occupants)
+        {
+            foreach (Pawn p in occupants)
+            {
+                yield return p;
+                yield return p;
+            }
+        }
     }
 
     // Lovers sharing a bed get vanilla's own lovin' job, through vanilla's job giver, so other mods' patches apply;
@@ -399,6 +438,123 @@ namespace SRLTest
                         Outcome("partner-lookup-signature", exactSignature && lookupOk, lookup == null ? "public static GetPartnersInMyRoom(Pawn) not found"
                             : "found " + lookupSignature + (exactSignature ? "" : " (expected exactly Dictionary<Pawn, Building_Bed> GetPartnersInMyRoom(Pawn))") + "; for " + a.LabelShort + ": " + Found(foundA) + " (" + b.LabelShort + " in the double bed expected); for " + c.LabelShort + ": "
                               + Found(foundC) + " (" + d.LabelShort + " in its bed expected)");
+
+                        // Beds that list each pawn in them twice, as another mod's bunk beds might: the room search finds
+                        // each lover once, in its bed, the hourly check gives the usual interval, and the job giver still
+                        // gives the pair job, with no exception. The exception is caught here, so that a build without the
+                        // fix fails only this check.
+                        Building_Bed bedOfC = c.CurrentBed(), bedOfDNow = d.CurrentBed();
+                        int occupantsListed = 0, doubleErrorsBefore = ErrorCount();
+                        float doubledMtbA = 0f, doubledMtbC = 0f;
+                        Dictionary<Pawn, Building_Bed> doubledA = null, doubledC = null;
+                        List<Job> doubledJobs = null;
+                        string doubledProblem = null;
+                        Dictionary<Pawn, Building_Bed> PartnersOf(Pawn p) => (Dictionary<Pawn, Building_Bed>)ModType("SameRoomLovin.SRL_LovePartnerRelationUtility")
+                            .GetMethod("GetPartnersInMyRoom", BindingFlags.Public | BindingFlags.Static, null, new[] { typeof(Pawn) }, null).Invoke(null, new object[] { p });
+                        CompatPatches.PatchBeds();
+                        try
+                        {
+                            CompatPatches.doubled.Add(doubleBed);
+                            CompatPatches.doubled.Add(bedOfDNow);
+                            occupantsListed = doubleBed.CurOccupants.Count();
+                            doubledA = PartnersOf(a);
+                            doubledC = PartnersOf(c);
+                            doubledMtbA = MtbHours(a);
+                            doubledMtbC = MtbHours(c);
+                            doubledJobs = GiveMany(c);
+                        }
+                        catch (Exception ex)
+                        {
+                            Exception inner = ex is TargetInvocationException && ex.InnerException != null ? ex.InnerException : ex;
+                            doubledProblem = inner.GetType().Name + ": " + inner.Message;
+                        }
+                        finally
+                        {
+                            CompatPatches.UnpatchBeds();
+                        }
+                        int doubleErrors = ErrorCount() - doubleErrorsBefore;
+                        bool doubledOk = doubledProblem == null && occupantsListed == 4 && doubleBed.CurOccupants.Count() == 2
+                                         && doubledA != null && doubledA.Count == 1 && doubledA.TryGetValue(b, out Building_Bed doubledBedOfB) && doubledBedOfB == doubleBed
+                                         && doubledC != null && doubledC.Count == 1 && doubledC.TryGetValue(d, out Building_Bed doubledBedOfD) && doubledBedOfD == bedOfDNow
+                                         && Math.Abs(doubledMtbA - LovePartnerRelationUtility.GetLovinMtbHours(a, b)) < 0.0001f
+                                         && Math.Abs(doubledMtbC - LovePartnerRelationUtility.GetLovinMtbHours(c, d)) < 0.0001f
+                                         && doubledJobs.Count(j => j != null) >= Calls / 2 && doubledJobs.All(j => j == null || (j.def.defName == "SRL_Lovin_Standard" && j.targetA.Pawn == d))
+                                         && doubleErrors == 0;
+                        Outcome("doubled-occupants", doubledOk,
+                            (doubledProblem != null ? "threw " + doubledProblem + "; " : "") + "the double bed listed " + occupantsListed + " occupants (4 expected; 2 once unpatched: "
+                            + doubleBed.CurOccupants.Count() + "); found for " + a.LabelShort + ": " + Found(doubledA) + "; for " + c.LabelShort + ": " + Found(doubledC)
+                            + " (each lover once, in its bed, expected, " + c.LabelShort + "'s own bed being " + bedOfC?.def.defName + "); hourly intervals "
+                            + doubledMtbA.ToString("0.00", CultureInfo.InvariantCulture) + " h and " + doubledMtbC.ToString("0.00", CultureInfo.InvariantCulture) + " h (vanilla's "
+                            + LovePartnerRelationUtility.GetLovinMtbHours(a, b).ToString("0.00", CultureInfo.InvariantCulture) + " h and "
+                            + LovePartnerRelationUtility.GetLovinMtbHours(c, d).ToString("0.00", CultureInfo.InvariantCulture) + " h expected); " + c.LabelShort + " gets "
+                            + (doubledJobs == null ? "nothing (not reached)" : Tally(doubledJobs)) + "; " + doubleErrors + " error(s) logged");
+
+                        // Beds that overlap, as another mod's might: the bed that comes first in the room also lists the lover
+                        // lying in the other bed. The room search finds the lover in the bed it lies in, and the job giver
+                        // still gives the pair job for separate beds. A build that keeps the first bed listing the lover
+                        // takes the pair for one sharing a bed, and gives no job.
+                        Room overlapRoom = bedOfC.GetRoom();
+                        List<Building_Bed> roomBeds = overlapRoom.ContainedBeds.ToList();
+                        bool cFirst = roomBeds.IndexOf(bedOfC) < roomBeds.IndexOf(bedOfDNow);
+                        Pawn overlapStarter = cFirst ? c : d, overlapLover = cFirst ? d : c;
+                        Building_Bed starterBed = cFirst ? bedOfC : bedOfDNow, loverBed = cFirst ? bedOfDNow : bedOfC;
+                        bool overlapListed = false;
+                        int overlapErrorsBefore = ErrorCount();
+                        Dictionary<Pawn, Building_Bed> overlapFound = null;
+                        List<Job> overlapJobs = null;
+                        string overlapProblem = null;
+                        CompatPatches.PatchBeds();
+                        try
+                        {
+                            CompatPatches.alsoLists[starterBed] = overlapLover;
+                            overlapListed = starterBed.CurOccupants.Contains(overlapLover);
+                            overlapFound = PartnersOf(overlapStarter);
+                            overlapJobs = GiveMany(overlapStarter);
+                        }
+                        catch (Exception ex)
+                        {
+                            Exception inner = ex is TargetInvocationException && ex.InnerException != null ? ex.InnerException : ex;
+                            overlapProblem = inner.GetType().Name + ": " + inner.Message;
+                        }
+                        finally
+                        {
+                            CompatPatches.UnpatchBeds();
+                        }
+                        int overlapErrors = ErrorCount() - overlapErrorsBefore;
+                        bool indoors = overlapRoom.ProperRoom && !overlapRoom.PsychologicallyOutdoors;
+                        bool overlapOk = overlapProblem == null && indoors && overlapListed && !starterBed.CurOccupants.Contains(overlapLover)
+                                         && overlapFound != null && overlapFound.Count == 1 && overlapFound.TryGetValue(overlapLover, out Building_Bed overlapBed) && overlapBed == loverBed
+                                         && overlapJobs.Count(j => j != null) >= Calls / 2
+                                         && overlapJobs.All(j => j == null || (j.def.defName == "SRL_Lovin_Standard" && j.targetA.Pawn == overlapLover))
+                                         && overlapErrors == 0;
+                        Outcome("overlapping-beds", overlapOk,
+                            (overlapProblem != null ? "threw " + overlapProblem + "; " : "") + overlapStarter.LabelShort + "'s bed, before " + overlapLover.LabelShort + "'s among the room's " + roomBeds.Count + " beds"
+                            + (indoors ? "" : " (not an indoor room, so not the order the mod uses)") + ", also listed " + overlapLover.LabelShort + "=" + overlapListed
+                            + "; found for " + overlapStarter.LabelShort + ": " + Found(overlapFound) + " (" + overlapLover.LabelShort + " in its own " + loverBed.def.defName + " expected); "
+                            + overlapStarter.LabelShort + " gets " + (overlapJobs == null ? "nothing (not reached)" : Tally(overlapJobs)) + " (the pair job with " + overlapLover.LabelShort
+                            + " expected); " + overlapErrors + " error(s) logged");
+
+                        // A saved job whose def didn't load (removed with its mod) has none until the game ends it. The
+                        // diagnostic lines that say what a pawn is doing must still describe it rather than throw.
+                        Job jobBefore = b.jobs.curJob;
+                        string doingNoDef = null, noDefProblem = null;
+                        b.jobs.curJob = new Job();
+                        try
+                        {
+                            doingNoDef = (string)ModType("SameRoomLovin.SRL_Diagnostics").GetMethod("Doing", BindingFlags.Public | BindingFlags.Static).Invoke(null, new object[] { b });
+                        }
+                        catch (Exception ex)
+                        {
+                            Exception inner = ex is TargetInvocationException && ex.InnerException != null ? ex.InnerException : ex;
+                            noDefProblem = inner.GetType().Name + ": " + inner.Message;
+                        }
+                        finally
+                        {
+                            b.jobs.curJob = jobBefore;
+                        }
+                        Outcome("doing-job-without-def", noDefProblem == null && doingNoDef == "doing an unknown job",
+                            "with a job that has no def, " + b.LabelShort + " is described as " + (noDefProblem != null ? "nothing: it threw " + noDefProblem : "\"" + doingNoDef + "\"")
+                            + " (\"doing an unknown job\" expected); job put back=" + (b.jobs.curJob == jobBefore));
 
                         Job start = Enumerable.Range(0, Calls).Select(_ => GiveLovinJob(a)).FirstOrDefault(j => j != null);
                         Job startSeparate = Enumerable.Range(0, Calls).Select(_ => GiveLovinJob(c)).FirstOrDefault(j => j != null);
