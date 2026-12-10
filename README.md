@@ -93,6 +93,8 @@ What that means for some mods:
 
 - **Animation mods** that pick the lovin' animation by vanilla's job, such as Yayo's Animation (Continued), tested in-game: only lovers sharing a bed get it. Lovers in separate beds and in groups lie still in their beds, as they do without it.
 
+- **Beds for three or more**, such as Three in a Bed's beds with an extra sleeper (tested in-game with it): lovers sharing such a bed get vanilla's lovin' job with the lover this mod chose, the extra sleeper included, and group lovin' works there too. Vanilla's own lovin' job giver decides only about the first of a pawn's lovers lying in the bed, so while Harmony is loaded this mod lists the lover it chose first while that job giver decides, and other mods' rules for vanilla's lovin' judge the right lover. Without Harmony, as with a bed for three that a mod adds with XML alone, this mod gives vanilla's job with the lover it chose when the first lover can't have lovin' now (tested in-game too).
+
 [compatibility.md](compatibility.md) lists every mod checked so far, with its Steam Workshop and source links, how it was checked, and the versions tested.
 
 ## For mod authors

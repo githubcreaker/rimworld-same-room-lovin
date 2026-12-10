@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+  <!-- Vanilla's double bed, three cells wide: a bed's sleeping spots are its width, so it holds three. -->
+  <ThingDef ParentName="DoubleBed">
+    <defName>SRLTest_TripleBed</defName>
+    <label>triple bed</label>
+    <description>A test bed three spots wide.</description>
+    <size>(3,2)</size>
+    <designationHotKey IsNull="True" />
+  </ThingDef>
+</Defs>

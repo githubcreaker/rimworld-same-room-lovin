@@ -25,8 +25,8 @@ BACKUP="$WORK/backup"
 MARK=.srl-ingame-tests.pending
 RESULTS="$WORK/results"
 # Every folder this script adds to Mods/, and removes again afterwards.
-TEST_FOLDERS="SRLTest_Harness SRLTest_Harmony SRLTest_RotR SRLTest_Intimacy SRLTest_WBR SRLTest_VEF SRLTest_Highmate SRLTest_Charmweavers SRLTest_Yayo SRLTest_BreakTree SRLTest_TagTree SRLTest_Subtree SRLTest_WrapTree SRLTest_ApiOther"
-ALL_SCENARIOS="single group fixes departures scale settings german compat reservations ideology brokentree tagtree subtree wraptree api rotr intimacy wbr reload reload-rotr reload-intimacy reload-wbr highmate highmate-approaches highmate-intimacy charmweavers yayo allmods removal removal-load removal-prep removal-prep-load"
+TEST_FOLDERS="SRLTest_Harness SRLTest_Harmony SRLTest_RotR SRLTest_Intimacy SRLTest_WBR SRLTest_VEF SRLTest_Highmate SRLTest_Charmweavers SRLTest_Yayo SRLTest_ThreeInABed SRLTest_WideBed SRLTest_BreakTree SRLTest_TagTree SRLTest_Subtree SRLTest_WrapTree SRLTest_ApiOther"
+ALL_SCENARIOS="single group fixes departures scale settings german compat reservations ideology brokentree tagtree subtree wraptree api rotr intimacy wbr reload reload-rotr reload-intimacy reload-wbr highmate highmate-approaches highmate-intimacy charmweavers yayo threeinabed widebed allmods removal removal-load removal-prep removal-prep-load"
 # The official DLCs, by their folder in the game's Data folder; their package IDs are ludeon.rimworld.<name in lower case>.
 DLCS="Royalty Ideology Biotech Anomaly Odyssey"
 MODS_CONFIG="$WORK/savedata/Config/ModsConfig.xml"
@@ -75,6 +75,11 @@ Scenarios (all of them when none is given):
                    psychic conception's pregnancy with Intimacy, which rolls instead (needs the same and Intimacy)
   charmweavers     ReSplice: Charmweavers (needs Harmony, the Vanilla Expanded Framework, Charmweavers and Biotech)
   yayo             Yayo's Animation (Continued) drawing lovin' (needs Harmony and Yayo's Animation)
+  threeinabed      Three in a Bed's beds with an extra sleeper: vanilla's lovin' job giver, and a patch on it,
+                   decide about the lover this mod chose; group lovin' in such a bed (needs Harmony and Three
+                   in a Bed)
+  widebed          the same in a bed three spots wide from a test mod, without Harmony: vanilla's job giver
+                   decides about the first lover, and this mod gives the job with the lover it chose
   allmods          the reload scenario with every mod the other scenarios load, at once, as in a game with
                    many mods
                    (needs all of them and Biotech)
@@ -135,6 +140,8 @@ plan() {
     highmate-intimacy) echo "highmate-intimacy on English Biotech $harmony,OskarPotocki.VanillaFactionsExpanded.Core,vanillaracesexpanded.highmate,LovelyDovey.Sex.WithEuterpe,$SRL,srltest.harness" ;;
     charmweavers) echo "charmweavers on English Biotech $harmony,OskarPotocki.VanillaFactionsExpanded.Core,ReSplice.XOTR.Charmweavers,$SRL,srltest.harness" ;;
     yayo) echo "yayo off English - $harmony,com.yayo.yayoAni.continued,$SRL,srltest.harness" ;;
+    threeinabed) echo "threeinabed on English - $harmony,ToumanLin.ThreeInABed,$SRL,srltest.harness" ;;
+    widebed) echo "widebed on English - $SRL,srltest.widebed,srltest.harness" ;;
     allmods) echo "reload on English $(allmods_plan)" ;;
     removal) echo "removal on English - $harmony,$SRL,srltest.harness" ;;
     removal-load) echo "removal-load off English - srltest.harness" ;;
@@ -188,6 +195,7 @@ workshop_item() {
     vanillaracesexpanded.highmate) echo "2995385834 SRLTest_Highmate" ;;
     ReSplice.XOTR.Charmweavers) echo "3131996691 SRLTest_Charmweavers" ;;
     com.yayo.yayoAni.continued) echo "2877292196 SRLTest_Yayo" ;;
+    ToumanLin.ThreeInABed) echo "3770414736 SRLTest_ThreeInABed" ;;
   esac
 }
 
@@ -685,6 +693,7 @@ cp -R "$HERE/TestMods/SRLTagTree" "$MODS_DIR/SRLTest_TagTree"
 cp -R "$HERE/TestMods/SRLSubtree" "$MODS_DIR/SRLTest_Subtree"
 cp -R "$HERE/TestMods/SRLWrapTree" "$MODS_DIR/SRLTest_WrapTree"
 cp -R "$HERE/TestMods/SRLApiOther" "$MODS_DIR/SRLTest_ApiOther"
+cp -R "$HERE/TestMods/SRLWideBed" "$MODS_DIR/SRLTest_WideBed"
 
 # A throwaway save-data folder: windowed, muted, never paused, so the game runs on its own, in the given language.
 write_prefs() {

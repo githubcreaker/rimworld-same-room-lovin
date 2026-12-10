@@ -281,9 +281,38 @@ namespace SameRoomLovin
         /// (JobDefOf.Lovin, run by JobDriver_Lovin), as the game gives it without this mod, so mods that change vanilla's
         /// lovin' work for these lovers. Null when vanilla's job giver, or a mod patching it, gives no job.
         /// </summary>
+        /// <remarks>
+        /// In a bed for three or more, vanilla's job giver decides about the first of the pawn's lovers lying in it
+        /// (LovePartnerRelationUtility.GetPartnerInMyBed), not about the partner chosen here. While Harmony is loaded, the
+        /// bed lists the partner chosen here first while the job giver is asked (<see cref="SRL_BedOrder"/>), so the job
+        /// giver, and every mod's patch on it, decide about that partner. Should a mod's patch still give the job with
+        /// another lover, the job is turned to the partner chosen here, keeping whatever the patch set on it; a later
+        /// patch that checked that job judged the other lover, as the job is turned only once all of them have run.
+        /// Without Harmony no mod can patch the job giver, and it decides about the first lover: when it gives no job,
+        /// and that lover is another one who can't have lovin' with the pawn now by this mod's own rules, such as one on
+        /// lovin' cooldown, the pawn gets the job the job giver makes, with the partner chosen here. Vanilla's checks for
+        /// the pawn and this partner are among this mod's own, which were done already.
+        /// </remarks>
         private static Job VanillaLovinJob(Pawn pawn, Pawn partner)
         {
-            Job job = vanillaDoLovin.TryIssueJobPackage(pawn, default(JobIssueParams)).Job;
+            Building_Bed bed = pawn.CurrentBed();
+            Job job = SRL_BedOrder.AskListingFirst(vanillaDoLovin, pawn, bed, partner);
+            if (job == null && !SRL_BedOrder.HarmonyLoaded)
+            {
+                Pawn vanillaPick = LovePartnerRelationUtility.GetPartnerInMyBed(pawn);
+                string pickProblem = vanillaPick == null || vanillaPick == partner || bed == null ? null
+                    : SRL_LovePartnerRelationUtility.WhyNotPartnerHere(pawn, bed, vanillaPick, bed) ?? WhyNotWith(pawn, vanillaPick);
+                if (pickProblem != null)
+                {
+                    if (SRL_Diagnostics.Enabled)
+                    {
+                        SRL_Diagnostics.Write(Name(pawn) + " shares a bed with " + Name(partner) + ", but vanilla's lovin' job giver decides about " + Name(vanillaPick)
+                            + ", the first of " + Name(pawn) + "'s lovers in that bed, and gives no job: " + Name(vanillaPick) + " can't have lovin' with " + Name(pawn)
+                            + " now (" + pickProblem + "). " + Name(pawn) + " gets vanilla's lovin' job with " + Name(partner) + " instead.");
+                    }
+                    return JobMaker.MakeJob(JobDefOf.Lovin, partner, bed);
+                }
+            }
             if (job == null || job.def != JobDefOf.Lovin || job.targetA.Thing == partner)
             {
                 if (SRL_Diagnostics.Enabled)
@@ -295,13 +324,13 @@ namespace SameRoomLovin
                 }
                 return job;
             }
-            // In a bed for three or more, vanilla takes the first lover in it; keep the partner chosen here.
             if (SRL_Diagnostics.Enabled)
             {
-                SRL_Diagnostics.Write(Name(pawn) + " shares a bed with " + Name(partner) + ", and vanilla's lovin' job giver chose " + Name(job.targetA.Pawn)
-                    + ", another lover in that bed; " + Name(pawn) + " gets vanilla's lovin' job with " + Name(partner) + " instead.");
+                SRL_Diagnostics.Write(Name(pawn) + " shares a bed with " + Name(partner) + ", and vanilla's lovin' job giver gives its lovin' job with " + Name(job.targetA.Pawn)
+                    + ", another of " + Name(pawn) + "'s lovers in that bed; " + Name(pawn) + " gets that job with " + Name(partner) + " instead.");
             }
-            return JobMaker.MakeJob(JobDefOf.Lovin, partner, pawn.CurrentBed());
+            job.targetA = partner;
+            return job;
         }
     }
 }

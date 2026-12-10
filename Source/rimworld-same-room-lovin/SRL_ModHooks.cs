@@ -501,6 +501,7 @@ namespace SameRoomLovin
                 yield return "Way Better Romance [" + WayBetterRomancePackageId + "]: " + wayBetterRomanceStatus;
                 yield return "Vanilla Expanded Framework [" + VanillaExpandedFrameworkPackageId + "]: " + approachStatus;
                 yield return "Harmony [" + SRL_JobSaving.HarmonyPackageId + "]: " + SRL_JobSaving.Status;
+                yield return "Beds for three or more: " + SRL_BedOrder.Status;
             }
         }
 
@@ -510,7 +511,7 @@ namespace SameRoomLovin
             || (WayBetterRomanceActive && (wayBetterRomanceIsAsexual == null || wayBetterRomanceSexRepulsed == null || !wayBetterRomanceLeavesLovinAlone))
             || (VanillaExpandedFrameworkActive && (approachData == null || approachDuration == null || approachWorker == null || approachPostLovinEffect == null || approachModifyLovinToil == null
                 || failedApproachEffects.Count > 0 || failedApproachToils.Count > 0))
-            || SRL_JobSaving.Failed;
+            || SRL_JobSaving.Failed || SRL_BedOrder.Failed;
 
         /// <summary>
         /// Why Intimacy never lets <paramref name="pawn"/> have lovin', or null if it does. The pawn is named only while
