@@ -52,7 +52,7 @@
 
   <!--
     Harmony's 0Harmony.dll, from the Harmony mod's Workshop copy. The mod uses Harmony only when it is loaded (see
-    SRL_JobSaving.cs) and doesn't ship it: the Harmony mod provides it.
+    SRL_JobSaving.cs and SRL_BedOrder.cs) and doesn't ship it: the Harmony mod provides it.
     Override with: dotnet build -p:HarmonyAssembly="/path/to/0Harmony.dll"
   -->
   <PropertyGroup Condition="'$(HarmonyAssembly)' == '' And $([MSBuild]::IsOSPlatform('OSX'))">

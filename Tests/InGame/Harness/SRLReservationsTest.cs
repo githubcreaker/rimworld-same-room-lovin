@@ -15,6 +15,8 @@ namespace SRLTest
     //   partner-left-before-start: after the job giver chose P1 and P2, P1 gets up and D reserves P1's bed. With only P2
     //     left, S and P2 get this mod's lovin' job for a pair in separate beds, with no reservation error, and S doesn't
     //     keep P1 reserved.
+    //   pair-no-stray-lie-down: in the same case, S's group job leaves no lie-down job queued as it hands over to
+    //     lovin' as a pair, which lies down again as it ends. One left queued would send S back to bed after its next job.
     //   late-leaver-keeps-job, no-bond-with-non-member: asking the first partner ends its job, whose finish action has
     //     the second get up and D take its bed. The second keeps its new job (no reservation error), and with Biotech,
     //     the second has the psychic-bonding gene and bonds with no one, as it never joined.
@@ -475,6 +477,10 @@ namespace SRLTest
                         + p2With?.LabelShort + " (SRL_Lovin_Standard with each other expected), P1 " + JobOf(p1) + " (Wait expected); can D reserve P1: " + d.CanReserve(p1)
                         + " (held by " + Holder(p1, d) + "; true expected); \"" + skipped + "\" logged " + skips + " time(s), \"" + onlyOne + "\" " + onlyOnes
                         + " (1 and 1 expected); " + errors + " error(s) (0 expected)");
+                    int lieDowns = s.jobs.jobQueue.Count(q => q.job.def == JobDefOf.LayDown);
+                    Outcome("pair-no-stray-lie-down", JobOf(s) == "SRL_Lovin_Standard" && lieDowns == 0,
+                        "S's group lovin' turned to lovin' as a pair with P2; then S " + JobOf(s) + " (SRL_Lovin_Standard expected), with " + lieDowns
+                        + " lie-down job(s) queued (0 expected: the pair job lies down again as it ends)");
                     ResetRoom();
                     Next(Stage.WaitBedsLate);
                     return;

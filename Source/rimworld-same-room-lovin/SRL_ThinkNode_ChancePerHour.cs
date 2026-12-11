@@ -8,7 +8,8 @@ namespace SameRoomLovin
     public class SRL_ThinkNode_ChancePerHour : ThinkNode_ChancePerHour
     {
         /// <summary>
-        /// The mean time between lovin', in hours, for this pawn and the first of its lovers here; -1 when there are none.
+        /// The mean time between lovin', in hours, for this pawn and the first of its lovers here; -1 when there are none,
+        /// when the pawn isn't in a bed, or when it is on lovin' cooldown with diagnostic logging off.
         /// The game checks this once an hour for each pawn lying down, so diagnostic logging here logs only changes.
         /// </summary>
         protected override float MtbHours(Pawn pawn)

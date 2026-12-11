@@ -12,8 +12,9 @@ namespace SameRoomLovin
     /// pawn's current job by its def and its driver by class name, and a def it can't find leaves the pawn with a broken
     /// job it can't clear. So, while Harmony is loaded, a pawn in this mod's lovin' is saved as doing the game's own Wait
     /// job (the same job, with its def, expiry and driver swapped only while it is written), and this mod's def, expiry
-    /// and driver go in an extra entry beside it. Loaded with this mod, the entry puts the job back as it was. Loaded
-    /// without it, the game never reads the entry and finds a Wait job that ends on its own within a quarter of a second.
+    /// and driver go in an extra entry beside it. Loaded with this mod and Harmony, the entry puts the job back as it was.
+    /// Loaded without either, the game never reads the entry and finds a Wait job that ends on its own within a quarter
+    /// of a second.
     /// Without Harmony, the jobs are saved as before, and the "Prepare to remove this mod" setting is shown instead (see
     /// <see cref="SRL_Removal"/>). Saves from earlier versions have no extra entry and load as before.
     /// </summary>

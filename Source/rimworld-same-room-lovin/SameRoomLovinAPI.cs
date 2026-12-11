@@ -23,9 +23,9 @@ namespace SameRoomLovin
     /// reference to this mod's assembly and no dependency on it. Register once, at startup (from a
     /// [StaticConstructorOnStartup] class), when
     /// <c>ModLister.GetActiveModWithIdentifier("githubcreaker.SameRoomLovin", ignorePostfix: true)</c> finds it active.
-    /// The diagnostic report lists every registration. This mod's own hooks into Intimacy, Romance On The Rim and Way Better Romance
-    /// (<see cref="SRL_ModHooks"/>) use the same lists, ahead of other mods' registrations, which are asked in the
-    /// mods' load order.
+    /// The diagnostic report lists every registration. This mod's own hooks into Romance On The Rim, Intimacy, Way Better
+    /// Romance and the Vanilla Expanded Framework's lovin' approaches (<see cref="SRL_ModHooks"/>) use the same lists,
+    /// ahead of other mods' registrations, which are asked in the mods' load order.
     /// <para>
     /// The contract: callbacks are called on the main thread. Most come during the game's ticks, but not all: lovin'
     /// that is interrupted, for example by drafting a pawn, ends and gives its outcome at once, which can be outside a
@@ -50,7 +50,10 @@ namespace SameRoomLovin
             public readonly T callback;
             public readonly object original;
             public readonly bool ownHook;
-            /// <summary>The owner's place in the mod list, or int.MaxValue for an owner that isn't a loaded mod.</summary>
+            /// <summary>
+            /// The owner's place in the mod list: -1 for this mod's own hooks, which come first, and int.MaxValue for an
+            /// owner that isn't a loaded mod.
+            /// </summary>
             private readonly int loadOrder;
             public bool failed;
 

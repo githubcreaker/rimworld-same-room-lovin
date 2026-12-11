@@ -8,9 +8,12 @@ namespace SameRoomLovin
     public static class SRL_LovePartnerRelationUtility
     {
         /// <summary>
-        /// Love partners lying in a bed in the same room as <paramref name="pawn"/> who could have lovin' with it now,
-        /// with their beds; null if there are none. Beds outdoors count only as far as the outdoor-bed setting allows,
-        /// but a partner in <paramref name="pawn"/>'s own bed always counts, as in vanilla.
+        /// Love partners lying in a bed in the same room as <paramref name="pawn"/>, with their beds; null if there are
+        /// none. The room, vanilla's lovin' chance, hospital beds, the Ideoligions setting and the "Prepare to remove this
+        /// mod" setting decide who counts. Beds outdoors count only as far as the outdoor-bed setting allows, but a partner
+        /// in <paramref name="pawn"/>'s own bed always does, as in vanilla. Whether each is free for lovin' now (on
+        /// cooldown, already in lovin', ruled out by another mod, or reserved) isn't checked: the job giver checks that
+        /// once it chooses a partner.
         /// </summary>
         public static Dictionary<Pawn, Building_Bed> GetPartnersInMyRoom(Pawn pawn)
         {

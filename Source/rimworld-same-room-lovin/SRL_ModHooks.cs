@@ -20,7 +20,8 @@ namespace SameRoomLovin
     /// <item>Intimacy replaces vanilla's lovin' with its own, and its own lovin' raises its Intimacy need. While it is
     /// active, lovers sharing a bed get this mod's own lovin' job too, since vanilla's would give them nothing of
     /// Intimacy's, and every lovin' of this mod's follows Intimacy: its rules for who can never have lovin', its
-    /// Intimacy need, and its pregnancy roll (with its contraceptives and chance setting).</item>
+    /// Intimacy need, and its pregnancy roll (with its contraceptives and chance setting). This mod also adds its lovin'
+    /// jobs to Intimacy's list of the jobs it counts as lovin' going on.</item>
     /// <item>Way Better Romance keeps asexual pawns from starting vanilla's lovin' and leaves sex-repulsed partners out
     /// of it, through its patches on vanilla's lovin' job giver. Lovers sharing a bed get vanilla's job (unless Intimacy
     /// is active), so it applies to them itself; this mod's own job giver follows the same rules. Its hookups and dates
@@ -30,8 +31,10 @@ namespace SameRoomLovin
     /// lovin' lasts, the lovin' toil, and an effect at the end. This mod's own lovin' jobs get the same. Their pregnancy
     /// chance is a patch on vanilla code that this mod's pregnancy roll calls, so that applies without a hook.</item>
     /// </list>
-    /// Set up at startup, once the game's defs are loaded. Each hook registers with <see cref="SameRoomLovinAPI"/>, as
-    /// other mods can, and this mod's lovin' calls them through it.
+    /// Set up at startup, once the game's defs are loaded. The checks, the effects at the end of lovin' and Intimacy's
+    /// pregnancy roll register with <see cref="SameRoomLovinAPI"/>, as other mods can, and this mod's lovin' calls them
+    /// through it. This mod's job drivers call the lovin' approaches' duration and toil changes themselves, and its
+    /// lovin' jobs are added once to Intimacy's and Way Better Romance's lists.
     /// </summary>
     [StaticConstructorOnStartup]
     public static class SRL_ModHooks

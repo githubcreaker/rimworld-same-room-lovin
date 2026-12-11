@@ -29,7 +29,8 @@ namespace SameRoomLovin
         /// <summary>
         /// Whether the lovin' has started: the pawn starting it sets it for both once its partner has taken the job. A
         /// partner whose lovin' never started, as the starter was taken away while asking it, gets no outcomes. Saved,
-        /// and true when missing: lovin' is saved only once it has started, and v1.4.0 and earlier didn't save it.
+        /// and true when missing, as v1.4.0 and earlier didn't save it. Such a job saved before its lovin' started sets
+        /// it again as it starts, or ends before the lovin' toil, which alone gives outcomes.
         /// </summary>
         private bool lovinStarted;
 
@@ -234,6 +235,12 @@ namespace SameRoomLovin
         /// from ending twice. Not saved: it is set and read within one call.
         /// </summary>
         internal bool groupEnded;
+
+        /// <summary>
+        /// Whether this job is handing over to lovin' as a pair, which lies down again as it ends, so this job doesn't.
+        /// Not saved: it is set and read within one call.
+        /// </summary>
+        private bool handedToPair;
 
         private TargetIndex BedInd = TargetIndex.A;
 
@@ -469,7 +476,16 @@ namespace SameRoomLovin
         {
             this.FailOnDespawnedOrNull(BedInd);
             this.FailOn(() => !pawn.health.capacities.CanBeAwake);
-            this.KeepLyingDown(BedInd);
+            // As vanilla's KeepLyingDown, except when this job hands over to lovin' as a pair. That job is started
+            // directly, not from the queue, and lies down again as it ends, so a lie-down queued here would stay queued
+            // and send the pawn back to bed once its next job ends.
+            AddFinishAction(delegate
+            {
+                if (!handedToPair && !pawn.Drafted)
+                {
+                    pawn.jobs.jobQueue.EnqueueFirst(JobMaker.MakeJob(JobDefOf.LayDown, job.GetTarget(BedInd)));
+                }
+            });
             AddFinishAction(delegate (JobCondition condition)
             {
                 if (SRL_Diagnostics.Enabled)
@@ -547,6 +563,7 @@ namespace SameRoomLovin
                     Job pair = SRL_JobGiver_DoLovin_Primary.PairJob(pawn, Bed, joining[0], joiningBeds[0]);
                     if (pair != null)
                     {
+                        handedToPair = true;
                         pawn.jobs.StartJob(pair, JobCondition.InterruptForced);
                     }
                     else
@@ -792,9 +809,10 @@ namespace SameRoomLovin
 
         /// <summary>
         /// Psychic bonds for <paramref name="member"/>, now taking part in <paramref name="starter"/>'s group lovin': with
-        /// the starter, both ways, and each way with each of <paramref name="others"/> also taking part that gets the full
-        /// outcome with the other, as both sides of vanilla's lovin' try. What runs as a bond forms can take a pawn away,
-        /// so both are checked before each one.
+        /// the starter, and with each of <paramref name="others"/> also taking part, from the side of each of the two that
+        /// gets the full outcome with the other. Vanilla's lovin' tries one bond, from the starter's side; a bond forms
+        /// the same way from either side, so trying both never forms a second. What runs as a bond forms can take a pawn
+        /// away, so both are checked before each one.
         /// </summary>
         internal static void BondWithGroup(Pawn starter, Pawn member, IEnumerable<Pawn> others)
         {

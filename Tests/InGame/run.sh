@@ -80,9 +80,9 @@ Scenarios (all of them when none is given):
                    in a Bed)
   widebed          the same in a bed three spots wide from a test mod, without Harmony: vanilla's job giver
                    decides about the first lover, and this mod gives the job with the lover it chose
-  polyamory        Polyamory Beds' beds for four and five: vanilla's lovin' job giver decides about the lover
-                   this mod chose, past two lovers ahead of it; group lovin' of five in one bed (needs Harmony
-                   and Polyamory Beds)
+  polyamory        Polyamory Beds' beds for three, four and five: vanilla's lovin' job giver decides about the
+                   lover this mod chose, past two lovers ahead of it; group lovin' of five in one bed (needs
+                   Harmony and Polyamory Beds)
   allmods          the reload scenario with every mod the other scenarios load, at once, as in a game with
                    many mods
                    (needs all of them and Biotech)

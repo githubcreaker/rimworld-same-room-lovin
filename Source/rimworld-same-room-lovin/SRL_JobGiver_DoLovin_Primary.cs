@@ -138,8 +138,8 @@ namespace SameRoomLovin
 
         /// <summary>
         /// Lovin' between <paramref name="pawn"/>, who lies in <paramref name="bed"/>, and <paramref name="partner"/>, who lies in
-        /// <paramref name="partnerBed"/>: vanilla's job when they share a bed, else this mod's. Also used by group lovin' left
-        /// with one partner when it starts.
+        /// <paramref name="partnerBed"/>: vanilla's job when they share a bed (unless Intimacy is active), else this mod's.
+        /// Also used by group lovin' left with one partner when it starts.
         /// </summary>
         internal static Job PairJob(Pawn pawn, Building_Bed bed, Pawn partner, Building_Bed partnerBed)
         {
@@ -283,15 +283,16 @@ namespace SameRoomLovin
         /// </summary>
         /// <remarks>
         /// In a bed for three or more, vanilla's job giver decides about the first of the pawn's lovers lying in it
-        /// (LovePartnerRelationUtility.GetPartnerInMyBed), not about the partner chosen here. While Harmony is loaded, the
-        /// bed lists the partner chosen here first while the job giver is asked (<see cref="SRL_BedOrder"/>), so the job
-        /// giver, and every mod's patch on it, decide about that partner. Should a mod's patch still give the job with
-        /// another lover, the job is turned to the partner chosen here, keeping whatever the patch set on it; a later
-        /// patch that checked that job judged the other lover, as the job is turned only once all of them have run.
-        /// Without Harmony no mod can patch the job giver, and it decides about the first lover: when it gives no job,
-        /// and that lover is another one who can't have lovin' with the pawn now by this mod's own rules, such as one on
-        /// lovin' cooldown, the pawn gets the job the job giver makes, with the partner chosen here. Vanilla's checks for
-        /// the pawn and this partner are among this mod's own, which were done already.
+        /// (LovePartnerRelationUtility.GetPartnerInMyBed), not about the partner chosen here. While Harmony is loaded
+        /// and its patch works, the bed lists the partner chosen here first while the job giver is asked
+        /// (<see cref="SRL_BedOrder"/>), so the job giver, and every mod's patch on it, decide about that partner.
+        /// Should a mod's patch still give the job with another lover, the job is turned to the partner chosen here,
+        /// keeping whatever the patch set on it; a later patch that checked that job judged the other lover, as the job
+        /// is turned only once all of them have run. Without Harmony no mod can patch the job giver, and it decides
+        /// about the first lover: when it gives no job, and that lover is another one who can't have lovin' with the
+        /// pawn now by this mod's own rules, such as one on lovin' cooldown, the pawn gets the job the job giver makes,
+        /// with the partner chosen here. Vanilla's checks for the pawn and this partner are among this mod's own, which
+        /// were done already.
         /// </remarks>
         private static Job VanillaLovinJob(Pawn pawn, Pawn partner)
         {
