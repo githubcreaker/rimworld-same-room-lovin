@@ -34,6 +34,165 @@ MUST = re.compile(r"\bqq[a-z]+")
 MUST_NOT = re.compile(r"\bzz[a-z]+")
 CSHARP = ["Comments.cs", "Strings.cs"]
 ALL = CSHARP + ["Prose.md", "About.xml", "Keyed.xml", "Defs.xml"]
+AMERICAN_RULE = os.path.join(
+    os.path.dirname(HERE), "styles", "SameRoomLovin", "AmericanSpelling.yml"
+)
+
+# British spellings and the American one SameRoomLovin.AmericanSpelling must name for each. Every pattern in the rule
+# matches at least one of them.
+BRITISH = {
+    "colour": "color",
+    "Colours": "Colors",
+    "favourite": "favorite",
+    "behavioural": "behavioral",
+    "neighbourhood": "neighborhood",
+    "dishonour": "dishonor",
+    "unfavourable": "unfavorable",
+    "armoury": "armory",
+    "centre": "center",
+    "metres": "meters",
+    "kilometre": "kilometer",
+    "theatre": "theater",
+    "fibres": "fibers",
+    "centred": "centered",
+    "centring": "centering",
+    "manoeuvre": "maneuver",
+    "manoeuvres": "maneuvers",
+    "manoeuvred": "maneuvered",
+    "manoeuvring": "maneuvering",
+    "manoeuvrable": "maneuverable",
+    "organise": "organize",
+    "Initialisation": "Initialization",
+    "recognisable": "recognizable",
+    "serialiser": "serializer",
+    "uninitialised": "uninitialized",
+    "deserialise": "deserialize",
+    "reorganising": "reorganizing",
+    "prioritises": "prioritizes",
+    "localisation": "localization",
+    "analyse": "analyze",
+    "paralysed": "paralyzed",
+    "cancelled": "canceled",
+    "travelling": "traveling",
+    "labelled": "labeled",
+    "modelling": "modeling",
+    "counsellor": "counselor",
+    "marvellous": "marvelous",
+    "jewellery": "jewelry",
+    "woollen": "woolen",
+    "fulfil": "fulfill",
+    "fulfilment": "fulfillment",
+    "enrols": "enrolls",
+    "enrolment": "enrollment",
+    "instalments": "installments",
+    "skilfully": "skillfully",
+    "wilful": "willful",
+    "distil": "distill",
+    "instils": "instills",
+    "defence": "defense",
+    "licences": "licenses",
+    "licenced": "licensed",
+    "practising": "practicing",
+    "catalogue": "catalog",
+    "catalogued": "cataloged",
+    "cataloguing": "cataloging",
+    "ageing": "aging",
+    "judgement": "judgment",
+    "acknowledgements": "acknowledgments",
+    "artefact": "artifact",
+    "grey": "gray",
+    "greyed": "grayed",
+    "sceptical": "skeptical",
+    "programmes": "programs",
+    "cheque": "check",
+    "tyres": "tires",
+    "ploughed": "plowed",
+    "mouldy": "moldy",
+    "storey": "story",
+    "storeys": "stories",
+    "aluminium": "aluminum",
+    "sulphur": "sulfur",
+    "aeroplane": "airplane",
+    "enquiry": "inquiry",
+    "orientated": "oriented",
+    "speciality": "specialty",
+    "specialities": "specialties",
+    "focussed": "focused",
+    "benefitted": "benefited",
+    "maths": "math",
+    "per cent": "percent",
+    "encyclopaedia": "encyclopedia",
+    "paediatrician": "pediatrician",
+    "anaesthetic": "anesthetic",
+    "anaemia": "anemia",
+    "haemoglobin": "hemoglobin",
+    "oestrogen": "estrogen",
+    "foetuses": "fetuses",
+    "whilst": "while",
+    "amongst": "among",
+    "learnt": "learned",
+    "towards": "toward",
+    "Afterwards": "Afterward",
+    "onwards": "onward",
+}
+
+# Words the rule must leave alone: American spellings, and words that are the same in both or close to a pattern.
+AMERICAN = [
+    "color",
+    "favorite",
+    "center",
+    "theater",
+    "organize",
+    "initialization",
+    "analyze",
+    "analyses",
+    "paralyses",
+    "analysis",
+    "emphasis",
+    "criticism",
+    "realism",
+    "specialist",
+    "colonist",
+    "theorist",
+    "advertise",
+    "otherwise",
+    "promise",
+    "exercise",
+    "compromise",
+    "surprise",
+    "canceled",
+    "cancellation",
+    "controlled",
+    "compelled",
+    "installed",
+    "fulfill",
+    "enroll",
+    "installment",
+    "defense",
+    "license",
+    "practice",
+    "catalog",
+    "dialogue",
+    "glamour",
+    "hour",
+    "four",
+    "your",
+    "detour",
+    "aging",
+    "judgment",
+    "gray",
+    "program",
+    "programmed",
+    "story",
+    "toward",
+    "afterward",
+    "forwards",
+    "acre",
+    "genre",
+    "massacre",
+    "`colour` in code",
+    "resumeCurJobAfterwards",
+]
 
 
 def read(name):
@@ -240,6 +399,53 @@ class EndToEndTests(unittest.TestCase):
             (done.returncode, done.stdout, done.stderr),
             (2, "", "Nope.cs: no such file\n"),
         )
+
+
+@unittest.skipUnless(shutil.which("vale"), "Vale isn't installed")
+class AmericanSpellingTests(unittest.TestCase):
+    """SameRoomLovin.AmericanSpelling, the rule that flags British spellings, which Vale's dictionary accepts."""
+
+    @staticmethod
+    def american_alerts(words):
+        """{line: message} of the rule's alerts on a Markdown file with each word in its own paragraph."""
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "Words.md")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("# Words\n\n" + "\n\n".join(words) + "\n")
+            done = EndToEndTests.run_lint(path, cwd=folder)
+        found = {}
+        for line in done.stdout.splitlines():
+            _path, line_number, column, _level, check, message = line.split(":", 5)
+            if check.strip() == "SameRoomLovin.AmericanSpelling":
+                found[int(line_number), int(column)] = message.strip()
+        return found
+
+    def test_british_spellings_get_the_american_one(self):
+        message = "Use the American spelling '{}' instead of '{}'."
+        expected = {
+            (3 + 2 * i, 1): message.format(BRITISH[word], word)
+            for i, word in enumerate(BRITISH)
+        }
+        self.assertEqual(self.american_alerts(list(BRITISH)), expected)
+
+    def test_american_words_pass(self):
+        self.assertEqual(self.american_alerts(AMERICAN), {})
+
+
+class AmericanSpellingCoverageTests(unittest.TestCase):
+    """No Vale needed."""
+
+    def test_every_pattern_is_tested(self):
+        with open(AMERICAN_RULE, encoding="utf-8") as f:
+            text = f.read()
+        swap = text[text.index("\nswap:\n") :]
+        keys = re.findall(r"^  '?([^'#\n]+?)'?: \S", swap, re.MULTILINE)
+        self.assertGreater(len(keys), 50)
+        for key in keys:
+            with self.subTest(key):
+                self.assertTrue(
+                    any(re.fullmatch(key, word, re.IGNORECASE) for word in BRITISH)
+                )
 
 
 if __name__ == "__main__":

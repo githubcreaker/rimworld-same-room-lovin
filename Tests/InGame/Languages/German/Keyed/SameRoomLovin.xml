@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Test-only, never shipped: run.sh puts this into the deployed test copy for the german scenario and removes it
-  afterwards. It translates one key, so the settings scenario can check a translated label and, for every other key,
+  afterward. It translates one key, so the settings scenario can check a translated label and, for every other key,
   the fallback to English.
 -->
 <LanguageData>

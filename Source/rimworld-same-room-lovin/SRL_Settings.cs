@@ -258,7 +258,7 @@ namespace SameRoomLovin
 
         /// <summary>
         /// Override SettingsCategory to show up in the list of settings.
-        /// Using .Translate() is optional, but does allow for localisation.
+        /// Using .Translate() is optional, but does allow for localization.
         /// </summary>
         /// <returns>The (translated) mod name.</returns>
         public override string SettingsCategory()

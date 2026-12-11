@@ -508,7 +508,7 @@ namespace SRLTest
                             + " (not set) " + BloodLoss(s3).ToString("0.000") + " (none expected); lovin' toil pre-tick actions " + e3.LabelShort + " " + e3ToilActions + ", "
                             + f3.LabelShort + " " + f3ToilActions + " (the same expected: no feeding effect aimed at the starter); outcome message: " + e3Line);
                         // The failing approach failed first, in both places, and was turned off on its own: one warning
-                        // each, and lovin' for hemogen still changed the toil and fed the charmweavers afterwards.
+                        // each, and lovin' for hemogen still changed the toil and fed the charmweavers afterward.
                         List<LogMessage> failingWarnings = lovinMark.Since().Where(m => m.type == LogMessageType.Warning && m.text.Contains(FailingName)).ToList();
                         int toilWarnings = failingWarnings.Where(m => m.text.Contains("failed to change this mod's lovin' toil")).Sum(m => m.repeats);
                         int effectWarnings = failingWarnings.Where(m => m.text.Contains("failed at the end of this mod's lovin'")).Sum(m => m.repeats);
@@ -527,7 +527,7 @@ namespace SRLTest
                                            && hookLine.Contains(FailingName + "'s effect at the end of lovin' failed and was turned off") && !hookLine.Contains("RS_LovinForHemogen's");
                         Outcome("failing-approach-isolated", toilWarnings == 1 && effectWarnings == 1 && linesRight && toilEffectRight && othersFed && reportRight,
                             "warnings naming " + FailingName + ": " + toilWarnings + " for the lovin' toil, " + effectWarnings + " for the end of lovin' (one each expected); outcome messages: "
-                            + eLine + " | " + gLine + "; afterwards lovin' for hemogen changed " + c2.LabelShort + "'s toil=" + toilEffectRight + " and fed " + c2.LabelShort + ", "
+                            + eLine + " | " + gLine + "; afterward lovin' for hemogen changed " + c2.LabelShort + "'s toil=" + toilEffectRight + " and fed " + c2.LabelShort + ", "
                             + e2.LabelShort + " and " + e3.LabelShort + "=" + othersFed + "; the diagnostic report, logged as " + (report?.type.ToString() ?? "nothing")
                             + " (a warning expected), says: " + hookLine);
                         // A failure doesn't stop the partners after it in the same call: e4's group lists f4, whose approach

@@ -30,7 +30,7 @@
   <!-- Shown only while the Ideology DLC is active. -->
   <SRL_Ideoligions>Ideoligions (lovin' in separate beds and groups):</SRL_Ideoligions>
   <SRL_Ideoligions_Ignore>Ignore ideoligions</SRL_Ideoligions_Ignore>
-  <SRL_Ideoligions_Ignore_Desc>Pawns can have lovin' with any lover in the room, whatever their ideoligions hold, as in earlier versions of this mod. Ideoligions still react to it afterwards: a precept against lovin' outside marriage, for example, gives its mood and opinion penalties.</SRL_Ideoligions_Ignore_Desc>
+  <SRL_Ideoligions_Ignore_Desc>Pawns can have lovin' with any lover in the room, whatever their ideoligions hold, as in earlier versions of this mod. Ideoligions still react to it afterward: a precept against lovin' outside marriage, for example, gives its mood and opinion penalties.</SRL_Ideoligions_Ignore_Desc>
   <SRL_Ideoligions_FollowBedSharing>Only lovers whose ideoligions would let them share a bed</SRL_Ideoligions_FollowBedSharing>
   <SRL_Ideoligions_FollowBedSharing_Desc>Vanilla's lovin' needs a shared bed, and the game lets two pawns share a bed only when both ideoligions allow it. With this option, lovin' in separate beds and groups follows the same rule: no lovin' with a lover who isn't a spouse when either ideoligion allows physical love only between spouses, and none at all when either prohibits it. In group lovin', members who get the lovin' history events from each other must be allowed to share a bed too.
 

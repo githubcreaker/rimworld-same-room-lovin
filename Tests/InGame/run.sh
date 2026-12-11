@@ -1,7 +1,7 @@
 #!/bin/bash
 # Runs Same Room Lovin's in-game tests in RimWorld 1.7 on macOS. It builds the mod and the test harness, installs them
 # in the game's Mods folder with whatever else each scenario needs, starts the game once per scenario and reads the
-# result from the game's log. Afterwards it puts the Mods folder and the game's logs back as they were.
+# result from the game's log. Afterward it puts the Mods folder and the game's logs back as they were.
 # See README.md next to this script.
 set -u
 
@@ -24,7 +24,7 @@ BACKUP="$WORK/backup"
 # The marker, in the Mods folder and the logs folder, of a backup still to be put back.
 MARK=.srl-ingame-tests.pending
 RESULTS="$WORK/results"
-# Every folder this script adds to Mods/, and removes again afterwards.
+# Every folder this script adds to Mods/, and removes again afterward.
 TEST_FOLDERS="SRLTest_Harness SRLTest_Harmony SRLTest_RotR SRLTest_Intimacy SRLTest_WBR SRLTest_VEF SRLTest_Highmate SRLTest_Charmweavers SRLTest_Yayo SRLTest_ThreeInABed SRLTest_WideBed SRLTest_PolyamoryBeds SRLTest_BreakTree SRLTest_TagTree SRLTest_Subtree SRLTest_WrapTree SRLTest_ApiOther"
 ALL_SCENARIOS="single group fixes departures scale settings german compat reservations ideology brokentree tagtree subtree wraptree api rotr intimacy wbr reload reload-rotr reload-intimacy reload-wbr highmate highmate-approaches highmate-intimacy charmweavers yayo threeinabed widebed polyamory allmods removal removal-load removal-prep removal-prep-load"
 # The official DLCs, by their folder in the game's Data folder; their package IDs are ludeon.rimworld.<name in lower case>.

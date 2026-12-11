@@ -41,7 +41,7 @@ namespace SRLTest
     //     C, G no job, as vanilla's job giver decided about I.
     //   other-lover-retargeted: B is ruled out for A, and the patch gives a job with B in place of vanilla's (as a mod
     //     choosing a lover by its own rules might), with a field set; A gets that same job, turned to C.
-    //   occupant-order-kept: afterwards, the beds list their occupants in their own order again.
+    //   occupant-order-kept: afterward, the beds list their occupants in their own order again.
     //   report-line: the diagnostic report says the chosen lover is listed first.
     //
     // `widebed`: a bed three spots wide from a test mod (srltest.widebed), as a mod can add with XML alone, without

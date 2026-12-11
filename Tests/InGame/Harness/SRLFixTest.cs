@@ -466,7 +466,7 @@ namespace SRLTest
                         x.jobs.StartJob(JobMaker.MakeJob(JobDefOf.Vomit), JobCondition.InterruptForced, null, resumeCurJobAfterwards: true);
                         List<string> queued = x.jobs.jobQueue.Select(q => q.job.def.defName).ToList();
                         bool pass = before.Contains("SRL_Lovin_Standard") && !queued.Any(n => n.StartsWith("SRL_"));
-                        Outcome("bug2-suspend", pass, "before vomiting: " + before + "; queued afterwards: [" + string.Join(", ", queued) + "] (an SRL job here would resume later)");
+                        Outcome("bug2-suspend", pass, "before vomiting: " + before + "; queued afterward: [" + string.Join(", ", queued) + "] (an SRL job here would resume later)");
                     }
                     NextStage(Stage.SuspendAfter);
                     return;

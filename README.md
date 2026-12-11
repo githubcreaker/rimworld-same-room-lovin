@@ -60,7 +60,7 @@ In Options > Mod settings > SameRoomLovin:
 - **In group lovin', what members get from each other** (default: all participants receive everything, as before): the lovin' mood thought, the lovin' history events, a pregnancy chance and a psychic bond chance. Choose between everyone getting everything with everyone, mood thoughts for all but the rest only between lovers, or only lovers getting anything from each other. When ideoligions follow bed sharing (see below), members who get the history events from each other must be allowed by their ideoligions to share a bed, so two spouses of the same pawn whose ideoligion allows lovin' only between spouses can be in the same group only when the rest happens only between lovers.
 - **Beds outdoors** (default: outdoors counts as its own room, regardless of distance, as before): the game counts all outdoor ground as one room. Choose whether partners in separate beds outdoors count at any distance, only within 24, 12 or 6 cells of each other, or never. Lovers sharing a bed always can.
 - **Ideoligions** (shown only with Ideology; default: ignore them, as before): whether ideoligions limit lovin' in separate beds and groups. Vanilla's lovin' needs a shared bed, and the game lets two pawns share a bed only when both ideoligions allow it; lovers sharing a bed can always have vanilla's lovin' as a pair. Choose between:
-  - ignoring ideoligions: lovin' with any lover in the room, with their precepts' penalties afterwards, as in earlier versions;
+  - ignoring ideoligions: lovin' with any lover in the room, with their precepts' penalties afterward, as in earlier versions;
   - only lovers whose ideoligions would let them share a bed: no lovin' with a lover who isn't a spouse when either ideoligion allows physical love only between spouses, and none at all when either prohibits it. In group lovin', members who get the history events from each other must be allowed to share a bed too. Spouses whose ideoligion holds physical love horrible can still have lovin', as in a shared bed, with its penalty;
   - also no lovin' that either pawn's ideoligion penalizes, such as between those spouses. A lover sharing the bed whose lovin' is penalized is left out of group lovin', which only this mod gives. Only the two pawns' own ideoligions count: those who follow another can still disapprove when they learn of it.
 - **No ideoligion penalties for this mod's lovin'** (shown only with Ideology; default off): this mod's lovin' records no "got lovin'" history events, so ideoligions give no mood or opinion penalty for it, to the pawns or to those who know of it. Anything else that reacts to those events, such as another mod's precept, doesn't see this mod's lovin' either. It covers lovin' in separate beds and groups, and, while Intimacy is active, in shared beds too.
@@ -238,7 +238,7 @@ A plain build doesn't deploy. Settings are stored per mod folder, so this copy h
 
 ### In-game tests
 
-`Tests/InGame/run.sh` builds and deploys the mod, then starts RimWorld once per test scenario, unattended, and reports each check. It runs on macOS and puts your `Mods` folder and the game's logs back as they were afterwards. See [Tests/InGame/README.md](Tests/InGame/README.md).
+`Tests/InGame/run.sh` builds and deploys the mod, then starts RimWorld once per test scenario, unattended, and reports each check. It runs on macOS and puts your `Mods` folder and the game's logs back as they were afterward. See [Tests/InGame/README.md](Tests/InGame/README.md).
 
 ### Checking the prose
 
@@ -250,7 +250,7 @@ python3 .vale/lint.py
 
 With no arguments it checks every Markdown, XML and C# file in the repository, new ones not yet added to git included, except what git ignores and the script's test fixtures; name files to check only those. From a subfolder, give the script's path instead (`python3 ../../.vale/lint.py`); file names are relative to the folder you run it from. It prints one line per alert, `file:line:column: level: rule: message`, and exits 1 if any alert is an error. It needs Python 3 and no packages. The script reads the C# comments itself, because Vale on its own skips the rest of a line after a `<see/>` or `<paramref/>` tag and all of `<param>` and `<returns>`. On Markdown and XML files plain `vale` (`vale README.md`) works the same. For XML, Vale runs `xsltproc`, which macOS includes; on Linux, install it from your distribution's packages.
 
-The settings are in `.vale.ini`. They use Vale's built-in rules and two of this repository's own, in `.vale/styles/SameRoomLovin`: lovin' keeps its apostrophe, and quotes are straight. Nothing is downloaded, so don't run `vale sync`. Add words Vale doesn't know to `.vale/styles/config/vocabularies/SameRoomLovin/accept.txt`, one per line. Vale then also holds the text to the case written there, so `GitHub` in that list flags `github` in the docs. Mark code names as code instead: backticks in Markdown and `//` comments, `<c>` in `///` doc comments.
+The settings are in `.vale.ini`. They use Vale's built-in rules and three of this repository's own, in `.vale/styles/SameRoomLovin`: lovin' keeps its apostrophe, quotes are straight, and spelling is American. Vale's own dictionary accepts British spellings such as `colour` and `organise` too, so the third rule flags the common ones and names the American spelling to use. Nothing is downloaded, so don't run `vale sync`. Add words Vale doesn't know to `.vale/styles/config/vocabularies/SameRoomLovin/accept.txt`, one per line. Vale then also holds the text to the case written there, so `GitHub` in that list flags `github` in the docs. Mark code names as code instead: backticks in Markdown and `//` comments, `<c>` in `///` doc comments.
 
 The script has its own tests, in `.vale/tests`. Run them after changing it, from anywhere in the repository:
 
@@ -258,7 +258,7 @@ The script has its own tests, in `.vale/tests`. Run them after changing it, from
 python3 .vale/tests/test_lint.py
 ```
 
-They check that each misspelling in the fixtures (`.vale/tests/fixtures`) is reported at its own line and column, and that nothing in a string, char literal or code is. The tests that run Vale are skipped if it isn't installed.
+They check that each misspelling in the fixtures (`.vale/tests/fixtures`) is reported at its own line and column, and that nothing in a string, char literal or code is. They also check that the American spelling rule names the right word for a British spelling of each of its patterns, and leaves American words alone. The tests that run Vale are skipped if it isn't installed.
 
 ## Publishing to the Steam Workshop
 
@@ -270,3 +270,51 @@ RimWorld uploads only mods in its local `Mods` folder, from the Mods screen with
 4. Uploading again updates the mod's files and its title, but not the Workshop description. After changing the description in `About/About.xml`, paste it into the Workshop page by hand.
 
 Once you subscribe to the Workshop item, the game sees two copies with the same package ID. It uses the one in `Mods` and lists the Workshop copy with a `_steam` suffix.
+
+## Releasing a new version
+
+A release has a changelog entry, a git tag, a GitHub release with the mod as a zip, and an upload to the Steam Workshop. For version 1.6.0, the steps are:
+
+1. Set the new version in three places: `<modVersion>v1.6.0</modVersion>` in `About/About.xml`, the "Version" line near the top of this README, and `AssemblyVersion` and `AssemblyFileVersion` (`1.6.0.0`) in `Source/rimworld-same-room-lovin/Properties/AssemblyInfo.cs`.
+
+2. Add the version's entry at the top of `changelog.md`, under a heading that says in a few words what's new, such as `## v1.6.0 - Works with Some Mod`.
+
+3. Build the mod (see [Building](#building)), so the DLL in `1.7/Assemblies` carries the new version. Check the prose (see [Checking the prose](#checking-the-prose)) and run the in-game tests (see [In-game tests](#in-game-tests)). Then commit and push.
+
+4. Tag that commit with an annotated tag whose message is the changelog heading, and push the tag:
+
+   ```bash
+   git tag -a v1.6.0 -m "v1.6.0 - Works with Some Mod"
+   git push origin v1.6.0
+   ```
+
+5. Build the zip from the tag. It holds the files a deploy copies, in a `SameRoomLovin-Continued` folder, ready to unzip into `Mods`:
+
+   ```bash
+   git archive --format=zip -9 --prefix=SameRoomLovin-Continued/ -o SameRoomLovin-Continued-v1.6.0.zip v1.6.0 -- About 1.7 Languages LICENSE
+   ```
+
+6. Write the release notes. They're the changelog entry without its heading, then a line with the Workshop link and one on installing by hand. This copies the entry:
+
+   ```bash
+   awk '/^## v1\.6\.0 /{on=1; next} /^## /{on=0} on' changelog.md > notes.md
+   ```
+
+   Then add these two paragraphs at the end of `notes.md`:
+
+   ```text
+   Released on the [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3852634194).
+
+   To install by hand, download SameRoomLovin-Continued-v1.6.0.zip below and unzip it into RimWorld's Mods folder. Use it instead of the Workshop copy, not alongside it.
+   ```
+
+7. Create the GitHub release, with the changelog heading as its title and the zip attached, then delete `notes.md` and the zip here (the release keeps its own copies):
+
+   ```bash
+   gh release create v1.6.0 SameRoomLovin-Continued-v1.6.0.zip --verify-tag --latest --title "v1.6.0 - Works with Some Mod" --notes-file notes.md
+   rm notes.md SameRoomLovin-Continued-v1.6.0.zip
+   ```
+
+8. Deploy the tagged commit and upload it to the Workshop (see [Publishing to the Steam Workshop](#publishing-to-the-steam-workshop)). If the description in `About/About.xml` changed, paste it into the Workshop page too.
+
+9. The upload adds a change note that reads only `[Auto-generated text]: Update on` and the time. Edit it on the Workshop item's Change Notes page and paste in the changelog entry. Steam shows a change note inside one paragraph, and a block tag such as `[list]`, `[h1]`, `[hr]`, `[quote]`, `[code]` or `[table]` ends that paragraph, so everything after it shows outside the note's box. Use only inline tags (`[b]`, `[i]`, `[u]`, `[url]`), and start each item with "• " instead of making a list.

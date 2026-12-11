@@ -1244,7 +1244,7 @@ namespace SRLTest
 
                 case Stage.AfterX:
                     if (t < 5) return;
-                    Log.Message(P + "afterwards: S " + JobOf(s) + ", P2 " + JobOf(p2) + ", X " + JobOf(x));
+                    Log.Message(P + "afterward: S " + JobOf(s) + ", P2 " + JobOf(p2) + ", X " + JobOf(x));
                     ResetRoom();
                     Next(Stage.WaitBedsReload);
                     return;

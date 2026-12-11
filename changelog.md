@@ -3,7 +3,7 @@
 ## v1.5.0 - Settings for how ideoligions limit and penalize this mod's lovin', and safe removal from a game in progress
 
 - a new Ideoligions setting, shown and in effect only while Ideology is active, decides whether ideoligions limit lovin' in separate beds and groups. Vanilla's lovin' needs a shared bed, which the game allows only when both ideoligions do; this mod's lovin' didn't check that:
-  - ignore them (the default): lovin' with any lover in the room, with their precepts' penalties afterwards, as before
+  - ignore them (the default): lovin' with any lover in the room, with their precepts' penalties afterward, as before
   - follow bed sharing: no lovin' with a lover who isn't a spouse when either ideoligion allows physical love only between spouses, and none at all when either prohibits it. In group lovin', members who get the history events from each other must be allowed to share a bed too
   - also avoid lovin' that either pawn's own ideoligion penalizes, such as between spouses whose ideoligion holds physical love horrible. Pawns who follow another ideoligion and learn of the lovin' can still disapprove
   - a lover sharing the starter's bed keeps vanilla's lovin' as a pair, but in group lovin' must pass the same checks, bed sharing included, as an ideoligion's reform can forbid a bed the two still lie in. When that leaves no one else to join, the two try lovin' as a pair

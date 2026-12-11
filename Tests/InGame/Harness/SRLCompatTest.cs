@@ -325,7 +325,7 @@ namespace SRLTest
                         CompatPatches.vetoed.Add(a);
                         List<Job> vetoed = GiveMany(a);
                         CompatPatches.vetoed.Clear();
-                        Outcome("shared-bed-veto-honoured", vetoed.All(j => j == null),
+                        Outcome("shared-bed-veto-honored", vetoed.All(j => j == null),
                             "with a stand-in patch on JobGiver_DoLovin.TryGiveJob refusing " + a.LabelShort + ": " + Tally(vetoed) + " (expected only null)");
 
                         string sharedLine = a.LabelShort + " shares a bed with " + b.LabelShort + ", so vanilla's lovin' job giver decides: ";

@@ -285,7 +285,7 @@ namespace SRLTest
         {
             towardPartner[a] = FacingToward(a, b);
             towardPartner[b] = FacingToward(b, a);
-            // Vanilla's job in a shared bed: Yayo's lovin' animation turns the pawn towards its partner and moves and
+            // Vanilla's job in a shared bed: Yayo's lovin' animation turns the pawn toward its partner and moves and
             // tilts it, pose by pose, and the renderer draws those poses. This is the control: it shows the pawns were
             // drawn and Yayo's animated them.
             List<string> notAnimated = Vanilla.Where(p => !seen.TryGetValue(p, out Seen s) || s.InLovin < sampled / 2 || s.NotDrawn > 0 || s.OtherJob > 0
