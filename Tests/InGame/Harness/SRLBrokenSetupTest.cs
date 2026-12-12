@@ -10,9 +10,9 @@ using Verse.AI;
 namespace SRLTest
 {
     // With `-srltest=brokensetup`, makes the mod's setup of its Romance On The Rim hook throw at startup, as reflection
-    // on another mod's changed code could. RimWorld runs every Mod constructor before any [StaticConstructorOnStartup]
-    // static constructor, so the patch is in place before SRL_ModHooks sets up its hooks. Other scenarios leave the mod
-    // alone.
+    // on another mod's changed code could. It throws once the setup has bound the hook, so the hook must be turned off
+    // again, not just left unbound. RimWorld runs every Mod constructor before any [StaticConstructorOnStartup] static
+    // constructor, so the patch is in place before SRL_ModHooks sets up its hooks. Other scenarios leave the mod alone.
     public class SRLBrokenSetupMod : Mod
     {
         public const string Thrown = "srltest: the setup of the Romance On The Rim hook throws";
@@ -32,7 +32,7 @@ namespace SRLTest
             {
                 Type hooks = GenTypes.GetTypeInAnyAssembly("SameRoomLovin.SRL_ModHooks") ?? throw new Exception("SameRoomLovin.SRL_ModHooks not found");
                 MethodInfo setup = AccessTools.Method(hooks, "FindRomanceOnTheRimHooks") ?? throw new Exception("SRL_ModHooks.FindRomanceOnTheRimHooks not found");
-                new Harmony("srltest.brokensetup").Patch(setup, prefix: new HarmonyMethod(typeof(SRLBrokenSetupMod), nameof(Prefix)));
+                new Harmony("srltest.brokensetup").Patch(setup, postfix: new HarmonyMethod(typeof(SRLBrokenSetupMod), nameof(Postfix)));
             }
             catch (Exception e)
             {
@@ -40,18 +40,19 @@ namespace SRLTest
             }
         }
 
-        public static bool Prefix() => throw new InvalidOperationException(Thrown);
+        // A postfix, so the setup has run and bound the hook first. A prefix would throw before anything was bound.
+        public static void Postfix() => throw new InvalidOperationException(Thrown);
     }
 
     // A hooked mod's setup that throws at startup turns off only that mod's hooks: SRL_ModHooks's static constructor
-    // runs each mod's setup on its own. Romance On The Rim's setup, which runs first, throws (SRLBrokenSetupMod), and
-    // Way Better Romance's, which runs after it, still works. One warning names Romance On The Rim and carries the
-    // exception; the startup report is logged as a warning and says Romance On The Rim's hooks failed to set up, while
-    // Way Better Romance's line is as usual; an asexual pawn starts no lovin', by Way Better Romance's rule; and a pair
-    // in separate beds has this mod's lovin' to the end, without Romance On The Rim's need, and with no errors. Were
-    // the exception to escape, SRL_ModHooks wouldn't load, and every lovin' job of this mod, which calls it, would
-    // fail. Needs Harmony, Romance On The Rim and Way Better Romance loaded before this mod, and diagnostic logging on
-    // in the scratch settings.
+    // runs each mod's setup on its own. Romance On The Rim's setup, which runs first, throws once it has bound its hook
+    // (SRLBrokenSetupMod), and Way Better Romance's, which runs after it, still works. One warning names Romance On The
+    // Rim and carries the exception; the startup report is logged as a warning and says Romance On The Rim's hooks
+    // failed to set up, while Way Better Romance's line is as usual; an asexual pawn starts no lovin', by Way Better
+    // Romance's rule; and a pair in separate beds has this mod's lovin' to the end, without Romance On The Rim's need,
+    // and with no errors. Were the exception to escape, SRL_ModHooks wouldn't load, and every lovin' job of this mod,
+    // which calls it, would fail. Needs Harmony, Romance On The Rim and Way Better Romance loaded before this mod, and
+    // diagnostic logging on in the scratch settings.
     public class SRLBrokenSetupTestComponent : GameComponent
     {
         private const string P = "[SRLTEST] ";
