@@ -26,7 +26,7 @@ MARK=.srl-ingame-tests.pending
 RESULTS="$WORK/results"
 # Every folder this script adds to Mods/, and removes again afterward.
 TEST_FOLDERS="SRLTest_Harness SRLTest_Harmony SRLTest_RotR SRLTest_Intimacy SRLTest_WBR SRLTest_VEF SRLTest_Highmate SRLTest_Charmweavers SRLTest_Yayo SRLTest_ThreeInABed SRLTest_WideBed SRLTest_PolyamoryBeds SRLTest_BreakTree SRLTest_TagTree SRLTest_Subtree SRLTest_WrapTree SRLTest_ApiOther"
-ALL_SCENARIOS="single group fixes departures scale settings german compat reservations ideology brokentree tagtree subtree wraptree api rotr intimacy wbr reload reload-rotr reload-intimacy reload-wbr highmate highmate-approaches highmate-intimacy charmweavers yayo threeinabed widebed polyamory allmods removal removal-load removal-prep removal-prep-load"
+ALL_SCENARIOS="single group fixes departures scale settings german compat reservations ideology brokentree tagtree subtree wraptree api rotr intimacy wbr brokensetup reload reload-rotr reload-intimacy reload-wbr highmate highmate-approaches highmate-intimacy charmweavers yayo threeinabed widebed polyamory allmods removal removal-load removal-prep removal-prep-load"
 # The official DLCs, by their folder in the game's Data folder; their package IDs are ludeon.rimworld.<name in lower case>.
 DLCS="Royalty Ideology Biotech Anomaly Odyssey"
 MODS_CONFIG="$WORK/savedata/Config/ModsConfig.xml"
@@ -64,6 +64,9 @@ Scenarios (all of them when none is given):
   rotr             Romance On The Rim's Romance need (needs Harmony and Romance On The Rim)
   intimacy         Intimacy - Friends n' Lovers (needs Harmony, Intimacy and Biotech)
   wbr              Way Better Romance (needs Harmony and Way Better Romance)
+  brokensetup      this mod's setup of its Romance On The Rim hook throws at startup: only that hook is turned
+                   off, and Way Better Romance's hooks still work (needs Harmony, Romance On The Rim and Way
+                   Better Romance)
   reload           saving and loading during lovin', with diagnostic logging on; and with another mod loaded:
   reload-rotr, reload-intimacy, reload-wbr
                    Romance On The Rim, Intimacy (needs Biotech) or Way Better Romance (each needs Harmony)
@@ -134,6 +137,7 @@ plan() {
     rotr) echo "rotr on English - $harmony,telardo.RomanceOnTheRim,$SRL,srltest.harness" ;;
     intimacy) echo "intimacy on English Biotech $harmony,LovelyDovey.Sex.WithEuterpe,$SRL,srltest.harness" ;;
     wbr) echo "wbr on English - $harmony,divineDerivative.Romance,$SRL,srltest.harness" ;;
+    brokensetup) echo "brokensetup on English - $harmony,telardo.RomanceOnTheRim,divineDerivative.Romance,$SRL,srltest.harness" ;;
     reload) echo "reload on English - $SRL,srltest.harness" ;;
     reload-rotr) echo "reload on English - $harmony,telardo.RomanceOnTheRim,$SRL,srltest.harness" ;;
     reload-intimacy) echo "reload on English Biotech $harmony,LovelyDovey.Sex.WithEuterpe,$SRL,srltest.harness" ;;

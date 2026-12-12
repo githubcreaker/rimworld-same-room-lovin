@@ -555,16 +555,32 @@ namespace SRLTest
         // Lovin' approaches whose duration factor isn't a number above 0, as only a broken def could have: the factor is
         // ignored (lovin' lasts as long as without it), with one warning and a line in the diagnostic report for each
         // approach, and lovin' for hemogen's factor still counts beside it. Asked of the mod's duration factor directly,
-        // for h (who has no libido, so starts no lovin') with i and b, at the end of the run.
+        // for h (who has no libido, so starts no lovin') with i and b, at the end of the run. The report is logged as a
+        // plain message before the broken factors and as a warning after; the approach that failed earlier in the run
+        // would make it a warning anyway, so the mod's record of it is set aside until then.
         private void CheckBrokenDurations()
         {
             Type approachType = ModType("VEF.Pawns.PregnancyApproachDef");
             FieldInfo multiplier = approachType.GetField("lovinDurationMultiplier") ?? throw new Exception("PregnancyApproachDef.lovinDurationMultiplier not found");
             Def forHemogen = GenDefDatabase.GetDefSilentFail(approachType, "RS_LovinForHemogen");
             float hemogenFactor = (float)multiplier.GetValue(forHemogen);
-            MethodInfo factorOf = ModType("SameRoomLovin.SRL_ModHooks").GetMethod("LovinDurationFactor", BindingFlags.NonPublic | BindingFlags.Static)
+            Type hooks = ModType("SameRoomLovin.SRL_ModHooks");
+            MethodInfo factorOf = hooks.GetMethod("LovinDurationFactor", BindingFlags.NonPublic | BindingFlags.Static)
                                   ?? throw new Exception("SRL_ModHooks.LovinDurationFactor not found");
             float Factor(params Pawn[] partners) => (float)factorOf.Invoke(null, new object[] { h, partners });
+            HashSet<Def> Failed(string name) => hooks.GetField(name, BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null) as HashSet<Def>
+                                                ?? throw new Exception("SRL_ModHooks." + name + " not found");
+            LogMessage Report()
+            {
+                SRLLogMark reportMark = new SRLLogMark();
+                ModType("SameRoomLovin.SRL_Diagnostics").GetMethod("Report", BindingFlags.Public | BindingFlags.Static).Invoke(null, null);
+                return reportMark.Since().LastOrDefault(m => m.text.StartsWith(D + "Diagnostic report"));
+            }
+            HashSet<Def> failedEffects = Failed("failedApproachEffects"), failedToils = Failed("failedApproachToils");
+            List<Def> setAsideEffects = failedEffects.ToList(), setAsideToils = failedToils.ToList();
+            failedEffects.Clear();
+            failedToils.Clear();
+            LogMessage reportBefore = Report();
             SetApproach(forHemogen, h, b);
             SRLLogMark mark = new SRLLogMark();
             List<string> steps = new List<string>(), names = new List<string>();
@@ -584,15 +600,20 @@ namespace SRLTest
                 right &= ok;
                 steps.Add(bad + ": " + alone + ", again " + again + ", beside lovin' for hemogen " + beside + ", " + warnings + " warning(s)" + (ok ? "" : " WRONG"));
             }
-            SRLLogMark reportMark = new SRLLogMark();
-            ModType("SameRoomLovin.SRL_Diagnostics").GetMethod("Report", BindingFlags.Public | BindingFlags.Static).Invoke(null, null);
-            string hookLine = reportMark.Since().LastOrDefault(m => m.text.StartsWith(D + "Diagnostic report"))?.text.Split('\n')
+            LogMessage reportAfter = Report();
+            failedEffects.UnionWith(setAsideEffects);
+            failedToils.UnionWith(setAsideToils);
+            string hookLine = reportAfter?.text.Split('\n')
                 .FirstOrDefault(l => l.Contains("Vanilla Expanded Framework [" + SRLTestPrep.VefId + "]:"))?.Trim() ?? "(missing)";
             List<string> unreported = names.Where(n => !hookLine.Contains(n + "'s lovin' duration factor, ")).ToList();
             Outcome("broken-approach-duration", right && unreported.Count == 0,
                 "factors for 0, -1, NaN and infinity, each with its own approach, alone and asked again (1 expected each time), and beside lovin' for hemogen ("
                 + hemogenFactor + " expected), with one warning each: " + string.Join("; ", steps) + "; not in the diagnostic report: "
                 + (unreported.Count == 0 ? "none" : string.Join(", ", unreported)));
+            string Level(LogMessage report) => report == null ? "missing" : report.type == LogMessageType.Warning ? "a warning" : "a plain message";
+            Outcome("broken-approach-report-warning", reportBefore?.type == LogMessageType.Message && reportAfter?.type == LogMessageType.Warning,
+                "the diagnostic report, with the approach that failed earlier set aside, was " + Level(reportBefore) + " before the broken factors and "
+                + Level(reportAfter) + " after (a plain message, then a warning, expected)");
         }
 
         private void Finish(string reason)

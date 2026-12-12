@@ -31,7 +31,8 @@ namespace SameRoomLovin
     /// lovin' lasts, the lovin' toil, and an effect at the end. This mod's own lovin' jobs get the same. Their pregnancy
     /// chance is a patch on vanilla code that this mod's pregnancy roll calls, so that applies without a hook.</item>
     /// </list>
-    /// Set up at startup, once the game's defs are loaded. The checks, the effects at the end of lovin' and Intimacy's
+    /// Set up at startup, once the game's defs are loaded, each mod on its own: if one mod's setup fails, its hooks are
+    /// turned off and the other mods' still work. The checks, the effects at the end of lovin' and Intimacy's
     /// pregnancy roll register with <see cref="SameRoomLovinAPI"/>, as other mods can, and this mod's lovin' calls them
     /// through it. This mod's job drivers call the lovin' approaches' duration and toil changes themselves, and its
     /// lovin' jobs are added once to Intimacy's and Way Better Romance's lists.
@@ -72,9 +73,8 @@ namespace SameRoomLovin
         /// </summary>
         private static Action<Pawn, float> romanceOnTheRimGain;
 
-        // Each mod's setup below sets the hook fields declared above it and returns its status. Static initializers run
-        // in the order they are written, so a hook field declared after the setup that sets it could be set again.
-        private static string romanceOnTheRimStatus = FindRomanceOnTheRimHooks();
+        /// <summary>Romance On The Rim's status for the diagnostic report. Each mod's status is set in the static constructor.</summary>
+        private static string romanceOnTheRimStatus;
 
         /// <summary>
         /// Whether Intimacy is active. It replaces vanilla's lovin' with its own, so while it is, lovers sharing a bed
@@ -103,7 +103,7 @@ namespace SameRoomLovin
         /// <summary>Whether this mod's lovin' jobs are on Intimacy's list of jobs it counts as lovin' going on.</summary>
         private static bool intimacyKnowsLovinJobs;
 
-        private static string intimacyStatus = FindIntimacyHooks();
+        private static string intimacyStatus;
 
         public const string WayBetterRomancePackageId = "divineDerivative.Romance";
 
@@ -125,7 +125,7 @@ namespace SameRoomLovin
         /// <summary>Whether this mod's lovin' jobs are on Way Better Romance's list of jobs its hookups and dates never interrupt.</summary>
         private static bool wayBetterRomanceLeavesLovinAlone;
 
-        private static string wayBetterRomanceStatus = FindWayBetterRomanceHooks();
+        private static string wayBetterRomanceStatus;
 
         public const string VanillaExpandedFrameworkPackageId = "OskarPotocki.VanillaFactionsExpanded.Core";
 
@@ -166,10 +166,57 @@ namespace SameRoomLovin
         /// <summary>Lovin' approaches whose duration factor isn't a number above 0, warned about once each.</summary>
         private static readonly HashSet<Def> brokenApproachDurations = new HashSet<Def>();
 
-        private static string approachStatus = FindApproachHooks();
+        private static string approachStatus;
 
-        /// <summary>Set last, once every hook above is set up; only its initializer matters.</summary>
-        private static readonly bool hooksRegistered = RegisterHooks();
+        /// <summary>
+        /// Sets up each active mod's hooks, then registers them. The fields' initializers above have run by then, so
+        /// which mods are active is known.
+        /// </summary>
+        static SRL_ModHooks()
+        {
+            romanceOnTheRimStatus = SetUp("Romance On The Rim", FindRomanceOnTheRimHooks, () => romanceOnTheRimGain = null);
+            intimacyStatus = SetUp("Intimacy", FindIntimacyHooks, () =>
+            {
+                intimacyGain = null;
+                intimacyGainField = null;
+                intimacyCanEverDoLovin = null;
+                intimacyPregnancy = null;
+            });
+            wayBetterRomanceStatus = SetUp("Way Better Romance", FindWayBetterRomanceHooks, () =>
+            {
+                wayBetterRomanceIsAsexual = null;
+                wayBetterRomanceSexRepulsed = null;
+            });
+            approachStatus = SetUp("the Vanilla Expanded Framework", FindApproachHooks, () =>
+            {
+                approachData = null;
+                approachPartners = null;
+                approachDuration = null;
+                approachWorker = null;
+                approachPostLovinEffect = null;
+                approachModifyLovinToil = null;
+            });
+            RegisterHooks();
+        }
+
+        /// <summary>
+        /// Runs one mod's <paramref name="setUp"/> and returns its status. A setup that throws, which none is meant to,
+        /// has that mod's hooks turned off by <paramref name="turnOff"/>, with a warning. Uncaught, it would keep this
+        /// class from loading, and with it every hook and this mod's own lovin' jobs, which use this class.
+        /// </summary>
+        private static string SetUp(string mod, Func<string> setUp, Action turnOff)
+        {
+            try
+            {
+                return setUp();
+            }
+            catch (Exception e)
+            {
+                turnOff();
+                Log.Warning("[Same Room Lovin'] Setting up this mod's hooks into " + mod + " failed, so none of them are in use; the other mods' hooks still are. " + e);
+                return "active, but setting up its hooks failed, so none of them are in use (see the warning earlier in the log)";
+            }
+        }
 
         /// <summary>
         /// Sets up the Romance On The Rim hook if it can be used, and returns its status for the diagnostic report.
@@ -336,7 +383,7 @@ namespace SameRoomLovin
             string loaded;
             try
             {
-                // Set up from a static initializer, so nothing here may throw: that would stop every hook.
+                // Only for the status, so it's caught here rather than turning off every lovin' approach hook.
                 loaded = def == null || !typeof(Def).IsAssignableFrom(def) ? "" : string.Join(", ", GenDefDatabase.GetAllDefsInDatabaseForDef(def).Select(d => d.defName));
             }
             catch (Exception)
@@ -359,7 +406,7 @@ namespace SameRoomLovin
         /// Registers the active mods' hooks with <see cref="SameRoomLovinAPI"/>, in the order they are asked: Intimacy's
         /// rules before Way Better Romance's, and Romance On The Rim's need before Intimacy's.
         /// </summary>
-        private static bool RegisterHooks()
+        private static void RegisterHooks()
         {
             if (IsModActive(RomanceOnTheRimPackageId))
             {
@@ -381,7 +428,6 @@ namespace SameRoomLovin
             {
                 SameRoomLovinAPI.AddOwnLovinFinished(VanillaExpandedFrameworkPackageId, GiveApproachOutcomes);
             }
-            return true;
         }
 
         /// <summary>
@@ -469,10 +515,10 @@ namespace SameRoomLovin
 
         /// <summary>
         /// What Intimacy's own lovin' adds to its Intimacy need. The first read runs Intimacy's CommonChecks static
-        /// constructor, at startup from this class's own static initializers, which nothing may stop, so a read that
-        /// fails is turned off and the usual amount used instead. With the field's type checked, only that constructor
-        /// failing makes it fail, and then TryGainIntimacy, on the same class, fails too: the need hook is turned off at
-        /// the first lovin' outcome, and this mod's lovin' and its other hooks go on.
+        /// constructor, at startup while this mod sets up its Intimacy hooks, so a read that fails is turned off and
+        /// the usual amount used instead, rather than failing that setup. With the field's type checked, only that
+        /// constructor failing makes it fail, and then TryGainIntimacy, on the same class, fails too: the need hook is
+        /// turned off at the first lovin' outcome, and this mod's lovin' and its other hooks go on.
         /// </summary>
         private static float IntimacyGainFromLovin()
         {
@@ -508,12 +554,16 @@ namespace SameRoomLovin
             }
         }
 
-        /// <summary>Whether a hooked mod is active but one of its hooks couldn't be set up, for the diagnostic report.</summary>
+        /// <summary>
+        /// For the diagnostic report, which is logged as a warning while this is true: whether a hooked mod is active
+        /// but one of its hooks couldn't be set up or was turned off, or a lovin' approach's duration factor is
+        /// ignored.
+        /// </summary>
         public static bool HasProblem => (romanceOnTheRimGain == null && IsModActive(RomanceOnTheRimPackageId))
             || (IntimacyActive && (intimacyGain == null || intimacyCanEverDoLovin == null || intimacyPregnancy == null || !intimacyKnowsLovinJobs))
             || (WayBetterRomanceActive && (wayBetterRomanceIsAsexual == null || wayBetterRomanceSexRepulsed == null || !wayBetterRomanceLeavesLovinAlone))
             || (VanillaExpandedFrameworkActive && (approachData == null || approachDuration == null || approachWorker == null || approachPostLovinEffect == null || approachModifyLovinToil == null
-                || failedApproachEffects.Count > 0 || failedApproachToils.Count > 0))
+                || failedApproachEffects.Count > 0 || failedApproachToils.Count > 0 || brokenApproachDurations.Count > 0))
             || SRL_JobSaving.Failed || SRL_BedOrder.Failed;
 
         /// <summary>

@@ -482,13 +482,13 @@ namespace SRLTest
             }
         }
 
-        // The mod reads Intimacy's CommonChecks.intimacyFromLovin through reflection, and the first read runs that class's
-        // static constructor, at startup from the mod's own static initializers. With the field's type checked, only that
-        // constructor failing makes the read fail, and then TryGainIntimacy, on the same class, fails too. Shown with both
-        // of the mod's hooks pointed at a class of the harness's whose static constructor always throws: the read is
-        // turned off with one warning, which says the usual amount will be tried, and that amount is used; then a lovin'
-        // outcome turns the need hook off with its own warning, raises nothing and throws nothing. Both hooks and the
-        // status line are put back after.
+        // The mod reads Intimacy's CommonChecks.intimacyFromLovin through reflection, and the first read runs that
+        // class's static constructor, at startup while the mod sets up its Intimacy hooks. With the field's type
+        // checked, only that constructor failing makes the read fail, and then TryGainIntimacy, on the same class,
+        // fails too. Shown with both of the mod's hooks pointed at a class of the harness's whose static constructor
+        // always throws: the read is turned off with one warning, which says the usual amount will be tried, and that
+        // amount is used; then a lovin' outcome turns the need hook off with its own warning, raises nothing and throws
+        // nothing. Both hooks and the status line are put back after.
         private void CheckFailingChecksClass()
         {
             Type hooks = ModType("SameRoomLovin.SRL_ModHooks");
