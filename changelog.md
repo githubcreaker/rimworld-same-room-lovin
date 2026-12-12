@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.5.1 - A hooked mod that fails to set up no longer stops this mod's lovin'
+
+- each lovin' mod this mod hooks into (Romance On The Rim, Intimacy, Way Better Romance and the Vanilla Expanded Framework's lovin' approaches) is now set up on its own at startup. If setting one up fails in a way this mod doesn't foresee, as an update of that mod could make it, only that mod's hooks are turned off, with a warning in the log and a line in the diagnostic report saying so. The other mods' hooks and this mod's own lovin' work as usual. A method missing from another mod was already handled, one hook at a time. Before, anything else going wrong there kept every hook from loading, and this mod's lovin' in separate beds and groups failed with an error as it started
+- the diagnostic report is logged as a warning when it says a lovin' approach's duration factor is ignored, as it is for the other problems it reports. Before, it was logged as a plain message, though its text pointed to the warning earlier in the log
+- the English texts use American spelling, so the description of the Ideoligions setting's "Ignore ideoligions" choice now spells "afterward" the American way. The README, compatibility.md and this changelog use American spelling too
+- About.xml and the README word three sentences more clearly. The bullet on "Prepare to remove this mod" starts with when the setting is shown, the one on saves made during this mod's lovin' names Harmony and the setting instead of "these", and the one on the Vanilla Expanded Framework gives the charmweaver's feeding as an example of an effect at the end of lovin', not of lovers in separate beds
+- tested in-game: a new scenario makes this mod's setup of its Romance On The Rim hook throw at startup, with Way Better Romance loaded too. It checks for one warning, the report's lines for both mods, Way Better Romance's rule for asexual pawns, and lovin' in separate beds to the end with no errors (6 checks). A build that lets the failure through fails it. The Charmweavers scenario checks that the report turns to a warning with a broken duration factor, and the scenario with every supported mod loaded at once no longer fails now and then when Way Better Romance gave a test pawn a new asexual trait after the test cleared the old one
+
 ## v1.5.0 - Settings for how ideoligions limit and penalize this mod's lovin', and safe removal from a game in progress
 
 - a new Ideoligions setting, shown and in effect only while Ideology is active, decides whether ideoligions limit lovin' in separate beds and groups. Vanilla's lovin' needs a shared bed, which the game allows only when both ideoligions do; this mod's lovin' didn't check that:
