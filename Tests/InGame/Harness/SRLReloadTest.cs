@@ -348,8 +348,10 @@ namespace SRLTest
                 h.relations.AddDirectRelation(PawnRelationDefOf.Lover, i);
             }
             string cleared = SRLTestIdeo.ClearBedSharingBans(pawns);
-            if (intimacy) cleared += SRLTestPrep.ClearIntimacyBlockingPrecepts(pawns) + string.Concat(pawns.Select(SRLTestPrep.ClearIntimacyBlockingTraits));
+            // Way Better Romance's first, which swaps an asexual trait for Straight. Intimacy's would remove the trait
+            // and leave no orientation, and Way Better Romance would roll a new one, which can be asexual again.
             if (wbr) cleared += string.Concat(pawns.Select(SRLTestPrep.ClearWbrAsexualTraits));
+            if (intimacy) cleared += SRLTestPrep.ClearIntimacyBlockingPrecepts(pawns) + string.Concat(pawns.Select(SRLTestPrep.ClearIntimacyBlockingTraits));
             if (asexualPair) SRLTestPrep.MakeAsexual(h);
             if (highmate)
             {
