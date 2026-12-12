@@ -214,6 +214,11 @@ namespace SameRoomLovin
             }
         }
 
+        /// <summary>
+        /// Whether vanilla's own cooldown calculation is in use. The diagnostic report is a warning while it isn't.
+        /// </summary>
+        internal static bool UsesVanillaCooldown => vanillaMinTicksToNextLovin != null;
+
         /// <summary>Which cooldown calculation is in use, for the diagnostic report.</summary>
         public static string CooldownSource => vanillaMinTicksToNextLovin != null
             ? "vanilla's own (JobDriver_Lovin.GenerateRandomMinTicksToNextLovin)"

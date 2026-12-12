@@ -347,6 +347,7 @@ namespace SameRoomLovin
                     text.Append("  The debug setting \"always do lovin'\" is on.\n");
                 }
                 text.Append("  Lovin' cooldown: ").Append(SRL_LovinUtility.CooldownSource).Append('\n');
+                problem |= !SRL_LovinUtility.UsesVanillaCooldown;
                 text.Append("  Hooks into other lovin' mods:\n");
                 foreach (string status in SRL_ModHooks.Status)
                 {

@@ -232,19 +232,25 @@ namespace SameRoomLovin
             // The ...ForPawn method is the one it keeps for other mods; the other is what its own patch calls.
             MethodInfo method = type?.GetMethod("TryAffectRomanceNeedLevelForPawn", BindingFlags.Public | BindingFlags.Static, null, parameters, null)
                 ?? type?.GetMethod("TryAffectRomanceNeedLevel", BindingFlags.Public | BindingFlags.Static, null, parameters, null);
+            // While Intimacy is active, lovers sharing a bed get this mod's lovin' job too, not vanilla's, which Romance On
+            // The Rim patches, so this mod gives them the need as well.
+            string whose = IntimacyActive ? "all lovers (with Intimacy, lovers sharing a bed get this mod's lovin' too)" : "lovers in separate beds and groups";
+            string notRaised = IntimacyActive
+                ? "no lovin' will raise its Romance need, as with Intimacy lovers sharing a bed get this mod's lovin' too."
+                : "lovin' between separate beds and group lovin' won't raise its Romance need. Lovers sharing a bed still get it from Romance On The Rim itself.";
             if (method == null)
             {
-                Log.Warning("[Same Room Lovin'] Romance On The Rim is active, but its RomanceUtility.TryAffectRomanceNeedLevelForPawn(Pawn, float) wasn't found, so lovin' between separate beds and group lovin' won't raise its Romance need. Lovers sharing a bed still get it from Romance On The Rim itself.");
-                return "active, but its RomanceUtility.TryAffectRomanceNeedLevelForPawn(Pawn, float) wasn't found, so lovers in separate beds and groups don't get its Romance need from lovin'";
+                Log.Warning("[Same Room Lovin'] Romance On The Rim is active, but its RomanceUtility.TryAffectRomanceNeedLevelForPawn(Pawn, float) wasn't found, so " + notRaised);
+                return "active, but its RomanceUtility.TryAffectRomanceNeedLevelForPawn(Pawn, float) wasn't found, so " + whose + " don't get its Romance need from lovin'";
             }
             try
             {
                 romanceOnTheRimGain = (Action<Pawn, float>)Delegate.CreateDelegate(typeof(Action<Pawn, float>), method);
-                return "active: lovers in separate beds and groups get its Romance need from lovin' (+" + RomanceOnTheRimGainFromLovin + ", once per lovin'), through " + type.Name + "." + method.Name;
+                return "active: " + whose + " get its Romance need from lovin' (+" + RomanceOnTheRimGainFromLovin + ", once per lovin'), through " + type.Name + "." + method.Name;
             }
             catch (Exception e)
             {
-                Log.Warning("[Same Room Lovin'] Couldn't use Romance On The Rim's " + type.Name + "." + method.Name + "; lovin' between separate beds and group lovin' won't raise its Romance need. " + e);
+                Log.Warning("[Same Room Lovin'] Couldn't use Romance On The Rim's " + type.Name + "." + method.Name + ", so " + notRaised + " " + e);
                 return "active, but its " + type.Name + "." + method.Name + " couldn't be used (see the warning earlier in the log)";
             }
         }
@@ -267,6 +273,11 @@ namespace SameRoomLovin
             {
                 intimacyGainField = null;
             }
+            if (intimacyGain != null && intimacyGainField == null)
+            {
+                missing.Add("CommonChecks.intimacyFromLovin (its need is raised by " + IntimacyDefaultGainFromLovin.ToStringPercent()
+                    + ", what its own lovin' added when this mod was last updated)");
+            }
             intimacyKnowsLovinJobs = AddToIntimacyLovinJobs(sex);
             if (!intimacyKnowsLovinJobs)
             {
@@ -274,14 +285,15 @@ namespace SameRoomLovin
             }
             string status = "active: it replaces vanilla's lovin', so lovers sharing a bed get this mod's lovin' job too. Every lovin' here "
                 + (intimacyCanEverDoLovin != null ? "follows its rules for who can never have lovin', " : "")
-                + (intimacyGain != null ? "raises its Intimacy need (+" + IntimacyGainFromLovin().ToStringPercent() + ", as its own lovin' does), " : "")
+                + (intimacyGain != null ? "raises its Intimacy need (+" + IntimacyGainFromLovin().ToStringPercent()
+                    + (intimacyGainField != null ? ", as its own lovin' does), " : ", what its own lovin' added when this mod was last updated), ") : "")
                 + (intimacyPregnancy != null ? "leaves pregnancy to its own roll (contraceptives, its chance setting), " : "")
                 + (intimacyKnowsLovinJobs ? "counts as lovin' going on for its seduction and social activities, " : "")
                 + "and uses vanilla's lovin' cooldown, which Intimacy shares";
             if (missing.Count > 0)
             {
                 status += ". Not found, so not in use: " + string.Join("; ", missing);
-                Log.Warning("[Same Room Lovin'] Intimacy is active, but some of its methods this mod calls weren't found: " + string.Join("; ", missing) + ".");
+                Log.Warning("[Same Room Lovin'] Intimacy is active, but some of its code this mod uses wasn't found: " + string.Join("; ", missing) + ".");
             }
             return status;
         }
@@ -560,7 +572,7 @@ namespace SameRoomLovin
         /// ignored.
         /// </summary>
         public static bool HasProblem => (romanceOnTheRimGain == null && IsModActive(RomanceOnTheRimPackageId))
-            || (IntimacyActive && (intimacyGain == null || intimacyCanEverDoLovin == null || intimacyPregnancy == null || !intimacyKnowsLovinJobs))
+            || (IntimacyActive && (intimacyGain == null || intimacyGainField == null || intimacyCanEverDoLovin == null || intimacyPregnancy == null || !intimacyKnowsLovinJobs))
             || (WayBetterRomanceActive && (wayBetterRomanceIsAsexual == null || wayBetterRomanceSexRepulsed == null || !wayBetterRomanceLeavesLovinAlone))
             || (VanillaExpandedFrameworkActive && (approachData == null || approachDuration == null || approachWorker == null || approachPostLovinEffect == null || approachModifyLovinToil == null
                 || failedApproachEffects.Count > 0 || failedApproachToils.Count > 0 || brokenApproachDurations.Count > 0))

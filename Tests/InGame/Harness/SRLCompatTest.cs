@@ -250,6 +250,7 @@ namespace SRLTest
             Outcome("diagnostics-report", missing.Count == 0 && report.type == LogMessageType.Message && !report.text.Contains("PROBLEM"),
                 missing.Count == 0 ? "report after patching lists the stand-in patches, think-tree path, jobs and cooldown" : "missing: " + string.Join(" | ", missing));
             Log.Message(P + "report as logged:\n" + report.text);
+            CheckCooldownFallbackReport();
 
             Map map = Find.CurrentMap;
             CellRect rect = FindClearRect(map, 9, 6);
@@ -295,6 +296,32 @@ namespace SRLTest
             foreach (Pawn p in pawns) p.mindState.canLovinTick = Now + 10000000;
             Log.Message(P + "room at " + rect + ": " + a.LabelShort + " + " + b.LabelShort + " (spouses) share a double bed; " + c.LabelShort + " + " + d.LabelShort + " (lovers) in single beds; " + cleared);
             NextStage(Stage.Wait);
+        }
+
+        // Vanilla's cooldown calculation set aside, as a game update that breaks it would: the mod then uses its own copy
+        // of it, which mods that hook vanilla's don't reach, so the diagnostic report is a warning that names it. Put
+        // back right away, as the checks after it use vanilla's.
+        private void CheckCooldownFallbackReport()
+        {
+            FieldInfo vanilla = ModType("SameRoomLovin.SRL_LovinUtility").GetField("vanillaMinTicksToNextLovin", BindingFlags.NonPublic | BindingFlags.Static)
+                                ?? throw new Exception("SRL_LovinUtility.vanillaMinTicksToNextLovin not found");
+            object original = vanilla.GetValue(null);
+            LogMessage report;
+            vanilla.SetValue(null, null);
+            try
+            {
+                ModType("SameRoomLovin.SRL_Diagnostics").GetMethod("Report").Invoke(null, null);
+                report = DiagLines().Last(m => m.text.StartsWith(D + "Diagnostic report"));
+            }
+            finally
+            {
+                vanilla.SetValue(null, original);
+            }
+            const string ownCopy = "  Lovin' cooldown: the mod's own copy";
+            string line = report.text.Split('\n').FirstOrDefault(l => l.StartsWith("  Lovin' cooldown: ")) ?? "(missing)";
+            Outcome("diagnostics-cooldown-fallback", original != null && report.type == LogMessageType.Warning && report.text.Contains(ownCopy),
+                "with vanilla's cooldown " + (original == null ? "already unused" : "set aside") + ", the report was logged as " + report.type
+                + " (a warning expected), cooldown line: " + line);
         }
 
         private void Step()
