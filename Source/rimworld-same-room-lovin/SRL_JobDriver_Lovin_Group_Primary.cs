@@ -123,12 +123,12 @@ namespace SameRoomLovin
         }
 
         /// <summary>
-        /// Whether <paramref name="partner"/> can join alongside the first <paramref name="count"/> partners in
-        /// <paramref name="joining"/>, lying in <paramref name="joiningBeds"/>: all of them, or with
+        /// Whether <paramref name="partner"/>, lying in <paramref name="bed"/>, can join alongside the first
+        /// <paramref name="count"/> partners in <paramref name="joining"/>: all of them, or with
         /// <paramref name="askedOnly"/>, those in the group now (see
         /// <see cref="SRL_LovePartnerRelationUtility.WhyNotWithMember"/>); diagnostic logging says why not.
         /// </summary>
-        private bool CanJoinWith(Pawn partner, Building_Bed bed, List<Pawn> joining, List<Building_Bed> joiningBeds, int count, bool askedOnly)
+        private bool CanJoinWith(Pawn partner, Building_Bed bed, List<(Pawn partner, Building_Bed bed)> joining, int count, bool askedOnly)
         {
             // Only ideoligions rule a member out, so there is nothing to ask while they are ignored.
             if (SRL_Ideoligions.Mode == IdeoligionMode.Ignore)
@@ -137,11 +137,12 @@ namespace SameRoomLovin
             }
             for (int i = 0; i < count; i++)
             {
-                if (askedOnly && !IsActivePartner(joining[i]))
+                (Pawn member, Building_Bed memberBed) = joining[i];
+                if (askedOnly && !IsActivePartner(member))
                 {
                     continue;
                 }
-                string problem = SRL_LovePartnerRelationUtility.WhyNotWithMember(partner, bed, joining[i], joiningBeds[i]);
+                string problem = SRL_LovePartnerRelationUtility.WhyNotWithMember(partner, bed, member, memberBed);
                 if (problem != null)
                 {
                     if (SRL_Diagnostics.Enabled)
@@ -259,6 +260,204 @@ namespace SameRoomLovin
             return active;
         }
 
+        /// <summary>
+        /// The partners who can still join as the group starts, each with its bed, in the job's order. Between the job
+        /// giver's choice and now, a partner can leave its bed, another pawn can reserve that bed, or the job giver's
+        /// checks can come out otherwise (no longer lovers, a cooldown, another mod's check, an ideoligion), so each
+        /// partner is checked again before any is asked, with the others joining before it. If none can join, a partner
+        /// sharing this pawn's bed whom the Ideoligions setting keeps out of group lovin' only is the one returned, with
+        /// <paramref name="pairOnly"/> set: the two can still have lovin' as a pair, as in the job giver.
+        /// </summary>
+        private List<(Pawn partner, Building_Bed bed)> ChooseJoining(out bool pairOnly)
+        {
+            List<LocalTargetInfo> partners = job.GetTargetQueue(TargetIndex.A);
+            List<LocalTargetInfo> beds = job.GetTargetQueue(TargetIndex.B);
+            List<(Pawn partner, Building_Bed bed)> joining = new List<(Pawn partner, Building_Bed bed)>();
+            (Pawn partner, Building_Bed bed) pairOnlyPartner = default;
+            for (int i = 0; i < partners.Count && i < beds.Count; i++)
+            {
+                Pawn partner = partners[i].Pawn;
+                Building_Bed partnerBed = beds[i].Thing as Building_Bed;
+                if (!CanJoin(partner, partnerBed) || !CanJoinWith(partner, partnerBed, joining, joining.Count, askedOnly: false))
+                {
+                    continue;
+                }
+                if (!CanJoinGroup(partner, partnerBed))
+                {
+                    if (pairOnlyPartner.partner == null)
+                    {
+                        pairOnlyPartner = (partner, partnerBed);
+                    }
+                    continue;
+                }
+                joining.Add((partner, partnerBed));
+            }
+            pairOnly = joining.Count == 0 && pairOnlyPartner.partner != null;
+            if (pairOnly)
+            {
+                joining.Add(pairOnlyPartner);
+            }
+            return joining;
+        }
+
+        /// <summary>
+        /// Hands over to lovin' as a pair with <paramref name="partner"/>, the one partner left, lying in
+        /// <paramref name="partnerBed"/>, as the job giver gives one partner who can join: lovers sharing a bed then get
+        /// vanilla's job, through vanilla's job giver and the mods patching it. With <paramref name="pairOnly"/>, the
+        /// partner is one the Ideoligions setting keeps out of group lovin' only (see <see cref="ChooseJoining"/>). Ends
+        /// this job if there is no pair job to start.
+        /// </summary>
+        private void StartAsPair(Pawn partner, Building_Bed partnerBed, bool pairOnly)
+        {
+            NoGroup(pairOnly
+                ? "no partner can join, so " + SRL_Diagnostics.Name(pawn) + " and " + SRL_Diagnostics.Name(partner) + " try lovin' as a pair in their shared bed"
+                : "only " + SRL_Diagnostics.Name(partner) + " can still join, so the two try lovin' as a pair");
+            Job pair = SRL_JobGiver_DoLovin_Primary.PairJob(pawn, Bed, partner, partnerBed);
+            if (pair != null)
+            {
+                handedToPair = true;
+                pawn.jobs.StartJob(pair, JobCondition.InterruptForced);
+            }
+            else
+            {
+                EndJobWith(JobCondition.Incompletable);
+            }
+        }
+
+        /// <summary>
+        /// Asks each partner in <paramref name="joining"/> to join, by starting its part of the group lovin'. Asking a
+        /// partner ends its job, and whatever runs then can change another partner's state, so each is checked again
+        /// just before it is asked, with the partners already in; one that can't join now keeps its own job. Returns
+        /// false if what ran took this pawn away (drafting it, say), once the partners already asked are called off.
+        /// </summary>
+        private bool AskToJoin(List<(Pawn partner, Building_Bed bed)> joining)
+        {
+            List<LocalTargetInfo> group = new List<LocalTargetInfo> { pawn };
+            group.AddRange(joining.Select(j => (LocalTargetInfo)j.partner));
+            for (int i = 0; i < joining.Count; i++)
+            {
+                (Pawn partner, Building_Bed partnerBed) = joining[i];
+                if (i > 0 && !(CanJoin(partner, partnerBed) && CanJoinGroup(partner, partnerBed) && CanJoinWith(partner, partnerBed, joining, i, askedOnly: true)))
+                {
+                    continue;
+                }
+                Job newJob = JobMaker.MakeJob(SRL_JobDefOf.SRL_Lovin_Group_Secondary, pawn, partnerBed);
+                newJob.targetQueueA = new List<LocalTargetInfo>(group);
+                partner.jobs.StartJob(newJob, JobCondition.InterruptForced);
+                // What runs as the partner's old job ends can take this pawn away too (drafting it, say).
+                if (pawn.jobs.curDriver != this)
+                {
+                    CallOff(joining.Take(i + 1).Select(j => j.partner).ToList());
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// The partners in the group once every partner in <paramref name="joining"/> has been asked: asking one can
+        /// take an earlier one out again, through what runs as its old job ends. Not a check that a partner's current
+        /// job is the one it was given: a job that fails to start goes back to the game's pool, and the partner's next
+        /// job can be the same object. Only these partners stay in this job and in each partner's group, and only they
+        /// stay reserved.
+        /// </summary>
+        private List<Pawn> KeepJoined(List<(Pawn partner, Building_Bed bed)> joining)
+        {
+            List<Pawn> joined = new List<Pawn>();
+            List<LocalTargetInfo> joinedBeds = new List<LocalTargetInfo>();
+            foreach ((Pawn partner, Building_Bed partnerBed) in joining)
+            {
+                if (IsActivePartner(partner))
+                {
+                    joined.Add(partner);
+                    joinedBeds.Add(partnerBed);
+                }
+            }
+            List<LocalTargetInfo> partners = job.GetTargetQueue(TargetIndex.A);
+            if (joined.Count < partners.Count)
+            {
+                foreach (LocalTargetInfo target in partners)
+                {
+                    Pawn partner = target.Pawn;
+                    if (partner != null && !joined.Contains(partner) && pawn.Map.reservationManager.ReservedBy(partner, pawn, job))
+                    {
+                        pawn.Map.reservationManager.Release(partner, pawn, job);
+                    }
+                }
+                job.targetQueueA = joined.Select(p => (LocalTargetInfo)p).ToList();
+                job.targetQueueB = joinedBeds;
+            }
+            if (joined.Count < joining.Count)
+            {
+                List<LocalTargetInfo> joinedGroup = new List<LocalTargetInfo>(job.targetQueueA);
+                joinedGroup.Insert(0, pawn);
+                foreach (Pawn partner in joined)
+                {
+                    partner.CurJob.targetQueueA = new List<LocalTargetInfo>(joinedGroup);
+                }
+            }
+            return joined;
+        }
+
+        /// <summary>
+        /// Starts the group with the <paramref name="joined"/> partners: records the history events, marks the group
+        /// as started for each partner, forms psychic bonds and rolls how long the group lasts. What runs as the events
+        /// are recorded can take this pawn or a partner away too: this pawn's partners are then called off, and a
+        /// partner taken away is left out, ending this job if none is left.
+        /// </summary>
+        private void StartGroup(List<Pawn> joined)
+        {
+            // One InitiatedLovin for each partner, as vanilla records one for each lovin' it starts. What runs then
+            // can take this pawn or a partner away too, so each is checked before its event.
+            foreach (Pawn partner in joined)
+            {
+                if (pawn.jobs.curDriver != this)
+                {
+                    break;
+                }
+                if (IsActivePartner(partner))
+                {
+                    Find.HistoryEventsManager.RecordEvent(new HistoryEvent(HistoryEventDefOf.InitiatedLovin, pawn.Named(HistoryEventArgsNames.Doer)));
+                }
+            }
+            if (pawn.jobs.curDriver != this)
+            {
+                CallOff(joined);
+                return;
+            }
+            joined.RemoveAll(partner => !IsActivePartner(partner));
+            if (joined.Count == 0)
+            {
+                NoGroup("no partner is still in it");
+                EndJobWith(JobCondition.Incompletable);
+                return;
+            }
+            foreach (Pawn partner in joined)
+            {
+                ((JobDriver_Lovin_Group_Secondary)partner.jobs.curDriver).groupStarted = true;
+            }
+            // Psychic bonds only now that the group is final, so a partner who was asked but didn't join bonds with no
+            // one, and only for members who have reached their beds: one still on its way bonds when it gets there
+            // (see JobDriver_Lovin_Group_Secondary.BondWithGroup), and not at all if it leaves first.
+            List<Pawn> inBed = new List<Pawn>();
+            foreach (Pawn partner in joined)
+            {
+                if (JobDriver_Lovin_Group_Secondary.TakesPart(partner, pawn))
+                {
+                    JobDriver_Lovin_Group_Secondary.BondWithGroup(pawn, partner, inBed);
+                    inBed.Add(partner);
+                }
+            }
+            // Rolled only now that the group starts, as lovin' between two pawns rolls once it starts.
+            float longer = SRL_ModHooks.LovinDurationFactor(pawn, joined);
+            ticksLeft = (int)(SRL_LovinUtility.RandomLovinDurationTicks() * longer);
+            if (SRL_Diagnostics.Enabled)
+            {
+                SRL_Diagnostics.Write(SRL_Diagnostics.Name(pawn) + " starts group lovin' with " + SRL_Diagnostics.Names(joined) + ", for " + SRL_Diagnostics.Hours(ticksLeft)
+                    + SRL_ModHooks.DescribeDurationFactor(longer) + ".");
+            }
+        }
+
         protected override IEnumerable<Toil> MakeNewToils()
         {
             this.FailOnDespawnedOrNull(BedInd);
@@ -286,7 +485,7 @@ namespace SameRoomLovin
             toil.initAction = delegate
             {
                 // The pawn is in its bed (the toil before this one saw to it), but a job starts with the pawn standing,
-                // until its lovin' toil lays it down. The checks below, other mods' partner checks among them, and
+                // until its lovin' toil lays it down. The checks from here on, other mods' partner checks among them, and
                 // vanilla's job giver on the pair path find the pawn's bed by its posture, as they did when the job giver
                 // chose the partners, so the pawn lies down now.
                 pawn.jobs.posture = PawnPosture.LayingInBed;
@@ -298,180 +497,30 @@ namespace SameRoomLovin
                     EndJobWith(JobCondition.Incompletable);
                     return;
                 }
-                List<LocalTargetInfo> partners = job.GetTargetQueue(TargetIndex.A);
-                List<LocalTargetInfo> beds = job.GetTargetQueue(TargetIndex.B);
-                // Between the job giver's choice and now, a partner can leave its bed, another pawn can reserve that bed,
-                // or the job giver's checks can come out otherwise (no longer lovers, a cooldown, another mod's check, an
-                // ideoligion), so each partner is checked again before any is asked, with the others joining before it.
-                List<Pawn> joining = new List<Pawn>();
-                List<Building_Bed> joiningBeds = new List<Building_Bed>();
-                Pawn pairOnly = null;
-                Building_Bed pairOnlyBed = null;
-                for (int i = 0; i < partners.Count && i < beds.Count; i++)
-                {
-                    Pawn partner = partners[i].Pawn;
-                    Building_Bed partnerBed = beds[i].Thing as Building_Bed;
-                    if (!CanJoin(partner, partnerBed) || !CanJoinWith(partner, partnerBed, joining, joiningBeds, joining.Count, askedOnly: false))
-                    {
-                        continue;
-                    }
-                    if (!CanJoinGroup(partner, partnerBed))
-                    {
-                        if (pairOnly == null)
-                        {
-                            pairOnly = partner;
-                            pairOnlyBed = partnerBed;
-                        }
-                        continue;
-                    }
-                    joining.Add(partner);
-                    joiningBeds.Add(partnerBed);
-                }
-                // A partner sharing this pawn's bed whom the Ideoligions setting keeps out of group lovin' only can still
-                // have lovin' with it as a pair, as in the job giver.
-                if (joining.Count == 0 && pairOnly != null)
-                {
-                    joining.Add(pairOnly);
-                    joiningBeds.Add(pairOnlyBed);
-                }
+                List<(Pawn partner, Building_Bed bed)> joining = ChooseJoining(out bool pairOnly);
                 if (joining.Count == 0)
                 {
                     NoGroup("no partner can join");
                     EndJobWith(JobCondition.Incompletable);
                     return;
                 }
-                // With one partner left, the two try lovin' as a pair, as the job giver gives one partner who can join:
-                // lovers sharing a bed then get vanilla's job, through vanilla's job giver and the mods patching it.
                 if (joining.Count == 1)
                 {
-                    NoGroup(joining[0] == pairOnly
-                        ? "no partner can join, so " + SRL_Diagnostics.Name(pawn) + " and " + SRL_Diagnostics.Name(pairOnly) + " try lovin' as a pair in their shared bed"
-                        : "only " + SRL_Diagnostics.Name(joining[0]) + " can still join, so the two try lovin' as a pair");
-                    Job pair = SRL_JobGiver_DoLovin_Primary.PairJob(pawn, Bed, joining[0], joiningBeds[0]);
-                    if (pair != null)
-                    {
-                        handedToPair = true;
-                        pawn.jobs.StartJob(pair, JobCondition.InterruptForced);
-                    }
-                    else
-                    {
-                        EndJobWith(JobCondition.Incompletable);
-                    }
+                    StartAsPair(joining[0].partner, joining[0].bed, pairOnly);
                     return;
                 }
-                List<LocalTargetInfo> group = new List<LocalTargetInfo> { pawn };
-                group.AddRange(joining.Select(p => (LocalTargetInfo)p));
-                for (int i = 0; i < joining.Count; i++)
+                if (!AskToJoin(joining))
                 {
-                    // Asking a partner ends its job, and whatever runs then can change another partner's state, so each
-                    // is checked again just before it is asked, with the partners already in. One that can't join now
-                    // keeps its own job.
-                    if (i > 0 && !(CanJoin(joining[i], joiningBeds[i]) && CanJoinGroup(joining[i], joiningBeds[i]) && CanJoinWith(joining[i], joiningBeds[i], joining, joiningBeds, i, askedOnly: true)))
-                    {
-                        continue;
-                    }
-                    Job newJob = JobMaker.MakeJob(SRL_JobDefOf.SRL_Lovin_Group_Secondary, pawn, joiningBeds[i]);
-                    newJob.targetQueueA = new List<LocalTargetInfo>(group);
-                    joining[i].jobs.StartJob(newJob, JobCondition.InterruptForced);
-                    // What runs as the partner's old job ends can take this pawn away too (drafting it, say).
-                    if (pawn.jobs.curDriver != this)
-                    {
-                        CallOff(joining.GetRange(0, i + 1));
-                        return;
-                    }
+                    return;
                 }
-                // The group is who is in it once every partner has been asked: asking one can take an earlier one out
-                // again, through what runs as its old job ends. Not a check that a partner's current job is the one it
-                // was given: a job that fails to start goes back to the game's pool, and the partner's next job can be
-                // the same object.
-                List<Pawn> joined = new List<Pawn>();
-                List<LocalTargetInfo> joinedBeds = new List<LocalTargetInfo>();
-                for (int i = 0; i < joining.Count; i++)
-                {
-                    if (IsActivePartner(joining[i]))
-                    {
-                        joined.Add(joining[i]);
-                        joinedBeds.Add(joiningBeds[i]);
-                    }
-                }
-                // Only partners who joined stay in this job and in each partner's group, and only they are reserved.
-                if (joined.Count < partners.Count)
-                {
-                    foreach (LocalTargetInfo target in partners)
-                    {
-                        Pawn partner = target.Pawn;
-                        if (partner != null && !joined.Contains(partner) && pawn.Map.reservationManager.ReservedBy(partner, pawn, job))
-                        {
-                            pawn.Map.reservationManager.Release(partner, pawn, job);
-                        }
-                    }
-                    job.targetQueueA = joined.Select(p => (LocalTargetInfo)p).ToList();
-                    job.targetQueueB = joinedBeds;
-                }
-                if (joined.Count < joining.Count)
-                {
-                    List<LocalTargetInfo> joinedGroup = new List<LocalTargetInfo>(job.targetQueueA);
-                    joinedGroup.Insert(0, pawn);
-                    foreach (Pawn partner in joined)
-                    {
-                        partner.CurJob.targetQueueA = new List<LocalTargetInfo>(joinedGroup);
-                    }
-                }
+                List<Pawn> joined = KeepJoined(joining);
                 if (joined.Count == 0)
                 {
                     NoGroup("no partner could join");
                     EndJobWith(JobCondition.Incompletable);
                     return;
                 }
-                // One InitiatedLovin for each partner, as vanilla records one for each lovin' it starts. What runs then
-                // can take this pawn or a partner away too, so each is checked before its event.
-                foreach (Pawn partner in joined)
-                {
-                    if (pawn.jobs.curDriver != this)
-                    {
-                        break;
-                    }
-                    if (IsActivePartner(partner))
-                    {
-                        Find.HistoryEventsManager.RecordEvent(new HistoryEvent(HistoryEventDefOf.InitiatedLovin, pawn.Named(HistoryEventArgsNames.Doer)));
-                    }
-                }
-                if (pawn.jobs.curDriver != this)
-                {
-                    CallOff(joined);
-                    return;
-                }
-                joined.RemoveAll(partner => !IsActivePartner(partner));
-                if (joined.Count == 0)
-                {
-                    NoGroup("no partner is still in it");
-                    EndJobWith(JobCondition.Incompletable);
-                    return;
-                }
-                foreach (Pawn partner in joined)
-                {
-                    ((JobDriver_Lovin_Group_Secondary)partner.jobs.curDriver).groupStarted = true;
-                }
-                // Psychic bonds only now that the group is final, so a partner who was asked but didn't join bonds with no
-                // one, and only for members who have reached their beds: one still on its way bonds when it gets there
-                // (see JobDriver_Lovin_Group_Secondary.BondWithGroup), and not at all if it leaves first.
-                List<Pawn> inBed = new List<Pawn>();
-                foreach (Pawn partner in joined)
-                {
-                    if (JobDriver_Lovin_Group_Secondary.TakesPart(partner, pawn))
-                    {
-                        JobDriver_Lovin_Group_Secondary.BondWithGroup(pawn, partner, inBed);
-                        inBed.Add(partner);
-                    }
-                }
-                // Rolled only now that the group starts, as lovin' between two pawns rolls once it starts.
-                float longer = SRL_ModHooks.LovinDurationFactor(pawn, joined);
-                ticksLeft = (int)(SRL_LovinUtility.RandomLovinDurationTicks() * longer);
-                if (SRL_Diagnostics.Enabled)
-                {
-                    SRL_Diagnostics.Write(SRL_Diagnostics.Name(pawn) + " starts group lovin' with " + SRL_Diagnostics.Names(joined) + ", for " + SRL_Diagnostics.Hours(ticksLeft)
-                        + SRL_ModHooks.DescribeDurationFactor(longer) + ".");
-                }
+                StartGroup(joined);
             };
             toil.defaultCompleteMode = ToilCompleteMode.Instant;
             yield return toil;

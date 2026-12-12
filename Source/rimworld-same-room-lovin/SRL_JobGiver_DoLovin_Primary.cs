@@ -82,11 +82,10 @@ namespace SameRoomLovin
             Job job = null;
             // The partners who joined so far count only for ideoligions (see WhyNotWithMembers), so they are kept only
             // while ideoligions are followed.
-            List<Pawn> joined = SRL_Ideoligions.Mode == IdeoligionMode.Ignore ? null : new List<Pawn>();
-            List<Building_Bed> joinedBeds = joined == null ? null : new List<Building_Bed>();
+            List<(Pawn partner, Building_Bed bed)> joined = SRL_Ideoligions.Mode == IdeoligionMode.Ignore ? null : new List<(Pawn partner, Building_Bed bed)>();
             foreach (KeyValuePair<Pawn, Building_Bed> partner in partnersInMyRoom)
             {
-                string problem = WhyNotWith(pawn, partner.Key) ?? WhyNotWithMembers(partner.Key, partner.Value, joined, joinedBeds);
+                string problem = WhyNotWith(pawn, partner.Key) ?? WhyNotWithMembers(partner.Key, partner.Value, joined);
                 if (problem != null)
                 {
                     log?.Append(' ').Append(Name(partner.Key)).Append(" can't join: ").Append(problem).Append('.');
@@ -103,8 +102,7 @@ namespace SameRoomLovin
                     continue;
                 }
                 log?.Append(' ').Append(Name(partner.Key)).Append(" joins.");
-                joined?.Add(partner.Key);
-                joinedBeds?.Add(partner.Value);
+                joined?.Add((partner.Key, partner.Value));
                 if (first.Key == null)
                 {
                     first = partner;
@@ -164,19 +162,19 @@ namespace SameRoomLovin
 
         /// <summary>
         /// Why <paramref name="partner"/>, lying in <paramref name="partnerBed"/>, can't join a group whose other partners
-        /// so far are <paramref name="members"/>, lying in <paramref name="memberBeds"/>, or null if it can (see
+        /// so far are <paramref name="members"/>, each with its bed, or null if it can (see
         /// <see cref="SRL_LovePartnerRelationUtility.WhyNotWithMember"/>). Only ideoligions rule a member out, so
         /// <paramref name="members"/> is null while they are ignored.
         /// </summary>
-        internal static string WhyNotWithMembers(Pawn partner, Building_Bed partnerBed, List<Pawn> members, List<Building_Bed> memberBeds)
+        internal static string WhyNotWithMembers(Pawn partner, Building_Bed partnerBed, List<(Pawn partner, Building_Bed bed)> members)
         {
             if (members == null)
             {
                 return null;
             }
-            for (int i = 0; i < members.Count; i++)
+            foreach ((Pawn member, Building_Bed memberBed) in members)
             {
-                string problem = SRL_LovePartnerRelationUtility.WhyNotWithMember(partner, partnerBed, members[i], memberBeds[i]);
+                string problem = SRL_LovePartnerRelationUtility.WhyNotWithMember(partner, partnerBed, member, memberBed);
                 if (problem != null)
                 {
                     return problem;
