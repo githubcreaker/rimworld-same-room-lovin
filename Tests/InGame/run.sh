@@ -13,8 +13,17 @@ LOG_DIR=${LOG_DIR:-"$HOME/Library/Application Support/Ludeon Studios/RimWorld by
 TMP=${TMPDIR:-/tmp}
 WORK=${SRL_TEST_DIR:-"${TMP%/}/srl-ingame-tests"}
 TIMEOUT=${SRL_TEST_TIMEOUT:-600}
+# Absolute: the build reads a relative path from each project's own folder, and the game may not run in this one.
+case "$RIMWORLD_DIR" in /*) ;; *) RIMWORLD_DIR="$PWD/$RIMWORLD_DIR" ;; esac
+case "$WORKSHOP_DIR" in /*) ;; *) WORKSHOP_DIR="$PWD/$WORKSHOP_DIR" ;; esac
+case "$LOG_DIR" in /*) ;; *) LOG_DIR="$PWD/$LOG_DIR" ;; esac
+case "$WORK" in /*) ;; *) WORK="$PWD/$WORK" ;; esac
 
-GAME="$RIMWORLD_DIR/RimWorld.app/Contents/MacOS/RimWorld"
+# The game's executable, and the DLLs the mod and the harness are built against, which must be that game's.
+MANAGED_DIR="$RIMWORLD_DIR/RimWorld.app/Contents/MacOS"
+GAME="$MANAGED_DIR/RimWorld"
+# The Harmony mod's DLL the mod and the harness are built against: that of the copy the scenarios install.
+HARMONY_DLL="$WORKSHOP_DIR/2009463077/1.7/Assemblies/0Harmony.dll"
 MODS_DIR="$RIMWORLD_DIR/Mods"
 LOG="$LOG_DIR/Player.log"
 SRL=githubcreaker.SameRoomLovin
@@ -260,6 +269,11 @@ done
 [ "$(uname)" = Darwin ] || { echo "This script runs on macOS only." >&2; exit 2; }
 [ -x "$GAME" ] || { echo "RimWorld not found at $GAME; set RIMWORLD_DIR." >&2; exit 2; }
 [ -d "$MODS_DIR" ] || { echo "No Mods folder at $MODS_DIR." >&2; exit 2; }
+# The game ignores an argument such as -savedatafolder=<folder> when the folder's path has a "=" in it, and would then
+# use the player's own save data, this mod's settings included.
+case "$WORK" in
+  *=*) echo "The tests' folder, $WORK, has a \"=\" in its path, which the game can't take; set SRL_TEST_DIR to another folder." >&2; exit 2 ;;
+esac
 
 # A folder's path as stored on disk: bash's own pwd -P keeps the capitalization it was given, /bin/pwd -P doesn't.
 real_path() { (cd "$1" && /bin/pwd -P); }
@@ -683,9 +697,12 @@ fi
 # The mod, deployed as usual; the harness and the test mods next to it.
 echo "Building the mod and the harness..."
 build_log="$WORK/build.log"
-# Without build servers, which would outlive the build and hold this script's locks after it ends.
-if ! dotnet build "$REPO/Source/rimworld-same-room-lovin" -c Release --disable-build-servers -p:DeployToRimWorld=true -p:RimWorldModsDir="$MODS_DIR" >"$build_log" 2>&1 \
-  || ! dotnet build "$HERE/Harness/SRLTestHarness.csproj" -c Release --disable-build-servers >>"$build_log" 2>&1; then
+# Without build servers, which would outlive the build and hold this script's locks after it ends. Against the DLLs of
+# the game and the Harmony copy the scenarios run, not the projects' defaults, which are the Steam install's.
+if ! dotnet build "$REPO/Source/rimworld-same-room-lovin" -c Release --disable-build-servers -p:DeployToRimWorld=true -p:RimWorldModsDir="$MODS_DIR" \
+    -p:RimWorldManagedDir="$MANAGED_DIR/" -p:HarmonyAssembly="$HARMONY_DLL" >"$build_log" 2>&1 \
+  || ! dotnet build "$HERE/Harness/SRLTestHarness.csproj" -c Release --disable-build-servers \
+    -p:RimWorldManagedDir="$MANAGED_DIR/" -p:HarmonyDll="$HARMONY_DLL" >>"$build_log" 2>&1; then
   grep -E 'error' "$build_log" | sort -u >&2
   echo "Build failed; see $build_log" >&2
   exit 1
@@ -704,7 +721,10 @@ cp -R "$HERE/TestMods/SRLWrapTree" "$MODS_DIR/SRLTest_WrapTree"
 cp -R "$HERE/TestMods/SRLApiOther" "$MODS_DIR/SRLTest_ApiOther"
 cp -R "$HERE/TestMods/SRLWideBed" "$MODS_DIR/SRLTest_WideBed"
 
-# A throwaway save-data folder: windowed, muted, never paused, so the game runs on its own, in the given language.
+# A throwaway save-data folder: windowed, muted, never paused, so the game runs on its own, in the given language. A UI
+# scale of 1 that ignores the display's own scaling, so the UI is 1280 x 800 units on any display and the settings
+# window (900 x 700) fits it whole: otherwise a Retina display scales the UI by 1.5, which cuts the window off on every
+# side. No learning helper, which covered the window's top right.
 write_prefs() {
   cat >"$WORK/savedata/Config/Prefs.xml" <<EOF
 <?xml version="1.0" encoding="utf-8"?>
@@ -712,6 +732,9 @@ write_prefs() {
   <volumeMaster>0</volumeMaster>
   <screenWidth>1280</screenWidth>
   <screenHeight>800</screenHeight>
+  <uiScale>1</uiScale>
+  <ignoreSystemScaling>True</ignoreSystemScaling>
+  <adaptiveTrainingEnabled>False</adaptiveTrainingEnabled>
   <fullscreen>False</fullscreen>
   <runInBackground>True</runInBackground>
   <pauseOnLoad>False</pauseOnLoad>
