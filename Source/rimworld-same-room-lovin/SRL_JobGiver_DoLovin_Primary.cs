@@ -174,7 +174,8 @@ namespace SameRoomLovin
             }
             foreach ((Pawn member, Building_Bed memberBed) in members)
             {
-                string problem = SRL_LovePartnerRelationUtility.WhyNotWithMember(partner, partnerBed, member, memberBed);
+                // The group's start checks again, under the setting then (see JobDriver_Lovin_Group_Primary.groupOutcomes).
+                string problem = SRL_LovePartnerRelationUtility.WhyNotWithMember(partner, partnerBed, member, memberBed, SRL_Settings.groupOutcomes);
                 if (problem != null)
                 {
                     return problem;

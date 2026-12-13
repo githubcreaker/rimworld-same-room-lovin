@@ -1,4 +1,5 @@
 ﻿using System.Collections.Generic;
+using System.Globalization;
 using RimWorld;
 using UnityEngine;
 using Verse;
@@ -132,14 +133,15 @@ namespace SameRoomLovin
 
         /// <summary>
         /// Why <paramref name="partner"/>, lying in <paramref name="partnerBed"/>, can't be in a group with
-        /// <paramref name="member"/>, lying in <paramref name="memberBed"/>, or null if it can. Members who get the full
-        /// outcome with each other (see <see cref="SRL_LovinUtility.GetsFullGroupOutcome"/>) have lovin' with each other,
-        /// lovin' history events included, so their ideoligions must allow it as for the starter and each partner (see
+        /// <paramref name="member"/>, lying in <paramref name="memberBed"/>, or null if it can, under
+        /// <paramref name="groupOutcomes"/>, the group-outcome setting the group goes by. Members who get the full outcome
+        /// with each other (see <see cref="SRL_LovinUtility.GetsFullGroupOutcome"/>) have lovin' with each other, lovin'
+        /// history events included, so their ideoligions must allow it as for the starter and each partner (see
         /// <see cref="SRL_Ideoligions.WhyRuledOut"/>). The details are worked out only for diagnostic logging.
         /// </summary>
-        internal static string WhyNotWithMember(Pawn partner, Building_Bed partnerBed, Pawn member, Building_Bed memberBed)
+        internal static string WhyNotWithMember(Pawn partner, Building_Bed partnerBed, Pawn member, Building_Bed memberBed, GroupOutcomeMode groupOutcomes)
         {
-            if (!SRL_LovinUtility.GetsFullGroupOutcome(partner, member))
+            if (!SRL_LovinUtility.GetsFullGroupOutcome(partner, member, groupOutcomes))
             {
                 return null;
             }
@@ -182,7 +184,8 @@ namespace SameRoomLovin
             {
                 return "in another bed outdoors, and the outdoor-beds setting counts only lovers sharing a bed there";
             }
-            return "in a bed outdoors " + Mathf.RoundToInt(partnerBed.Position.DistanceTo(bed.Position)) + " cells away; the outdoor-beds setting allows "
+            // Two decimals, as a bed just past the limit is a fraction of a cell past it: 6.08 cells away, where 6 are allowed.
+            return "in a bed outdoors " + partnerBed.Position.DistanceTo(bed.Position).ToString("0.##", CultureInfo.InvariantCulture) + " cells away; the outdoor-beds setting allows "
                 + Mathf.RoundToInt(outdoorRange);
         }
 

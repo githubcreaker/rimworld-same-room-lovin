@@ -15,7 +15,10 @@ namespace SRLTest
     // loading does the same. In both rounds every loaded mod still gets what it gets from lovin' (Romance On The Rim's
     // Romance need, Intimacy's need and pregnancy roll, Highmate's Lovin' need), and the outcome messages name this mod's
     // hooks. With Intimacy or Way Better Romance, an asexual pawn still starts no lovin' after loading. The diagnostic
-    // report after loading says the same of the hooks as at startup, so none was turned off. `-srltest=reload`.
+    // report after loading says the same of the hooks as at startup, so none was turned off. The group is saved with
+    // outcomes for everyone, and the setting turns to outcomes only between lovers before the save is loaded: the group
+    // keeps the setting it started with, so f and g, lovers of e but not of each other, still get the full outcome with
+    // each other. `-srltest=reload`.
     public class SRLReloadTestComponent : GameComponent
     {
         private const string P = "[SRLTEST] ";
@@ -72,6 +75,12 @@ namespace SRLTest
         private static void RoomCheck(Pawn p) =>
             ModType("SameRoomLovin.SRL_Diagnostics").GetMethod("RoomCheck", BindingFlags.Public | BindingFlags.Static)
                 .Invoke(null, new object[] { p, null, new Dictionary<Pawn, string>(), -1f });
+
+        private static void SetGroupOutcomes(string mode)
+        {
+            FieldInfo groupOutcomes = ModType("SameRoomLovin.SRL_Settings").GetField("groupOutcomes", BindingFlags.Public | BindingFlags.Static);
+            groupOutcomes.SetValue(null, Enum.Parse(groupOutcomes.FieldType, mode));
+        }
 
         private static Pawn FindPawn(int id) => Find.CurrentMap.mapPawns.AllPawns.FirstOrDefault(p => p.thingIDNumber == id);
 
@@ -263,7 +272,9 @@ namespace SRLTest
                 }
                 else if (stage == Stage.Loading)
                 {
-                    Log.Message(P + "saved '" + SaveName + "' during lovin'; loading it");
+                    // The group in the save keeps outcomes for everyone, whatever the setting as it is loaded.
+                    SetGroupOutcomes("LoversOnly");
+                    Log.Message(P + "saved '" + SaveName + "' during lovin'; loading it with group outcomes set to LoversOnly");
                     gameBeforeReload = Current.Game;
                     stage = Stage.AfterLoad;
                     GameDataSaveLoader.LoadGame(SaveName);
@@ -292,8 +303,7 @@ namespace SRLTest
             highmate = ModsConfig.IsActive(SRLTestPrep.HighmateId);
             Log.Message(P + "other lovin' mods: Romance On The Rim=" + rotr + ", Intimacy=" + intimacy + ", Way Better Romance=" + wbr + ", Highmate=" + highmate);
             DebugSettings.alwaysDoLovin = false;
-            FieldInfo groupOutcomes = ModType("SameRoomLovin.SRL_Settings").GetField("groupOutcomes", BindingFlags.Public | BindingFlags.Static);
-            groupOutcomes.SetValue(null, Enum.Parse(groupOutcomes.FieldType, "Everyone"));
+            SetGroupOutcomes("Everyone");
             runErrorBaseline = Errors().Count;
 
             // Each loaded mod's hook is in use, and the others say "not active".
@@ -456,6 +466,17 @@ namespace SRLTest
                     {
                         if (Lovers.Any(InLovin)) { Finish("lovin' still running 6000 ticks after loading: " + string.Join(", ", Lovers.Select(Describe))); return; }
                         CheckRound("outcomes-of-lovin-saved-and-loaded");
+                        // f and g aren't lovers of each other, so only outcomes for everyone give them lovin' together.
+                        int since = Now - roundStart;
+                        bool fRemembersG = f.needs.mood.thoughts.memories.Memories.Any(m => m.def == ThoughtDefOf.GotSomeLovin && m.otherPawn == g && m.age <= since);
+                        bool gRemembersF = g.needs.mood.thoughts.memories.Memories.Any(m => m.def == ThoughtDefOf.GotSomeLovin && m.otherPawn == f && m.age <= since);
+                        string fLine = roundMark.Last(D, f.LabelShort + "'s group lovin' outcomes.");
+                        string gLine = roundMark.Last(D, g.LabelShort + "'s group lovin' outcomes.");
+                        Outcome("group-outcomes-after-load", fRemembersG && gRemembersF && fLine.Contains(" With " + g.LabelShort + ": the full outcome")
+                                                             && gLine.Contains(" With " + f.LabelShort + ": the full outcome"),
+                            "saved with group outcomes for everyone, loaded with LoversOnly: f remembers g " + fRemembersG + ", g remembers f " + gRemembersF + "; f's outcomes: " + fLine
+                            + " | g's: " + gLine);
+                        SetGroupOutcomes("Everyone");
                         if (h != null)
                         {
                             // The rules the hooks follow still apply after loading: an asexual pawn starts no lovin'. Its

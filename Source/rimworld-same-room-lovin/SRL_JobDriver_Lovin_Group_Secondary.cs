@@ -59,6 +59,15 @@ namespace SameRoomLovin
         /// </summary>
         internal bool inFinalGroup;
 
+        /// <summary>
+        /// The group-outcome setting as the group started, which this pawn's outcomes and psychic bonds go by. The members
+        /// were checked for each other under it as the group started (see
+        /// <see cref="SRL_LovePartnerRelationUtility.WhyNotWithMember"/>), so a change to the setting applies to groups
+        /// started after it. The starter sets it as it sets <see cref="groupStarted"/>. Saved, and the current setting
+        /// when missing, as in saves made with v1.5.1 and earlier.
+        /// </summary>
+        internal GroupOutcomeMode groupOutcomes;
+
         /// <summary>Whether <paramref name="member"/> has reached its bed for the group lovin' it is in.</summary>
         internal static bool ReachedBed(Pawn member)
         {
@@ -91,17 +100,23 @@ namespace SameRoomLovin
                 return;
             }
             SRL_LovinUtility.TryCreatePsychicBond(member, starter);
+            if (!TakesPart(member, starter))
+            {
+                return;
+            }
+            // The group-outcome setting as the group started, the same in every member's job.
+            GroupOutcomeMode groupOutcomes = ((JobDriver_Lovin_Group_Secondary)member.jobs.curDriver).groupOutcomes;
             foreach (Pawn other in others)
             {
                 if (other == member || other == starter)
                 {
                     continue;
                 }
-                if (SRL_LovinUtility.GetsFullGroupOutcome(member, other) && TakesPart(member, starter) && TakesPart(other, starter))
+                if (SRL_LovinUtility.GetsFullGroupOutcome(member, other, groupOutcomes) && TakesPart(member, starter) && TakesPart(other, starter))
                 {
                     SRL_LovinUtility.TryCreatePsychicBond(member, other);
                 }
-                if (SRL_LovinUtility.GetsFullGroupOutcome(other, member) && TakesPart(member, starter) && TakesPart(other, starter))
+                if (SRL_LovinUtility.GetsFullGroupOutcome(other, member, groupOutcomes) && TakesPart(member, starter) && TakesPart(other, starter))
                 {
                     SRL_LovinUtility.TryCreatePsychicBond(other, member);
                 }
@@ -129,6 +144,8 @@ namespace SameRoomLovin
             Scribe_Values.Look(ref groupStarted, "groupStarted", defaultValue: true);
             Scribe_Values.Look(ref arrived, "arrived", defaultValue: true);
             Scribe_Values.Look(ref inFinalGroup, "inFinalGroup", defaultValue: true);
+            // Always written, as the default is the current setting, which can differ when the save is loaded.
+            Scribe_Values.Look(ref groupOutcomes, "groupOutcomes", SRL_Settings.groupOutcomes, forceSave: true);
             if (Scribe.mode == LoadSaveMode.PostLoadInit && InitiatorStillLeading())
             {
                 inFinalGroup = false;
@@ -265,7 +282,7 @@ namespace SameRoomLovin
                 }
                 // The group has ended. The starter has replaced this job's list with the members still taking part.
                 outcomesGiven = true;
-                SRL_LovinUtility.ApplyGroupLovinOutcomes(pawn, OtherMembers(), starter: false);
+                SRL_LovinUtility.ApplyGroupLovinOutcomes(pawn, OtherMembers(), groupOutcomes);
             });
             toil2.socialMode = RandomSocialMode.Off;
             // Only the lovin' approach with the starter changes this toil: approaches aim their change at the job's

@@ -47,40 +47,42 @@ namespace SameRoomLovin
 
         /// <summary>
         /// Whether <paramref name="pawn"/> gets the full lovin' outcome and a psychic bond chance with
-        /// <paramref name="member"/>, another pawn in its group, under the group-outcome setting. Lovers always do.
+        /// <paramref name="member"/>, another pawn in its group, under <paramref name="groupOutcomes"/>, the group-outcome
+        /// setting the group goes by. Lovers always do.
         /// </summary>
-        public static bool GetsFullGroupOutcome(Pawn pawn, Pawn member)
+        public static bool GetsFullGroupOutcome(Pawn pawn, Pawn member, GroupOutcomeMode groupOutcomes)
         {
-            return SRL_Settings.groupOutcomes == GroupOutcomeMode.Everyone || LovePartnerRelationUtility.LovePartnerRelationExists(pawn, member);
+            return groupOutcomes == GroupOutcomeMode.Everyone || LovePartnerRelationUtility.LovePartnerRelationExists(pawn, member);
         }
 
         /// <summary>
         /// What <paramref name="pawn"/> gets from <paramref name="members"/>, the others in its group, when group lovin'
-        /// ends. The group's starter (<paramref name="starter"/>) gets the full outcome with each of them, as they are all
-        /// its lovers; anyone else gets the full outcome, only the mood thought, or nothing from each member, depending on
-        /// the group-outcome setting. Diagnostic logging writes one message for all of them rather than one per member:
-        /// a group's outcomes grow with the square of its size.
+        /// ends. The group's starter, for which <paramref name="groupOutcomes"/> is null, gets the full outcome with each
+        /// of them, as they are all its lovers; anyone else gets the full outcome, only the mood thought, or nothing from
+        /// each member, depending on <paramref name="groupOutcomes"/>, the group-outcome setting as the group started
+        /// (see <see cref="JobDriver_Lovin_Group_Secondary.groupOutcomes"/>). Diagnostic logging writes one message for
+        /// all of them rather than one per member: a group's outcomes grow with the square of its size.
         /// </summary>
-        public static void ApplyGroupLovinOutcomes(Pawn pawn, List<Pawn> members, bool starter)
+        public static void ApplyGroupLovinOutcomes(Pawn pawn, List<Pawn> members, GroupOutcomeMode? groupOutcomes)
         {
             StringBuilder log = SRL_Diagnostics.Enabled && members.Count > 0 ? new StringBuilder(SRL_Diagnostics.Name(pawn) + "'s group lovin' outcomes.") : null;
             List<Pawn> fullOutcomeWith = new List<Pawn>();
             foreach (Pawn member in members)
             {
                 log?.Append(" With ").Append(SRL_Diagnostics.Name(member)).Append(": ");
-                if (starter || GetsFullGroupOutcome(pawn, member))
+                if (groupOutcomes == null || GetsFullGroupOutcome(pawn, member, groupOutcomes.Value))
                 {
                     string pregnancy = GiveLovinOutcome(pawn, member);
                     fullOutcomeWith.Add(member);
                     log?.Append("the full outcome; ").Append(pregnancy).Append('.');
                     continue;
                 }
-                bool thought = SRL_Settings.groupOutcomes == GroupOutcomeMode.MoodThoughtsForAll;
+                bool thought = groupOutcomes == GroupOutcomeMode.MoodThoughtsForAll;
                 if (thought)
                 {
                     GainLovinThought(pawn, member);
                 }
-                log?.Append(thought ? "only the mood thought" : "nothing").Append(" (they aren't lovers, and group outcomes are set to ").Append(SRL_Settings.groupOutcomes).Append(").");
+                log?.Append(thought ? "only the mood thought" : "nothing").Append(" (they aren't lovers, and group outcomes were set to ").Append(groupOutcomes.Value).Append(" as the group started).");
             }
             // Other mods' end-of-lovin' gains come once per lovin', as in vanilla, not once per member.
             bool fullOutcome = fullOutcomeWith.Count > 0;

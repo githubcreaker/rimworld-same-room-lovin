@@ -73,7 +73,9 @@ namespace SRLTest
 
         private static bool IsOutdoors(Room room) => (bool)CallStatic("SameRoomLovin.SRL_LovePartnerRelationUtility", "IsOutdoors", room);
 
-        private static bool GetsFullGroupOutcome(Pawn a, Pawn b) => (bool)CallStatic("SameRoomLovin.SRL_LovinUtility", "GetsFullGroupOutcome", a, b);
+        // Under the group-outcome setting as it is now.
+        private static bool GetsFullGroupOutcome(Pawn a, Pawn b) =>
+            (bool)CallStatic("SameRoomLovin.SRL_LovinUtility", "GetsFullGroupOutcome", a, b, SettingField("groupOutcomes").GetValue(null));
 
         private static Job GiveLovinJob(Pawn pawn, int groupChance)
         {
@@ -148,6 +150,32 @@ namespace SRLTest
             bed.SetFaction(Faction.OfPlayer);
             GenSpawn.Spawn(bed, at, map, Rot4.North, WipeMode.Vanish);
             return bed;
+        }
+
+        // outdoor-distance-message: empty beds one cell across and 6, 12 and 24 cells along from the tested pawn's bed are
+        // each a fraction of a cell past the matching outdoor limit. With diagnostic logging on, the reason each is ruled
+        // out gives its distance to two decimals, so it never reads as the limit itself.
+        private void CheckDistanceMessage(Map map)
+        {
+            bool diagnosticsWere = (bool)SettingField("diagnosticLogging").GetValue(null);
+            SetDiagnostics(true);
+            MethodInfo whyBedRuledOut = ModType("SameRoomLovin.SRL_LovePartnerRelationUtility").GetMethod("WhyBedRuledOut", BindingFlags.NonPublic | BindingFlags.Static)
+                                        ?? throw new Exception("method not found: SRL_LovePartnerRelationUtility.WhyBedRuledOut");
+            bool ok = true;
+            List<string> reasons = new List<string>();
+            foreach ((string mode, string distance) in new[] { ("WithinShortDistance", "6.08"), ("WithinMediumDistance", "12.04"), ("WithinLongDistance", "24.02") })
+            {
+                float range = (float)CallStatic("SameRoomLovin.SRL_Settings", "OutdoorRange", Enum.Parse(ModType("SameRoomLovin.OutdoorBedsMode"), mode));
+                int cells = (int)Math.Round(range);
+                Building_Bed bed = SpawnBed(map, outdoorBeds[0].Position + new IntVec3(cells, 0, 1));
+                string reason = (string)whyBedRuledOut.Invoke(null, new object[] { outdoorBeds[0], bed, range });
+                bed.Destroy();
+                string expected = "in a bed outdoors " + distance + " cells away; the outdoor-beds setting allows " + cells;
+                ok &= reason == expected;
+                reasons.Add(mode + ": " + (reason ?? "not ruled out") + (reason == expected ? "" : " (expected: " + expected + ")"));
+            }
+            SetDiagnostics(diagnosticsWere);
+            Outcome("outdoor-distance-message", ok, string.Join("; ", reasons));
         }
 
         private List<Building_Bed> MakeRoom(Map map, int beds)
@@ -467,6 +495,7 @@ namespace SRLTest
                             Outcome("outdoor-" + mode, exact && indoorOk,
                                 "outdoors offered " + Names(offered) + " (expected the nearest " + expected + " of 4: " + Names(expectedPartners) + "); indoor room offered " + Names(indoor));
                         }
+                        CheckDistanceMessage(map);
                         SetSetting("outdoorBeds", "OutdoorBedsMode", "EnclosedRoomsOnly");
                         Job none = GiveLovinJob(outdoorPawn, 0);
                         SetSetting("outdoorBeds", "OutdoorBedsMode", "AnyDistance");
@@ -607,7 +636,7 @@ namespace SRLTest
                             bool giverOk = LastDiag(G + " rolled group lovin'").Contains(H + " joins.") && LastDiag(G + " rolled group lovin'").Contains(I + " joins.");
                             // One outcome message per member, each covering every other member.
                             string gOut = LastDiag(D + G + "'s group lovin' outcomes."), hOut = LastDiag(D + H + "'s group lovin' outcomes."), iOut = LastDiag(D + I + "'s group lovin' outcomes.");
-                            string notLovers = ": only the mood thought (they aren't lovers, and group outcomes are set to MoodThoughtsForAll).";
+                            string notLovers = ": only the mood thought (they aren't lovers, and group outcomes were set to MoodThoughtsForAll as the group started).";
                             bool outcomesOk = gOut.Contains(" With " + H + ": the full outcome; pregnancy ") && gOut.Contains(" With " + I + ": the full outcome; pregnancy ")
                                 && hOut.Contains(" With " + G + ": the full outcome; pregnancy ") && hOut.Contains(" With " + I + notLovers)
                                 && iOut.Contains(" With " + G + ": the full outcome; pregnancy ") && iOut.Contains(" With " + H + notLovers)

@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.5.2 - Group lovin' keeps the outcome setting it started with
+
+- group lovin' now keeps the setting for what members get from each other as it was when the group started, to its end and through saving and loading, so a change applies to groups that start after it. Its members are checked against each other under that setting as the group starts, but their outcomes followed the setting as the group ended. Turning it to everyone during a group could give two members lovin' with each other that their ideoligions forbid, with their precepts' penalties. A group in a save made with v1.5.1 or earlier goes by the setting as the save is loaded.
+- diagnostic logging gives the distance to a lover's bed outdoors that is too far away to two decimals, so a bed just past the outdoor-beds setting's limit no longer reads as being at the limit (6.08 cells away where 6 are allowed, not 6).
+- tested in-game: the Ideology scenario changes the setting while a group goes on, and the scenario that saves and loads during lovin' loads its group under another setting. The settings scenario checks the distance each outdoor limit's message gives.
+
 ## v1.5.1 - A hooked mod that fails to set up no longer stops this mod's lovin'
 
 - each lovin' mod this mod hooks into (Romance On The Rim, Intimacy, Way Better Romance and the Vanilla Expanded Framework's lovin' approaches) is now set up on its own at startup. If setting one up fails in a way this mod doesn't foresee, as an update of that mod could make it, only that mod's hooks are turned off, with a warning in the log and a line in the diagnostic report saying so. The other mods' hooks and this mod's own lovin' work as usual. A method missing from another mod was already handled, one hook at a time. Before, anything else going wrong there kept every hook from loading, and lovin' of every kind failed with an error, in separate beds and groups as it started and in a shared bed as it was chosen

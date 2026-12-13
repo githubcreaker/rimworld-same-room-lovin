@@ -29,6 +29,12 @@ namespace SameRoomLovin
         /// </summary>
         private bool handedToPair;
 
+        /// <summary>
+        /// The group-outcome setting as this pawn chooses and asks its partners, which the group then keeps (see
+        /// <see cref="JobDriver_Lovin_Group_Secondary.groupOutcomes"/>). Not saved: it is set and read within one call.
+        /// </summary>
+        private GroupOutcomeMode groupOutcomes;
+
         private TargetIndex BedInd = TargetIndex.A;
 
         private Building_Bed Bed => (Building_Bed)(Thing)job.GetTarget(BedInd);
@@ -142,7 +148,7 @@ namespace SameRoomLovin
                 {
                     continue;
                 }
-                string problem = SRL_LovePartnerRelationUtility.WhyNotWithMember(partner, bed, member, memberBed);
+                string problem = SRL_LovePartnerRelationUtility.WhyNotWithMember(partner, bed, member, memberBed, groupOutcomes);
                 if (problem != null)
                 {
                     if (SRL_Diagnostics.Enabled)
@@ -434,7 +440,9 @@ namespace SameRoomLovin
             }
             foreach (Pawn partner in joined)
             {
-                ((JobDriver_Lovin_Group_Secondary)partner.jobs.curDriver).groupStarted = true;
+                JobDriver_Lovin_Group_Secondary partnerDriver = (JobDriver_Lovin_Group_Secondary)partner.jobs.curDriver;
+                partnerDriver.groupStarted = true;
+                partnerDriver.groupOutcomes = groupOutcomes;
             }
             // Psychic bonds only now that the group is final, so a partner who was asked but didn't join bonds with no
             // one, and only for members who have reached their beds: one still on its way bonds when it gets there
@@ -489,6 +497,8 @@ namespace SameRoomLovin
                 // vanilla's job giver on the pair path find the pawn's bed by its posture, as they did when the job giver
                 // chose the partners, so the pawn lies down now.
                 pawn.jobs.posture = PawnPosture.LayingInBed;
+                // The members are checked for each other under this setting, so the group keeps it to its end.
+                groupOutcomes = SRL_Settings.groupOutcomes;
                 // The job giver's checks on this pawn may be out of date too (a cooldown, another mod's start check).
                 string cantStart = SRL_JobGiver_DoLovin_Primary.WhyCantStart(pawn, Bed);
                 if (cantStart != null)
@@ -567,7 +577,8 @@ namespace SameRoomLovin
                     partner.CurJob.targetQueueA = new List<LocalTargetInfo>(finalGroup);
                     ((JobDriver_Lovin_Group_Secondary)partner.jobs.curDriver).inFinalGroup = true;
                 }
-                SRL_LovinUtility.ApplyGroupLovinOutcomes(pawn, active, starter: true);
+                // The starter gets the full outcome with each partner, whatever the setting.
+                SRL_LovinUtility.ApplyGroupLovinOutcomes(pawn, active, groupOutcomes: null);
             });
             toil2.socialMode = RandomSocialMode.Off;
             // No lovin' approach changes this toil (SRL_ModHooks.ModifyLovinToil): approaches expect the job's target A

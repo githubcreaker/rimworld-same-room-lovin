@@ -33,6 +33,9 @@ namespace SRLTest
     //   lovers-only-group-runs: spouse only, outcomes only between lovers, with L off cooldown too: the group is W1 and
     //     W2 only, it runs to its end, and S gets lovin' with both. Whoever the job giver chose, the group runs, so a
     //     lover let in by mistake gets its lovin' and its precept's penalty.
+    //   lovers-only-group-kept: 30 ticks into that group, outcomes turn to everyone. The group keeps the setting it
+    //     started with, under which W1 and W2 were let in together: they get nothing with each other, and the
+    //     diagnostic log says so for both. Under the new setting they would have lovin' their precept forbids.
     //   no-precept-thoughts: after all of it, none of the four has a memory from a physical love precept's penalty
     //     (lovin' its ideoligion disapproves of), and no colonist has one for knowing of such lovin' by any of them.
     //   horrible-spouses-follow-bed-sharing: both horrible: spouses may share a bed, so W1 and W2 are found, L isn't.
@@ -78,6 +81,8 @@ namespace SRLTest
         private static SRLLogMark runMark, stageMark;
         private static Pawn s, w1, w2, l, startPartner;
         private static List<Pawn> groupMembers;
+        // Whether group outcomes turned to everyone while S, W1 and W2 were in the lovers-only group.
+        private static bool outcomesSwitched, switchedMidGroup;
         // The penalty runs, ignoring ideoligions: S's partner is L or W1 (spouse), with both ideoligions holding the
         // precept named, which gives the two the thought named for their lovin', and those who know of it the other one.
         // Each runs without the no precept penalties setting, then with it, so the run is the index halved, with the
@@ -423,6 +428,14 @@ namespace SRLTest
                     return;
                 }
                 case Stage.GroupRuns:
+                    if (!outcomesSwitched && t >= 30)
+                    {
+                        // lovers-only-group-kept: outcomes turn to everyone while the group goes on.
+                        outcomesSwitched = true;
+                        switchedMidGroup = JobOf(s) == "SRL_Lovin_Group_Primary" && JobOf(w1) == "SRL_Lovin_Group_Secondary" && JobOf(w2) == "SRL_Lovin_Group_Secondary";
+                        SetGroupOutcomes("Everyone");
+                        Log.Message(P + "group outcomes set to Everyone " + t + " ticks into the group; S, W1 and W2 still in it: " + switchedMidGroup);
+                    }
                     if (t < 60) return;
                     if (InLovin(s) || InLovin(w1) || InLovin(w2) || InLovin(l))
                     {
@@ -433,6 +446,14 @@ namespace SRLTest
                                                       && LovinMemoryWith(s, w1) && LovinMemoryWith(s, w2) && LovinMemoryWith(w1, s) && LovinMemoryWith(w2, s),
                         "group " + Names(groupMembers) + ", ended after " + t + " ticks; S remembers W1 " + LovinMemoryWith(s, w1) + ", W2 " + LovinMemoryWith(s, w2) + "; W1 remembers S " + LovinMemoryWith(w1, s)
                         + ", W2 remembers S " + LovinMemoryWith(w2, s) + "; W1 and W2 remember each other " + (LovinMemoryWith(w1, w2) && LovinMemoryWith(w2, w1)));
+                    const string kept = ": nothing (they aren't lovers, and group outcomes were set to LoversOnly as the group started).";
+                    string w1Outcomes = stageMark.Last(D, w1.LabelShort + "'s group lovin' outcomes.");
+                    string w2Outcomes = stageMark.Last(D, w2.LabelShort + "'s group lovin' outcomes.");
+                    Outcome("lovers-only-group-kept", switchedMidGroup && !LovinMemoryWith(w1, w2) && !LovinMemoryWith(w2, w1)
+                                                      && w1Outcomes.Contains(" With " + w2.LabelShort + kept) && w2Outcomes.Contains(" With " + w1.LabelShort + kept),
+                        "outcomes set to Everyone with the group going on " + switchedMidGroup + "; W1 remembers W2 " + LovinMemoryWith(w1, w2) + ", W2 remembers W1 " + LovinMemoryWith(w2, w1)
+                        + "; W1's outcomes: " + w1Outcomes + " | W2's: " + w2Outcomes);
+                    SetGroupOutcomes("LoversOnly");
                     HashSet<ThoughtDef> penalties = PreceptThoughts();
                     List<string> found = PenaltiesAboutTheFour();
                     Outcome("no-precept-thoughts", penalties.Count > 0 && found.Count == 0,
