@@ -23,7 +23,8 @@ namespace SRLTest
     //   last-spot-starts: D starts, and A and B are on lovin' cooldown; D gets vanilla's own job with C.
     //   each-lover-chosen: no one on cooldown; A gets vanilla's own job with whichever lover this mod chose, each of
     //     B, C and D chosen at least once, and no job is turned to another lover. Asked until each has been chosen,
-    //     at least 30 and at most 300 times, so the random choice doesn't fail it by chance.
+    //     at least 30 and at most 300 times, so the random choice doesn't fail it by chance, with the game's debug
+    //     setting for always lovin' on, which gives every pair the same lovin' chance and so each lover the same odds.
     //   report-line: the diagnostic report says the chosen lover is listed first.
     //   lovin-running, lovin-outcomes: A's job with D runs, D on the last spot, and A and D remember lovin' with each
     //     other, B and C with nobody.
@@ -381,12 +382,21 @@ namespace SRLTest
             // chosen. Asked until each lover has been chosen, at least ChoiceCalls and at most MaxChoiceCalls times: after
             // 30 calls one of the three is still left out in about 1 run in 64,000, after 300 practically never, while a
             // choice that always leaves one out still fails. A fixed random seed would tie the check to how many random
-            // numbers the job giver draws before it chooses.
+            // numbers the job giver draws before it chooses. Those odds are for equal chances, but this mod picks each
+            // lover by its chance of lovin' with A, which vanilla works out from their ages, looks and opinions, and which
+            // can differ hundreds of times over. So the game's debug setting for always lovin' is on while A asks, and
+            // vanilla gives every pair the same chance. The chance scenario checks the weighted choice.
             mark = new SRLLogMark();
             Pawn[] lovers = { b, c, d };
             jobs = new List<Job>();
-            while (jobs.Count < MaxChoiceCalls && (jobs.Count < ChoiceCalls || !lovers.All(p => jobs.Any(x => x?.targetA.Thing == p))))
-                jobs.Add(GiveLovinJob(a));
+            bool alwaysDoLovin = DebugSettings.alwaysDoLovin;
+            DebugSettings.alwaysDoLovin = true;
+            try
+            {
+                while (jobs.Count < MaxChoiceCalls && (jobs.Count < ChoiceCalls || !lovers.All(p => jobs.Any(x => x?.targetA.Thing == p))))
+                    jobs.Add(GiveLovinJob(a));
+            }
+            finally { DebugSettings.alwaysDoLovin = alwaysDoLovin; }
             Dictionary<Pawn, int> chosen = lovers.ToDictionary(p => p, p => jobs.Count(x => x?.def == JobDefOf.Lovin && x.targetA.Thing == p && x.targetB.Thing == bed1));
             Dictionary<Pawn, int> gives = lovers.ToDictionary(p => p, p => Logged(mark, a.LabelShort + " shares a bed with " + p.LabelShort + Gives));
             turned = TurnedLines(mark, a);

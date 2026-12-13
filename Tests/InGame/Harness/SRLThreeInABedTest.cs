@@ -31,7 +31,8 @@ namespace SRLTest
     //   starter-veto-kept: the patch stops vanilla's job giver for A, as another mod's rule for the pawn might, while B
     //     and C can have lovin'; A gets no job, whichever partner was chosen, and vanilla's job giver decided about
     //     that partner each time. Asked until each partner has been chosen, at least 20 and at most 300 times, so the
-    //     random choice doesn't fail it by chance.
+    //     random choice doesn't fail it by chance, with the game's debug setting for always lovin' on, which gives
+    //     every pair the same lovin' chance and so each partner the same odds.
     //   starter-veto-first-lover-ruled-out: the same with B ruled out for A, so the partner is always C.
     //   chosen-partner-veto-kept: B is ruled out for A, and the patch stops vanilla's job with C; A gets no job.
     //   passthrough-order-kept: the same, with a test patch on the bed's list of occupants that rebuilds it in claim
@@ -418,13 +419,23 @@ namespace SRLTest
             // A patch on vanilla's job giver stops the starting pawn's lovin', and both lovers are free. This mod chooses
             // between them at random, so it is asked until vanilla's job giver has decided about each, at least Calls and
             // at most MaxCalls times: after 20 calls one of the two is still left out in about 1 run in 500,000, after 300
-            // practically never.
+            // practically never. Those odds are for equal chances, but this mod picks each lover by its chance of lovin'
+            // with A, which vanilla works out from their ages, looks and opinions, and which can differ hundreds of times
+            // over: one lover could then be left out, or chosen 100 times in a row, past the 99 repeats the game counts of
+            // a log line. So the game's debug setting for always lovin' is on while A asks, and vanilla gives every pair the
+            // same chance. The chance scenario checks the weighted choice.
             mark = new SRLLogMark();
             GiverPatch.Reset();
             GiverPatch.vetoStarter = a;
             jobs = new List<Job>();
-            while (jobs.Count < MaxCalls && (jobs.Count < Calls || !GiverPatch.asked.Contains(b) || !GiverPatch.asked.Contains(c)))
-                jobs.Add(GiveLovinJob(a));
+            bool alwaysDoLovin = DebugSettings.alwaysDoLovin;
+            DebugSettings.alwaysDoLovin = true;
+            try
+            {
+                while (jobs.Count < MaxCalls && (jobs.Count < Calls || !GiverPatch.asked.Contains(b) || !GiverPatch.asked.Contains(c)))
+                    jobs.Add(GiveLovinJob(a));
+            }
+            finally { DebugSettings.alwaysDoLovin = alwaysDoLovin; }
             int withB = Logged(mark, a.LabelShort + " shares a bed with " + b.LabelShort + NoJob);
             int withC = Logged(mark, a.LabelShort + " shares a bed with " + c.LabelShort + NoJob);
             Outcome("starter-veto-kept", jobs.All(j => j == null) && GiverPatch.vetoed == jobs.Count && withB > 0 && withC > 0 && withB + withC == jobs.Count

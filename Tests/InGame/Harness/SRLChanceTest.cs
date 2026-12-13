@@ -18,12 +18,14 @@ namespace SRLTest
     // average of the two (15 hours); with neither, no roll. The job giver picks the pair's partner in proportion to each
     // one's chance, b three times as often as c, counted over 2,000 calls. With diagnostic logging on, the room check
     // names the lovers who can't start lovin' now and why, and is logged again when who they are changes, not when only
-    // the time left on a cooldown does. Diagnostic logging is otherwise off. Needs Harmony. `-srltest=chance`.
+    // the time left on a cooldown does. Then with means of half an hour and 2 hours: the game's hourly roll comes up
+    // every time for a mean under an hour, so each lover's chance counts up to 1, and the pawn's is 75% (a mean of 1.33
+    // hours), with b picked twice as often as c. Diagnostic logging is otherwise off. Needs Harmony. `-srltest=chance`.
     public class SRLChanceTestComponent : GameComponent
     {
         private const string P = "[SRLTEST] ", D = "[Same Room Lovin'] ";
         private const int ChoiceCalls = 2000;
-        private const float HoursWithB = 10f, HoursWithC = 30f;
+        private const float HoursWithB = 10f, HoursWithC = 30f, ShortHoursWithB = 0.5f, ShortHoursWithC = 2f;
 
         private enum Stage { Start, Wait, Done }
 
@@ -33,6 +35,7 @@ namespace SRLTest
         private readonly List<string> outcomes = new List<string>();
         // Read by the stand-in patch.
         private static Pawn a, b, c;
+        private static float hoursWithB = HoursWithB, hoursWithC = HoursWithC;
         private Func<Pawn, float> mtbHours;
         private Func<Pawn, Job> tryGiveJob;
 
@@ -56,8 +59,8 @@ namespace SRLTest
         {
             if (__result <= 0f || a == null) return;
             Pawn other = pawn == a ? partner : partner == a ? pawn : null;
-            if (other != null && other == b) __result = HoursWithB;
-            else if (other != null && other == c) __result = HoursWithC;
+            if (other != null && other == b) __result = hoursWithB;
+            else if (other != null && other == c) __result = hoursWithC;
         }
 
         private static string H(float hours) => hours.ToString("0.00", CultureInfo.InvariantCulture) + " h";
@@ -260,17 +263,38 @@ namespace SRLTest
             float withNeither = mtbHours(a);
             Outcome("no-roll-without-free-lovers", withNeither < 0f, "both on cooldown: " + withNeither + " (expected -1, no roll)");
 
-            CheckChoice(mB, mC);
+            CheckChoice("partner-weighted-by-chance", mB, mC);
             CheckRoomCheckLog(mC, average);
+
+            // Means under an hour: each lover's chance counts up to 1, as the game's roll comes up every time.
+            hoursWithB = ShortHoursWithB;
+            hoursWithC = ShortHoursWithC;
+            try
+            {
+                Cooldown(b, false);
+                Cooldown(c, false);
+                float shortB = LovePartnerRelationUtility.GetLovinMtbHours(a, b), shortC = LovePartnerRelationUtility.GetLovinMtbHours(a, c);
+                float capped = 2f / (Math.Min(1f, 1f / shortB) + Math.Min(1f, 1f / shortC)), uncapped = 2f / (1f / shortB + 1f / shortC);
+                float withShort = mtbHours(a);
+                Outcome("chance-capped-per-lover", Close(withShort, capped),
+                    "means of " + H(shortB) + " with " + b.LabelShort + " and " + H(shortC) + " with " + c.LabelShort + ", both free: " + H(withShort) + " (expected " + H(capped)
+                    + ", a chance of " + (1f / capped).ToString("0%", CultureInfo.InvariantCulture) + " an hour; without the ceiling of 1 per lover " + H(uncapped) + ")");
+                CheckChoice("partner-capped-weights", shortB, shortC);
+            }
+            finally
+            {
+                hoursWithB = HoursWithB;
+                hoursWithC = HoursWithC;
+            }
 
             foreach (Pawn p in new[] { a, b, c }) Cooldown(p, true);
             return true;
         }
 
         // Both free, group lovin' never rolled: the job giver's pair partner, over many calls, in proportion to each
-        // one's chance, within four standard deviations; equal odds would give each half, and always picking the likelier
-        // lover all of them to that one.
-        private void CheckChoice(float mB, float mC)
+        // one's chance (up to 1 each), within four standard deviations; equal odds would give each half, and always picking
+        // the likelier lover all of them to that one.
+        private void CheckChoice(string name, float mB, float mC)
         {
             FieldInfo groupChance = Setting("groupChance");
             object oldChance = groupChance.GetValue(null);
@@ -290,10 +314,11 @@ namespace SRLTest
                 }
             }
             finally { groupChance.SetValue(null, oldChance); }
-            double expected = (1.0 / mB) / (1.0 / mB + 1.0 / mC);
+            double chanceB = Math.Min(1.0, 1.0 / mB), chanceC = Math.Min(1.0, 1.0 / mC);
+            double expected = chanceB / (chanceB + chanceC);
             double share = (double)withB / ChoiceCalls;
             double margin = 4 * Math.Sqrt(expected * (1 - expected) / ChoiceCalls);
-            Outcome("partner-weighted-by-chance", withB + withC == ChoiceCalls && Math.Abs(share - expected) <= margin,
+            Outcome(name, withB + withC == ChoiceCalls && Math.Abs(share - expected) <= margin,
                 ChoiceCalls + " calls: " + b.LabelShort + " " + withB + "x, " + c.LabelShort + " " + withC + "x, other " + (ChoiceCalls - withB - withC) + "x"
                 + (other.Count > 0 ? " (" + string.Join(", ", other) + ")" : "") + "; " + b.LabelShort + "'s share " + share.ToString("0.000", CultureInfo.InvariantCulture) + " (expected "
                 + expected.ToString("0.000", CultureInfo.InvariantCulture) + " ± " + margin.ToString("0.000", CultureInfo.InvariantCulture) + ", from their chances)");
