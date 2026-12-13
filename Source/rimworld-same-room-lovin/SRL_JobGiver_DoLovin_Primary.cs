@@ -235,15 +235,6 @@ namespace SameRoomLovin
         }
 
         /// <summary>
-        /// The mean time between lovin', in hours, for <paramref name="pawn"/> with those of <paramref name="partners"/>
-        /// who can have lovin' now (see <see cref="WhyNotWith"/>), whose own are in <paramref name="partnerMtbHours"/>; -1
-        /// when none can. Its chance per hour is the average of theirs (see <see cref="HourlyChance"/>), as if the pawn
-        /// picked one of them at random each hour and rolled vanilla's chance for the two. The job giver then picks a
-        /// pair's partner in proportion to each one's chance, so the roll and the partner agree, and a lover who can't have
-        /// lovin' now changes neither. More lovers don't make lovin' more frequent. For diagnostic logging,
-        /// <paramref name="notNow"/>, when it isn't null, is filled with the others and why.
-        /// </summary>
-        /// <summary>
         /// The chance of lovin' in an hour for a pair with a mean of <paramref name="mtbHours"/> hours between lovin', as
         /// the game's hourly roll (Rand.MTBEventOccurs) gives it: at most 1, which it is for any mean under an hour, as
         /// with Royalty's psychic love.
@@ -253,6 +244,15 @@ namespace SameRoomLovin
             return Math.Min(1f, 1f / mtbHours);
         }
 
+        /// <summary>
+        /// The mean time between lovin', in hours, for <paramref name="pawn"/> with those of <paramref name="partners"/>
+        /// who can have lovin' now (see <see cref="WhyNotWith"/>), whose own are in <paramref name="partnerMtbHours"/>; -1
+        /// when none can. Its chance per hour is the average of theirs (see <see cref="HourlyChance"/>), as if the pawn
+        /// picked one of them at random each hour and rolled vanilla's chance for the two. The job giver then picks a
+        /// pair's partner in proportion to each one's chance, so the roll and the partner agree, and a lover who can't have
+        /// lovin' now changes neither. More lovers don't make lovin' more frequent. For diagnostic logging,
+        /// <paramref name="notNow"/>, when it isn't null, is filled with the others and why.
+        /// </summary>
         internal static float MtbHoursWithFreeLovers(Pawn pawn, Dictionary<Pawn, Building_Bed> partners, Dictionary<Pawn, float> partnerMtbHours,
             Dictionary<Pawn, string> notNow)
         {
