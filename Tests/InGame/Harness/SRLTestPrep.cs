@@ -271,9 +271,10 @@ namespace SRLTest
     // Vanilla can queue an ideoligion for removal while it generates the world and then give it to a faction, so the
     // queue still holds it when the game starts. On the first tick the game removes it anyway and logs an error that
     // the faction holds a removed ideoligion, and a save made after that logs another as it loads, that the faction had
-    // no ideoligions. Both errors fail any scenario in such a random test world, whatever this mod does. So
-    // before the first tick this takes any ideoligion a faction holds out of the queue, as the game itself won't queue
-    // one that a faction holds (IdeoManager.CanRemoveIdeo). If the faction loses it later, the game queues it again.
+    // no ideoligions. Both errors fail any scenario in such a random test world, whatever this mod does. So as a new
+    // test game starts, before its first tick, this takes any ideoligion a faction holds out of the queue, as the game
+    // itself won't queue one that a faction holds (IdeoManager.CanRemoveIdeo). If the faction loses it later, the game
+    // queues it again. A loaded save's queue is left as it is, so a queue saved wrong still shows its errors.
     public class SRLTestIdeoQueueComponent : GameComponent
     {
         private static readonly FieldInfo ToRemove = typeof(IdeoManager).GetField("toRemove", BindingFlags.NonPublic | BindingFlags.Instance);
@@ -282,8 +283,9 @@ namespace SRLTest
         {
         }
 
-        public override void FinalizeInit()
+        public override void StartedNewGame()
         {
+            if (!GenCommandLine.TryGetCommandLineArg("srltest", out string scenario) || scenario.NullOrEmpty()) return;
             if (!(ToRemove?.GetValue(Find.IdeoManager) is List<Ideo> queued))
             {
                 Log.Warning("[SRLTEST] can't read the game's queue of ideoligions to remove (IdeoManager.toRemove)");
