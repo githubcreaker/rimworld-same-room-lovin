@@ -29,12 +29,12 @@ namespace SameRoomLovin
     /// <para>
     /// The contract: callbacks are called on the main thread. Most come during the game's ticks, but not all: lovin'
     /// that is interrupted, for example by drafting a pawn, ends and gives its outcome at once, which can be outside a
-    /// tick. Checks are asked often, each time a pawn in bed could start lovin' and for each lover it could start with,
-    /// so keep them cheap and free of side effects. Registrations last until the game closes, through every save loaded
-    /// and colony started, so read what you need from the pawns rather than keeping a map or game. A callback that
-    /// throws is turned off, with a warning naming its owner, until the game restarts; the others carry on. These
-    /// method names will not get overloads: later versions add methods under new names and raise <see cref="Version"/>,
-    /// so GetMethod(name) keeps finding them.
+    /// tick. Checks are asked often, every hour for each pawn in bed and each lover in its room, and again each time it
+    /// could start lovin', so keep them cheap and free of side effects. Registrations last until the game closes,
+    /// through every save loaded and colony started, so read what you need from the pawns rather than keeping a map or
+    /// game. A callback that throws is turned off, with a warning naming its owner, until the game restarts; the others
+    /// carry on. These method names will not get overloads: later versions add methods under new names and raise
+    /// <see cref="Version"/>, so GetMethod(name) keeps finding them.
     /// </para>
     /// </summary>
     public static class SameRoomLovinAPI

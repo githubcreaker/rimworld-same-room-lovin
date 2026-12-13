@@ -74,7 +74,7 @@ namespace SRLTest
         // when it differs from the last one logged for the pawn.
         private static void RoomCheck(Pawn p) =>
             ModType("SameRoomLovin.SRL_Diagnostics").GetMethod("RoomCheck", BindingFlags.Public | BindingFlags.Static)
-                .Invoke(null, new object[] { p, null, new Dictionary<Pawn, string>(), -1f });
+                .Invoke(null, new object[] { p, null, new Dictionary<Pawn, string>(), null, -1f });
 
         private static void SetGroupOutcomes(string mode)
         {

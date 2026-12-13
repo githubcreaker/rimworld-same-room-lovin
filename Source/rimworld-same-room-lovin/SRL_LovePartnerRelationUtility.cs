@@ -18,20 +18,19 @@ namespace SameRoomLovin
         /// </summary>
         public static Dictionary<Pawn, Building_Bed> GetPartnersInMyRoom(Pawn pawn)
         {
-            return FindPartnersInMyRoom(pawn, null, out _);
+            return FindPartnersInMyRoom(pawn, null, null);
         }
 
         /// <summary>
         /// <see cref="GetPartnersInMyRoom"/>, which for diagnostic logging also fills <paramref name="ruledOut"/>, when it isn't
-        /// null, with the lovers passed over in the room's beds and why. <paramref name="firstMtbHours"/> is the mean time
-        /// between lovin', in hours, for <paramref name="pawn"/> and the first partner found (the dictionary's first
-        /// entry), as worked out while checking them; -1 when there are none.
+        /// null, with the lovers passed over in the room's beds and why. When <paramref name="mtbHours"/> isn't null, it is
+        /// filled with the mean time between lovin', in hours, for <paramref name="pawn"/> and each partner found, as worked
+        /// out while checking them, so the caller needn't ask vanilla for it again.
         /// </summary>
         // Internal: other mods call GetPartnersInMyRoom. This was public with two parameters before v1.4.0, outside
         // SameRoomLovinAPI.
-        internal static Dictionary<Pawn, Building_Bed> FindPartnersInMyRoom(Pawn pawn, Dictionary<Pawn, string> ruledOut, out float firstMtbHours)
+        internal static Dictionary<Pawn, Building_Bed> FindPartnersInMyRoom(Pawn pawn, Dictionary<Pawn, string> ruledOut, Dictionary<Pawn, float> mtbHours)
         {
-            firstMtbHours = -1f;
             Building_Bed building_Bed = pawn.CurrentBed();
             if (building_Bed == null)
             {
@@ -79,7 +78,7 @@ namespace SameRoomLovin
                     {
                         continue;
                     }
-                    string loverRuledOut = WhyLoverRuledOut(pawn, curOccupant, out float mtbHours);
+                    string loverRuledOut = WhyLoverRuledOut(pawn, curOccupant, out float loverMtbHours);
                     // A bed lists whoever lies on its sleeping spots, so another mod's beds that overlap can each list a
                     // pawn lying where they meet. A lover counts from the bed the game says it lies in, the one its
                     // lovin' job uses.
@@ -94,11 +93,11 @@ namespace SameRoomLovin
                     loverRuledOut = loverRuledOut ?? SRL_Ideoligions.WhyRuledOut(pawn, building_Bed, curOccupant, bed, inGroup: false);
                     if (loverRuledOut == null)
                     {
-                        if (curOccupants.Count == 0)
-                        {
-                            firstMtbHours = mtbHours;
-                        }
                         curOccupants.Add(curOccupant, bed);
+                        if (mtbHours != null)
+                        {
+                            mtbHours[curOccupant] = loverMtbHours;
+                        }
                     }
                     else if (ruledOut != null && loverRuledOut != NotALover)
                     {
@@ -210,8 +209,8 @@ namespace SameRoomLovin
                 return SRL_Diagnostics.Enabled ? SRL_Diagnostics.WhyNoLovinChance(pawn, partner) : "no lovin' chance";
             }
             // An infinite interval is a chance of zero: vanilla never rolls lovin' for the pair, as for a lover 14 or
-            // younger. The pawn's hourly roll uses the first partner found, and its partner is then chosen from all of
-            // them, so such a lover would otherwise both block the roll and be chosen after it.
+            // younger. The pawn's hourly roll averages the chances of the lovers found who can have lovin' now, so such
+            // a lover would otherwise lower the pawn's chance, and group lovin' would take it in.
             if (!float.IsFinite(mtbHours))
             {
                 return SRL_Diagnostics.Enabled ? SRL_Diagnostics.WhyZeroLovinChance(pawn, partner) : "no lovin' chance";

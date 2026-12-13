@@ -29,9 +29,10 @@ namespace SameRoomLovin
                 }
                 return null;
             }
-            // The lovers in this pawn's room that the room search allows (see SRL_LovePartnerRelationUtility). Whether
-            // each can have lovin' now is checked below, as the partner is chosen.
-            Dictionary<Pawn, Building_Bed> partnersInMyRoom = SRL_LovePartnerRelationUtility.GetPartnersInMyRoom(pawn);
+            // The lovers in this pawn's room that the room search allows (see SRL_LovePartnerRelationUtility), with each
+            // one's mean time between lovin'. Whether each can have lovin' now is checked below, as the partner is chosen.
+            Dictionary<Pawn, float> partnerMtbHours = new Dictionary<Pawn, float>();
+            Dictionary<Pawn, Building_Bed> partnersInMyRoom = SRL_LovePartnerRelationUtility.FindPartnersInMyRoom(pawn, null, partnerMtbHours);
             if (partnersInMyRoom == null)
             {
                 if (SRL_Diagnostics.Enabled)
@@ -47,9 +48,10 @@ namespace SameRoomLovin
             {
                 // The partner is chosen at random among the lovers who can have lovin' now: one who can't (on cooldown,
                 // reserved, ruled out by another mod) would otherwise cost the pawn its chance whenever it was chosen.
-                // Each of them is equally likely (reservoir sampling, so nothing is allocated).
+                // Each is as likely as its own chance of lovin' with the pawn makes it, its share of the hourly roll's
+                // chance (see MtbHoursWithFreeLovers). Weighted reservoir sampling, so the choice allocates nothing.
                 KeyValuePair<Pawn, Building_Bed> chosen = default(KeyValuePair<Pawn, Building_Bed>);
-                int free = 0;
+                float totalChance = 0f;
                 foreach (KeyValuePair<Pawn, Building_Bed> partner in partnersInMyRoom)
                 {
                     string problem = WhyNotWith(pawn, partner.Key);
@@ -61,8 +63,9 @@ namespace SameRoomLovin
                         }
                         continue;
                     }
-                    free++;
-                    if (Rand.Chance(1f / free))
+                    float chance = 1f / partnerMtbHours[partner.Key];
+                    totalChance += chance;
+                    if (Rand.Chance(chance / totalChance))
                     {
                         chosen = partner;
                     }
@@ -228,6 +231,40 @@ namespace SameRoomLovin
                 return null;
             }
             return SRL_Diagnostics.Enabled ? "on a duty that leaves no time for long needs (" + toil.GetType().Name + ")" : "on duty";
+        }
+
+        /// <summary>
+        /// The mean time between lovin', in hours, for <paramref name="pawn"/> with those of <paramref name="partners"/>
+        /// who can have lovin' now (see <see cref="WhyNotWith"/>), whose own are in <paramref name="partnerMtbHours"/>; -1
+        /// when none can. Its chance per hour is the average of theirs, as if the pawn picked one of them at random each
+        /// hour and rolled vanilla's chance for the two. The job giver then picks a pair's partner in proportion to each
+        /// one's chance, so the roll and the partner agree, and a lover who can't have lovin' now changes neither. More
+        /// lovers don't make lovin' more frequent. For diagnostic logging, <paramref name="notNow"/>, when it isn't null,
+        /// is filled with the others and why.
+        /// </summary>
+        internal static float MtbHoursWithFreeLovers(Pawn pawn, Dictionary<Pawn, Building_Bed> partners, Dictionary<Pawn, float> partnerMtbHours,
+            Dictionary<Pawn, string> notNow)
+        {
+            if (partners == null)
+            {
+                return -1f;
+            }
+            int free = 0;
+            float totalChance = 0f;
+            foreach (Pawn partner in partners.Keys)
+            {
+                string problem = WhyNotWith(pawn, partner);
+                if (problem == null)
+                {
+                    free++;
+                    totalChance += 1f / partnerMtbHours[partner];
+                }
+                else if (notNow != null)
+                {
+                    notNow[partner] = problem;
+                }
+            }
+            return free == 0 ? -1f : free / totalChance;
         }
 
         /// <summary>

@@ -209,10 +209,13 @@ namespace SameRoomLovin
 
         /// <summary>
         /// Logs the hourly room check for <paramref name="pawn"/>, lying in a bed: which lovers could have lovin' with it,
-        /// why the others can't, and the chance to start. Logged only when that changes for this pawn (see
-        /// <see cref="SimilarChance"/> for the chance), and not for pawns without lovers.
+        /// why the others can't, which of the first can't start lovin' now (<paramref name="notNow"/>, which may be null)
+        /// and why, and the chance to start. Logged only when that changes for this pawn, leaving out why a lover can't
+        /// start now (the time left on a cooldown changes every hour), and see <see cref="SimilarChance"/> for the
+        /// chance. Not logged for pawns without lovers.
         /// </summary>
-        public static void RoomCheck(Pawn pawn, Dictionary<Pawn, Building_Bed> found, Dictionary<Pawn, string> ruledOut, float mtbHours)
+        public static void RoomCheck(Pawn pawn, Dictionary<Pawn, Building_Bed> found, Dictionary<Pawn, string> ruledOut, Dictionary<Pawn, string> notNow,
+            float mtbHours)
         {
             Building_Bed bed = pawn.CurrentBed();
             Room room = bed?.GetRoom();
@@ -254,14 +257,24 @@ namespace SameRoomLovin
                 text.Append(string.Join(", ", ruledOut.Select(kv => Name(kv.Key) + " (" + kv.Value + ")")));
             }
             string state = text.ToString();
+            string notNowText = "";
+            if (found != null && notNow != null && notNow.Count > 0)
+            {
+                string heading = notNow.Count == found.Count ? ". None of them can start lovin' now: " : ". Can't start lovin' now: ";
+                state += heading + string.Join(", ", notNow.Keys.Select(Name));
+                notNowText = heading + string.Join(", ", notNow.Select(kv => Name(kv.Key) + " (" + kv.Value + ")"));
+            }
             if (lastRoomCheck.TryGetValue(pawn.thingIDNumber, out (string text, float mtbHours) last) && last.text == state && SimilarChance(last.mtbHours, mtbHours))
             {
                 return;
             }
             lastRoomCheck[pawn.thingIDNumber] = (state, mtbHours);
+            text.Append(notNowText);
             if (mtbHours > 0f)
             {
-                text.Append(". Chance to start: on average once every ").Append(mtbHours.ToString("0.0", CultureInfo.InvariantCulture)).Append(" h");
+                // The chance is with the lovers who can start lovin' now (see SRL_JobGiver_DoLovin_Primary).
+                text.Append(notNowText.Length > 0 ? ". Chance to start with the others: on average once every " : ". Chance to start: on average once every ")
+                    .Append(mtbHours.ToString("0.0", CultureInfo.InvariantCulture)).Append(" h");
             }
             Write(text.Append('.').ToString());
         }

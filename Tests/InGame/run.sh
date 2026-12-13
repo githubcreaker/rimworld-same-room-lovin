@@ -35,7 +35,7 @@ MARK=.srl-ingame-tests.pending
 RESULTS="$WORK/results"
 # Every folder this script adds to Mods/, and removes again afterward.
 TEST_FOLDERS="SRLTest_Harness SRLTest_Harmony SRLTest_RotR SRLTest_Intimacy SRLTest_WBR SRLTest_VEF SRLTest_Highmate SRLTest_Charmweavers SRLTest_Yayo SRLTest_ThreeInABed SRLTest_WideBed SRLTest_PolyamoryBeds SRLTest_BreakTree SRLTest_TagTree SRLTest_Subtree SRLTest_WrapTree SRLTest_ApiOther"
-ALL_SCENARIOS="single group fixes departures scale settings german compat reservations ideology brokentree tagtree subtree wraptree api rotr intimacy wbr brokensetup reload reload-rotr reload-intimacy reload-wbr highmate highmate-approaches highmate-intimacy charmweavers yayo threeinabed widebed polyamory allmods removal removal-load removal-prep removal-prep-load"
+ALL_SCENARIOS="single group fixes departures scale chance settings german compat reservations ideology brokentree tagtree subtree wraptree api rotr intimacy wbr brokensetup reload reload-rotr reload-intimacy reload-wbr highmate highmate-approaches highmate-intimacy charmweavers yayo threeinabed widebed polyamory allmods removal removal-load removal-prep removal-prep-load"
 # The official DLCs, by their folder in the game's Data folder; their package IDs are ludeon.rimworld.<name in lower case>.
 DLCS="Royalty Ideology Biotech Anomaly Odyssey"
 MODS_CONFIG="$WORK/savedata/Config/ModsConfig.xml"
@@ -57,6 +57,8 @@ Scenarios (all of them when none is given):
                    another group's; and a pair and a group loaded mid-lovin' from a save made to look older
   scale            a large colony: times the room search and the job giver in a 60-bed barracks of 30
                    couples, on and off lovin' cooldown
+  chance           the hourly lovin' chance with two lovers, one or both on cooldown, and the pair partner
+                   chosen in proportion to each one's chance (needs Harmony)
   settings         the settings page, defaults, saving, translations, diagnostics
   german           the settings scenario in German, with a test-only translation of one key
   compat           vanilla's job for shared beds; cooldown and job giver patches; beds that list
@@ -135,6 +137,7 @@ plan() {
     fixes) echo "fixes off English - $SRL,srltest.harness" ;;
     departures) echo "departures on English - $SRL,srltest.harness" ;;
     scale) echo "scale off English - $SRL,srltest.harness" ;;
+    chance) echo "chance off English - $harmony,$SRL,srltest.harness" ;;
     german) echo "settings off German - $SRL,srltest.harness" ;;
     compat) echo "compat on English - $harmony,$SRL,srltest.harness" ;;
     reservations) echo "reservations on English - $harmony,$SRL,srltest.harness" ;;

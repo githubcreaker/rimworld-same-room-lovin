@@ -8,9 +8,10 @@ namespace SameRoomLovin
     public class SRL_ThinkNode_ChancePerHour : ThinkNode_ChancePerHour
     {
         /// <summary>
-        /// The mean time between lovin', in hours, for this pawn and the first of its lovers here; -1 when there are none,
-        /// when the pawn isn't in a bed, or when it is on lovin' cooldown with diagnostic logging off.
-        /// The game checks this once an hour for each pawn lying down, so diagnostic logging here logs only changes.
+        /// The mean time between lovin', in hours, for this pawn with those of its lovers here who can have lovin' now
+        /// (see <see cref="SRL_JobGiver_DoLovin_Primary.MtbHoursWithFreeLovers"/>); -1 when there are none, when the pawn
+        /// isn't in a bed, or when it is on lovin' cooldown with diagnostic logging off. The game checks this once an hour
+        /// for each pawn lying down, so diagnostic logging here logs only changes.
         /// </summary>
         protected override float MtbHours(Pawn pawn)
         {
@@ -26,11 +27,14 @@ namespace SameRoomLovin
                 return -1f;
             }
             Dictionary<Pawn, string> ruledOut = SRL_Diagnostics.Enabled ? new Dictionary<Pawn, string>() : null;
-            // The partner search has already worked out the first partner's mean time; it isn't asked for again.
-            Dictionary<Pawn, Building_Bed> partnersInMyRoom = SRL_LovePartnerRelationUtility.FindPartnersInMyRoom(pawn, ruledOut, out float mtbHours);
+            Dictionary<Pawn, string> notNow = SRL_Diagnostics.Enabled ? new Dictionary<Pawn, string>() : null;
+            // The partner search works out each partner's mean time; vanilla isn't asked for it again.
+            Dictionary<Pawn, float> partnerMtbHours = new Dictionary<Pawn, float>();
+            Dictionary<Pawn, Building_Bed> partnersInMyRoom = SRL_LovePartnerRelationUtility.FindPartnersInMyRoom(pawn, ruledOut, partnerMtbHours);
+            float mtbHours = SRL_JobGiver_DoLovin_Primary.MtbHoursWithFreeLovers(pawn, partnersInMyRoom, partnerMtbHours, notNow);
             if (ruledOut != null)
             {
-                SRL_Diagnostics.RoomCheck(pawn, partnersInMyRoom, ruledOut, mtbHours);
+                SRL_Diagnostics.RoomCheck(pawn, partnersInMyRoom, ruledOut, notNow, mtbHours);
             }
             return mtbHours;
         }

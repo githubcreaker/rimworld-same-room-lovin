@@ -296,13 +296,20 @@ namespace SRLTest
                 "on cooldown: " + onText + " (bound " + MaxCooldownMicros + " µs, nothing allocated); " + (rolled.Count == 0 ? "no pawn got a roll" : rolled.Count + " pawns still got a roll")
                 + "; off cooldown it took " + (offMicros / Math.Max(onMicros, 0.001)).ToString("0") + " times as long and allocated " + offBytes.ToString("0") + " bytes per call");
 
-            // With diagnostic logging on, the search still runs on cooldown, so the room check is logged as before.
+            // With diagnostic logging on, the search still runs on cooldown, so the room check is logged as before. The
+            // sample's lover is let off cooldown: the chance counts only lovers who can have lovin' now.
             diagnostics.SetValue(null, true);
             float withLogging;
+            SetCooldown(new[] { loverOf[sample] }, false);
             try { withLogging = mtbHours(sample); }
-            finally { diagnostics.SetValue(null, false); }
+            finally
+            {
+                diagnostics.SetValue(null, false);
+                SetCooldown(new[] { loverOf[sample] }, true);
+            }
             Outcome("cooldown-search-with-logging", withLogging > 0f && Math.Abs(withLogging - LovePartnerRelationUtility.GetLovinMtbHours(sample, loverOf[sample])) < 0.001f,
-                sample.LabelShort + " on cooldown, with diagnostic logging on: interval " + withLogging.ToString("0.0") + " h (expected vanilla's for " + loverOf[sample].LabelShort + ")");
+                sample.LabelShort + " on cooldown, with diagnostic logging on and " + loverOf[sample].LabelShort + " off it: interval " + withLogging.ToString("0.0") + " h (expected vanilla's for "
+                + loverOf[sample].LabelShort + ")");
 
             // The job giver, off cooldown, with group lovin' rolled and not.
             SetCooldown(barracks, false);
