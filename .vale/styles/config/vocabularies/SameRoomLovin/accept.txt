@@ -8,14 +8,16 @@
 [Tt]ranspilers?
 [Xx]enotypes?
 [Cc]harmweavers?
-decompiled
+[Dd]ecompil(e|ed|ing)
 DLCs?
 DLLs
 GitHub
 hemogen
 Highmate
+ilspycmd
 inhumanized
 inodes?
+Ludeon
 Prepatcher
 RimWorld
 RotR
