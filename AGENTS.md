@@ -83,7 +83,7 @@ rg -l '<defName>Lovin</defName>' ~/Developer/rimworld-decompiled/data
 ### Rules
 
 - Treat the decompile as read only. Don't edit, commit or push anything there from this repository; its own
-  `CLAUDE.md` says how it's kept up to date.
+  `AGENTS.md` says how it's kept up to date.
 - Never copy the game's code or XML into this mod, its tests or its docs, or anywhere public (commits, issues, pull
   requests, the Steam page). Ludeon's EULA allows decompiling the game as a reference for mods, not passing its code
   around. Write this mod's code from scratch. To explain the game's behavior, name the type and method (such as
