@@ -46,13 +46,23 @@ git show "HEAD:Same Room Lovin/1.7/Assemblies/SameRoomLovin.dll" > /tmp/old.dll
 Tests/InGame/run.sh --dll /tmp/old.dll intimacy
 ```
 
-To keep the game's window from coming up during a run, add `--headless`:
+The game draws offscreen by default. The script starts it with `WAYLITH_BACKEND=offscreen`, which makes the game's engine (Waylith) draw into an offscreen surface instead of a window. The game runs and draws as usual, and the scenarios' screenshots (in `savedata/Screenshots` in the work folder) show it, but no window opens, so the game never comes to the front, and nothing you type or click during a run reaches it. To watch a run in a window instead, add `--window`:
+
+```bash
+Tests/InGame/run.sh --window single
+```
+
+`WAYLITH_BACKEND` is the engine's own setting, not a documented RimWorld one, so a game update could change it, and only macOS has been tried. A `WAYLITH_BACKEND` set in your shell doesn't reach the game. Offscreen, the mouse position the game reports isn't scaled for a Retina display as it is in a window, which matters only to a check that compares exact mouse coordinates (none does now).
+
+To start the game with `-Headless` instead, add `--headless`:
 
 ```bash
 Tests/InGame/run.sh --headless
 ```
 
-The game then starts with `-Headless`: no window, no graphics device and no sound. It isn't faster, as loading takes most of each run either way. A headless game never runs its UI drawing code and doesn't draw pawns, so `settings` and `german`, which draw the settings page, `removal-prep`, which draws it as at the title screen too, and `yayo`, which checks pawns as they are drawn, still run in a window. Every launch also gets `-NoCrashDialog`, so a crash ends the game instead of leaving a dialog open until the timeout.
+The game then has no graphics device and no sound. It isn't faster, as loading takes most of each run either way. A headless game never runs its UI drawing code and doesn't draw pawns, so `settings` and `german`, which draw the settings page, `removal-prep`, which draws it as at the title screen too, and `yayo`, which checks pawns as they are drawn, still draw, offscreen. `--headless` and `--window` don't go together.
+
+Every launch also gets `-NoCrashDialog` and `WAYLITH_FATAL_ERROR_DIALOG=0`, so a crash or an engine error ends the game instead of leaving a dialog open, which would come to the front, until the timeout.
 
 ### What it changes, and puts back
 
@@ -122,6 +132,7 @@ Things that have caught the tests out before:
 
 - `-quicktest` maps, colonists and ideoligions are random. Pick a clear area (a steam geyser can't be destroyed), make test couples spouses (an ideoligion may forbid unmarried lovers a shared bed), and remove traits, genes and precepts that get in the way. Before claiming a shared bed, call `SRLTestIdeo.ClearBedSharingBans`: vanilla's `Lovin_Prohibited` forbids even spouses to share one, and the couple then leaves it. It also keeps unmarried lovers in separate beds eligible when the Ideoligions setting follows bed sharing. It removes them as when replacing them, since otherwise vanilla puts a random precept for the same issue in place of one never picked at random, such as `Lovin_Horrible`, and that one may forbid sharing a bed too.
 - World generation can queue an ideoligion for removal and then give it to a faction. The game removes it on the first tick anyway, logging an error that the faction holds a removed ideoligion, and a save made after that logs another as it loads, that the faction had no ideoligions. This failed the `settings` and `allmods` scenarios once each on 2026-12-13. `SRLTestIdeoQueueComponent` (in `Harness/SRLTestPrep.cs`) now takes any ideoligion a faction holds out of the queue as a new test game starts, before its first tick, and logs `[SRLTEST] took ... out of the game's queue of ideoligions to remove` when it does.
+- In a window, the game comes to the front as it starts, and a key pressed then reached it before it had loaded its options. It logged two errors (`Root level exception in OnGUI()`, from `Prefs.UIScale`), which failed `rotr` on 2026-12-15 although all its checks passed. Offscreen, the default since then, the game gets no keyboard or mouse input.
 - Way Better Romance's asexual traits are also its orientation traits, and it gives a pawn left with none a random orientation again, which can be asexual. `SRLTestPrep.ClearWbrAsexualTraits` replaces them with its `Straight`.
 - Random colonists can be infertile. For a pregnancy check, make the pawns again until their fertility, or the pair's pregnancy chance, is above 0.
 - To get pawns into their own beds: spawn each on its bed, claim the beds, call `jobs.StopAll()`, then start `LayDown`.

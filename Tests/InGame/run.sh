@@ -53,7 +53,7 @@ GERMAN_DIR="$MODS_DIR/$SRL_FOLDER/Languages/German"
 
 usage() {
   cat <<EOF
-usage: Tests/InGame/run.sh [--dll FILE] [--without-dlc NAME ...] [--headless] [scenario ...]
+usage: Tests/InGame/run.sh [--dll FILE] [--without-dlc NAME ...] [--window | --headless] [scenario ...]
 
 Scenarios (all of them when none is given):
   single, group    one lovin' between separate beds; group lovin'
@@ -125,11 +125,14 @@ Options:
   --without-dlc NAME
                    run without this DLC (Royalty, Ideology, Biotech, Anomaly or Odyssey), as a player who
                    doesn't own it would; scenarios that need it are skipped. Repeat for more than one.
-  --headless       start the game with no window (-Headless), so nothing pops up during a run. It isn't
-                   faster: loading takes most of each run either way. A headless game draws no UI and no
-                   pawns, so settings and german, which check the settings page, removal-prep, which draws
-                   it as at the title screen too, and yayo, which checks pawns as they are drawn, still run
-                   in a window.
+  --window         show the game in a window, to watch a run. By default the game draws offscreen, with
+                   no window (WAYLITH_BACKEND=offscreen): it runs and draws as usual, screenshots included,
+                   but never comes to the front, and the keyboard and mouse never reach it.
+  --headless       start the game with -Headless: no graphics device and no sound. It isn't faster:
+                   loading takes most of each run either way. A headless game draws no UI and no pawns, so
+                   settings and german, which check the settings page, removal-prep, which draws it as at
+                   the title screen too, and yayo, which checks pawns as they are drawn, still draw,
+                   offscreen. Not with --window.
 
 Scenarios that need a Workshop mod you aren't subscribed to, or a DLC that isn't installed, are skipped, but a
 run in which no scenario ran fails. The game's logs from each run are kept in $RESULTS.
@@ -241,7 +244,8 @@ lower() { tr '[:upper:]' '[:lower:]' <<<"$1"; }
 
 dll=""
 without=""
-headless=""
+# How the game shows: offscreen (the default), in a window (--window), or headless (--headless).
+display=offscreen
 scenarios=""
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -252,7 +256,12 @@ while [ $# -gt 0 ]; do
     --without-dlc)
       case " $DLCS " in *" ${2:-} "*) ;; *) echo "--without-dlc needs one of: $DLCS" >&2; exit 2 ;; esac
       without="$without $2"; shift 2 ;;
-    --headless) headless=yes; shift ;;
+    --window | --headless)
+      want=${1#--}
+      if [ "$display" != offscreen ] && [ "$display" != "$want" ]; then
+        echo "--window and --headless don't go together: choose one" >&2; exit 2
+      fi
+      display=$want; shift ;;
     -*) echo "unknown option $1" >&2; usage >&2; exit 2 ;;
     *)
       plan "$1" >/dev/null || { echo "unknown scenario $1" >&2; usage >&2; exit 2; }
@@ -776,10 +785,11 @@ cp -R "$HERE/TestMods/SRLWrapTree" "$MODS_DIR/SRLTest_WrapTree"
 cp -R "$HERE/TestMods/SRLApiOther" "$MODS_DIR/SRLTest_ApiOther"
 cp -R "$HERE/TestMods/SRLWideBed" "$MODS_DIR/SRLTest_WideBed"
 
-# A throwaway save-data folder: windowed, muted, never paused, so the game runs on its own, in the given language. A UI
-# scale of 1 that ignores the display's own scaling, so the UI is 1280 x 800 units on any display and the settings
-# window (900 x 700) fits it whole: otherwise a Retina display scales the UI by 1.5, which cuts the window off on every
-# side. No learning helper, which covered the window's top right.
+# A throwaway save-data folder: not full screen, muted, never paused, so the game runs on its own, in the given
+# language. 1280 x 800, the size of the window with --window and of what the game draws offscreen, screenshots
+# included. A UI scale of 1 that ignores the display's own scaling, so the UI is 1280 x 800 units on any display and
+# the settings window (900 x 700) fits it whole: otherwise a Retina display scales the UI by 1.5, which cuts the window
+# off on every side. No learning helper, which covered the window's top right.
 write_prefs() {
   cat >"$SAVEDATA/Config/Prefs.xml" <<EOF
 <?xml version="1.0" encoding="utf-8"?>
@@ -942,18 +952,27 @@ check_error_records() {
 # 3 when the harness skipped the scenario (RESULT SKIP, for a missing DLC), with the reason in $skip_reason; else 1.
 run_scenario() {
   local scenario=$1 harness diag lang mods start run_id outcome status killed="" problems=""
-  local result="$RESULTS/player-$scenario.log" mod_arg=() window_arg=()
+  local result="$RESULTS/player-$scenario.log" mod_arg=() window_arg=() game_env=() shown=$display
   read -r harness diag lang _ mods <<<"$(plan "$scenario")"
-  if [ -n "$headless" ]; then
+  if [ "$display" = headless ]; then
     # A headless game never runs the UI's drawing code (OnGUI) and doesn't draw pawns. The settings and removal-prep
     # scenarios draw the settings page, and the yayo scenario reads what Yayo's Animation works out as pawns are drawn.
     case "$harness" in
-      settings) echo "  in a window: it draws the settings page" ;;
-      removal-prep) echo "  in a window: it draws the settings page as at the title screen" ;;
-      yayo) echo "  in a window: it checks pawns as they are drawn" ;;
-      *) window_arg=(-Headless) ;;
+      settings) echo "  offscreen: it draws the settings page"; shown=offscreen ;;
+      removal-prep) echo "  offscreen: it draws the settings page as at the title screen"; shown=offscreen ;;
+      yayo) echo "  offscreen: it checks pawns as they are drawn"; shown=offscreen ;;
     esac
   fi
+  # The game's engine (Waylith) reads WAYLITH_BACKEND, which overrides the window system the game asks for, -Headless
+  # included. Offscreen, it draws as usual into the engine's offscreen surface, with no window: the game never comes to
+  # the front, so nothing typed or clicked during a run reaches it. -u keeps a WAYLITH_BACKEND set in the caller's shell
+  # from overriding --window or --headless. WAYLITH_FATAL_ERROR_DIALOG=0: an engine error that ends the game goes to
+  # stderr instead of waiting in a dialog, which would come to the front.
+  game_env=(-u WAYLITH_BACKEND WAYLITH_FATAL_ERROR_DIALOG=0)
+  case "$shown" in
+    offscreen) game_env+=(WAYLITH_BACKEND=offscreen) ;;
+    headless) window_arg=(-Headless) ;;
+  esac
   rm -f "$SETTINGS_FILE" "$result" "$MODS_CONFIG"
   if [ "$diag" = on ]; then
     printf '<?xml version="1.0" encoding="utf-8"?>\n<SettingsBlock>\n\t<ModSettings Class="SameRoomLovin.SRL_Settings">\n\t\t<SRL_diagnostic_logging>True</SRL_diagnostic_logging>\n\t</ModSettings>\n</SettingsBlock>\n' >"$SETTINGS_FILE"
@@ -969,8 +988,9 @@ run_scenario() {
   # earlier run's and never counts. The game ignores the argument. -srltestmods: the mods this run loads, which the
   # harness checks are all active before the scenario runs (SRLTestPrereq), as a mod can fail to load.
   run_id="$scenario-$$-$start"
-  # -NoCrashDialog: a crash ends the game instead of waiting for someone to close a dialog.
-  "$GAME" -quicktest -NoCrashDialog ${window_arg[@]+"${window_arg[@]}"} -savedatafolder="$SAVEDATA" ${mod_arg[@]+"${mod_arg[@]}"} \
+  # -NoCrashDialog: a crash ends the game instead of waiting for someone to close a dialog. env replaces itself with the
+  # game, so $! is the game's own process.
+  env "${game_env[@]}" "$GAME" -quicktest -NoCrashDialog ${window_arg[@]+"${window_arg[@]}"} -savedatafolder="$SAVEDATA" ${mod_arg[@]+"${mod_arg[@]}"} \
     -srltest="$harness" -srltestrun="$run_id" -srltestmods="$mods" >"$RESULTS/stdout-$scenario.txt" 2>&1 &
   GAME_PID=$!
   outcome="timed out"
@@ -1012,6 +1032,7 @@ run_scenario() {
   [ -z "$problems" ] || { echo "  FAIL: $problems"; return 1; }
 }
 
+[ "$display" != offscreen ] || echo "The game draws offscreen, with no window; add --window to watch it."
 summary=""
 failed=0
 # How many scenarios ran, passing or failing: a run where every one was skipped tested nothing, and fails.
