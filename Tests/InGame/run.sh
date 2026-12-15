@@ -11,7 +11,9 @@ RIMWORLD_DIR=${RIMWORLD_DIR:-"$HOME/Library/Application Support/Steam/steamapps/
 WORKSHOP_DIR=${WORKSHOP_DIR:-"$HOME/Library/Application Support/Steam/steamapps/workshop/content/294100"}
 LOG_DIR=${LOG_DIR:-"$HOME/Library/Application Support/Ludeon Studios/RimWorld by Ludeon Studios/Logs"}
 TMP=${TMPDIR:-/tmp}
-WORK=${SRL_TEST_DIR:-"${TMP%/}/srl-ingame-tests"}
+# The default work folder, which is this script's own by its name.
+DEFAULT_WORK="${TMP%/}/srl-ingame-tests"
+WORK=${SRL_TEST_DIR:-"$DEFAULT_WORK"}
 TIMEOUT=${SRL_TEST_TIMEOUT:-600}
 # Absolute: the build reads a relative path from each project's own folder, and the game may not run in this one.
 case "$RIMWORLD_DIR" in /*) ;; *) RIMWORLD_DIR="$PWD/$RIMWORLD_DIR" ;; esac
@@ -28,8 +30,15 @@ MODS_DIR="$RIMWORLD_DIR/Mods"
 LOG="$LOG_DIR/Player.log"
 SRL=githubcreaker.SameRoomLovin
 SRL_FOLDER=SameRoomLovin-Continued
-SETTINGS_FILE="$WORK/savedata/Config/Mod_${SRL_FOLDER}_SRL_Mod.xml"
+SAVEDATA="$WORK/savedata"
+SETTINGS_FILE="$SAVEDATA/Config/Mod_${SRL_FOLDER}_SRL_Mod.xml"
 BACKUP="$WORK/backup"
+# The marks of a backup folder and a save-data folder this script made, each written into its folder as soon as the
+# folder is made. The script deletes a backup folder, and writes into a save-data folder, only with its mark (or as an
+# earlier version left it: see own_backup and the save-data check), so that an SRL_TEST_DIR that names a folder already
+# in use, which may hold folders of these names, loses nothing.
+BACKUP_MARK="$BACKUP/.srl-ingame-tests-backup"
+SAVEDATA_MARK="$SAVEDATA/.srl-ingame-tests-savedata"
 # The marker, in the Mods folder and the logs folder, of a backup still to be put back.
 MARK=.srl-ingame-tests.pending
 RESULTS="$WORK/results"
@@ -38,7 +47,7 @@ TEST_FOLDERS="SRLTest_Harness SRLTest_Harmony SRLTest_RotR SRLTest_Intimacy SRLT
 ALL_SCENARIOS="single group fixes departures scale chance settings german compat reservations ideology brokentree tagtree subtree wraptree api rotr intimacy wbr brokensetup reload reload-rotr reload-intimacy reload-wbr highmate highmate-approaches highmate-intimacy charmweavers yayo threeinabed widebed polyamory allmods removal removal-load removal-prep removal-prep-load"
 # The official DLCs, by their folder in the game's Data folder; their package IDs are ludeon.rimworld.<name in lower case>.
 DLCS="Royalty Ideology Biotech Anomaly Odyssey"
-MODS_CONFIG="$WORK/savedata/Config/ModsConfig.xml"
+MODS_CONFIG="$SAVEDATA/Config/ModsConfig.xml"
 # A test-only German translation, put into the deployed copy for the german scenario.
 GERMAN_DIR="$MODS_DIR/$SRL_FOLDER/Languages/German"
 
@@ -122,8 +131,8 @@ Options:
                    it as at the title screen too, and yayo, which checks pawns as they are drawn, still run
                    in a window.
 
-Scenarios that need a Workshop mod you aren't subscribed to, or a DLC that isn't installed, are skipped. The
-game's logs from each run are kept in $RESULTS.
+Scenarios that need a Workshop mod you aren't subscribed to, or a DLC that isn't installed, are skipped, but a
+run in which no scenario ran fails. The game's logs from each run are kept in $RESULTS.
 EOF
 }
 
@@ -335,6 +344,13 @@ case $? in
   1) ;;
   *) echo "Could not check whether RimWorld is running (pgrep failed)." >&2; exit 2 ;;
 esac
+# The game runs with the save-data folder in the work folder, where each scenario writes its options and mod list, and
+# the game its own files: only one with the tests' mark, or one in the default work folder, which an earlier version
+# made without the mark. Any other may be a player's, so the run stops before it changes anything.
+if { [ -e "$SAVEDATA" ] || [ -L "$SAVEDATA" ]; } && [ ! -f "$SAVEDATA_MARK" ] && [ "$WORK" != "$DEFAULT_WORK" ]; then
+  echo "$SAVEDATA isn't a save-data folder these tests made: it doesn't have their mark. The tests would overwrite the game's options and mod list in it, so nothing was changed. If an earlier run of these tests made it, before they marked their save-data folder, delete it; otherwise set SRL_TEST_DIR to a folder of the tests' own." >&2
+  exit 2
+fi
 
 GAME_PID=""
 
@@ -350,6 +366,27 @@ same_copy() {
 # A backup made by this version of this script records what it holds (see record_contents); one made by an earlier
 # version doesn't, and has neither of these files.
 current_format() { [ -e "$BACKUP/contents" ] || [ -e "$BACKUP/checksums" ]; }
+
+# Whether the backup folder is one this script made, which it may delete: a folder (not a link) with the mark this
+# script writes into it as soon as it makes it, or, from the version before the mark, one with a complete record of
+# the folders it came from and what it holds (see record_contents), as every backup of that version had from the
+# moment anything was changed.
+own_backup() {
+  [ -d "$BACKUP" ] && [ ! -L "$BACKUP" ] || return 1
+  [ -f "$BACKUP_MARK" ] && return 0
+  [ -f "$BACKUP/destinations" ] && [ -f "$BACKUP/contents" ] && [ -f "$BACKUP/checksums" ] \
+    && LC_ALL=C grep -q '^Mods folder: /' "$BACKUP/destinations" && recorded_item "$SRL_FOLDER" >/dev/null
+}
+
+# Deletes the backup folder, its mark last, so that a backup only partly deleted keeps it and the next run can delete
+# the rest. Fails if anything is left.
+delete_backup() {
+  if [ -d "$BACKUP" ] && [ ! -L "$BACKUP" ]; then
+    find "$BACKUP" -mindepth 1 -maxdepth 1 ! -name "${BACKUP_MARK##*/}" -exec rm -rf {} + || return 1
+  fi
+  rm -rf "${BACKUP:?}"
+  [ ! -e "$BACKUP" ] && [ ! -L "$BACKUP" ]
+}
 
 # What the backup holds for $1 (Player.log, Player-prev.log or the mod's folder): "file", "folder", "link -> <where
 # it points>", "none", or "other".
@@ -524,6 +561,12 @@ restore() {
       return 1
     fi
   fi
+  # Only a backup this script made is deleted, or one from an older version still, which has no record and is put back
+  # only on the player's word that it is this script's (SRL_TEST_RESTORE_OLD_BACKUP=1).
+  if current_format && ! own_backup; then
+    echo "Everything is back, but the backup in $BACKUP no longer has this script's mark, so it wasn't deleted. Delete it, $MODS_REAL/$MARK and $LOG_REAL/$MARK by hand." >&2
+    return 1
+  fi
   # Then the markers go, and then the backup, its pending file first, so that a backup only partly deleted is never put
   # back again. A marker left behind would send other runs to a backup that no longer exists.
   rm -f "${MODS_REAL:?}/${MARK:?}" "${LOG_REAL:?}/${MARK:?}"
@@ -535,9 +578,8 @@ restore() {
     echo "Everything is back; the next run tries again to clean up, and changes nothing else." >&2
     return 1
   fi
-  rm -rf "${BACKUP:?}"
-  if [ -e "$BACKUP" ]; then
-    echo "Everything is back, but the old backup in $BACKUP could not be deleted completely. It is no longer used, so delete it by hand." >&2
+  if ! delete_backup; then
+    echo "Everything is back, but the old backup in $BACKUP could not be deleted completely. It is no longer used, so delete it by hand, or the next run tries again." >&2
     return 1
   fi
   echo "$done"
@@ -630,7 +672,7 @@ if [ -n "$pending" ]; then
       1) ;;
       "")
         echo "An earlier run of an older version of this script, with the work folder $WORK, was interrupted, and its backup doesn't record what it holds or which Mods and logs folders it came from. Nothing was changed." >&2
-        echo "Make sure that run, and any build or game it started, has ended. If the backup came from $MODS_REAL and $LOG_REAL, run this script again with SRL_TEST_RESTORE_OLD_BACKUP=1 to put it back there; if it came from other folders, set RIMWORLD_DIR and LOG_DIR to those too. To drop it instead, delete $BACKUP." >&2
+        echo "Make sure that run, and any build or game it started, has ended. If the backup came from $MODS_REAL and $LOG_REAL, run this script again with SRL_TEST_RESTORE_OLD_BACKUP=1 to put it back there; if it came from other folders, set RIMWORLD_DIR and LOG_DIR to those too. To drop it instead, delete $BACKUP. If it isn't this script's backup at all, set SRL_TEST_DIR to a folder of the tests' own instead." >&2
         exit 2 ;;
       *)
         echo "SRL_TEST_RESTORE_OLD_BACKUP is \"$SRL_TEST_RESTORE_OLD_BACKUP\"; set it to 1 to put the backup in $BACKUP back. Nothing was changed." >&2
@@ -673,9 +715,19 @@ done
 # Backups: the game's logs, and this mod's copy in Mods if there is one, a folder or a symbolic link, copied as it is.
 # Only once they are complete and recorded does restore() have anything to do. Then that copy is removed, and the build
 # deploys into a fresh folder: deploying into the player's copy would change the folder that a symbolic link points to.
-rm -rf "${BACKUP:?}"
-if [ -e "$BACKUP" ]; then echo "Could not delete the old backup in $BACKUP; delete it by hand. Nothing was changed." >&2; exit 1; fi
-mkdir -p "$BACKUP" "$RESULTS" "$WORK/savedata/Config" || exit 1
+# A backup folder left from an earlier run with nothing pending goes first, but only one this script made (see
+# own_backup): an SRL_TEST_DIR that names a folder already in use may hold a backup folder of its own. With nothing
+# pending, this run hasn't changed the Mods folder or the logs yet; a pending backup was put back and deleted above.
+if [ -e "$BACKUP" ] || [ -L "$BACKUP" ]; then
+  if ! own_backup; then
+    echo "$BACKUP isn't a backup this script made: it has neither the mark this script writes into its backups nor a backup's complete record. Nothing was changed. If an earlier run of this script left it, nothing in it still needs putting back, so delete it by hand; otherwise set SRL_TEST_DIR to a folder of the tests' own." >&2
+    exit 2
+  fi
+  delete_backup || { echo "Could not delete the old backup in $BACKUP; delete it by hand. Nothing was changed." >&2; exit 1; }
+fi
+# The marks go in first, before anything else does, so that a backup or save-data folder only partly made has its mark.
+mkdir "$BACKUP" && touch "$BACKUP_MARK" || exit 1
+mkdir -p "$SAVEDATA" && touch "$SAVEDATA_MARK" && mkdir -p "$SAVEDATA/Config" "$RESULTS" || exit 1
 destinations >"$BACKUP/destinations" || exit 1
 for f in Player.log Player-prev.log; do
   if [ -f "$LOG_DIR/$f" ]; then cp -p "$LOG_DIR/$f" "$BACKUP/" || exit 1; fi
@@ -729,7 +781,7 @@ cp -R "$HERE/TestMods/SRLWideBed" "$MODS_DIR/SRLTest_WideBed"
 # window (900 x 700) fits it whole: otherwise a Retina display scales the UI by 1.5, which cuts the window off on every
 # side. No learning helper, which covered the window's top right.
 write_prefs() {
-  cat >"$WORK/savedata/Config/Prefs.xml" <<EOF
+  cat >"$SAVEDATA/Config/Prefs.xml" <<EOF
 <?xml version="1.0" encoding="utf-8"?>
 <PrefsData>
   <volumeMaster>0</volumeMaster>
@@ -918,7 +970,7 @@ run_scenario() {
   # harness checks are all active before the scenario runs (SRLTestPrereq), as a mod can fail to load.
   run_id="$scenario-$$-$start"
   # -NoCrashDialog: a crash ends the game instead of waiting for someone to close a dialog.
-  "$GAME" -quicktest -NoCrashDialog ${window_arg[@]+"${window_arg[@]}"} -savedatafolder="$WORK/savedata" ${mod_arg[@]+"${mod_arg[@]}"} \
+  "$GAME" -quicktest -NoCrashDialog ${window_arg[@]+"${window_arg[@]}"} -savedatafolder="$SAVEDATA" ${mod_arg[@]+"${mod_arg[@]}"} \
     -srltest="$harness" -srltestrun="$run_id" -srltestmods="$mods" >"$RESULTS/stdout-$scenario.txt" 2>&1 &
   GAME_PID=$!
   outcome="timed out"
@@ -962,6 +1014,8 @@ run_scenario() {
 
 summary=""
 failed=0
+# How many scenarios ran, passing or failing: a run where every one was skipped tested nothing, and fails.
+ran=0
 # " removal=PASS removal-prep=SKIPPED ": how each scenario that makes a save for a load scenario did in this run.
 made=" "
 for scenario in $scenarios; do
@@ -969,7 +1023,7 @@ for scenario in $scenarios; do
   case "$scenario" in
     removal | removal-prep)
       # A fresh save for the load scenario, never one left by an earlier run.
-      rm -f "$WORK/savedata/Saves/srltest-$scenario.rws" "$WORK/savedata/srltest-$scenario.txt" ;;
+      rm -f "$SAVEDATA/Saves/srltest-$scenario.rws" "$SAVEDATA/srltest-$scenario.txt" ;;
   esac
   maker=$(save_maker "$scenario")
   if [ -n "$maker" ]; then
@@ -1015,17 +1069,21 @@ for scenario in $scenarios; do
   skip_reason=""
   run_scenario "$scenario"
   case $? in
-    0) summary="$summary$scenario PASS\n"; result=PASS ;;
+    0) summary="$summary$scenario PASS\n"; result=PASS; ran=$((ran + 1)) ;;
     3)
       echo "  skipped by the harness: $skip_reason"
       summary="$summary$scenario SKIPPED: $skip_reason\n"; result=SKIPPED ;;
     *)
       summary="$summary$scenario FAIL\n"
-      failed=1; result=FAIL ;;
+      failed=1; result=FAIL; ran=$((ran + 1)) ;;
   esac
   made="$made$scenario=$result "
 done
 
+if [ "$ran" -eq 0 ]; then
+  summary="${summary}FAIL: no scenario ran, so this run tested nothing\n"
+  failed=1
+fi
 echo "=== summary (logs in $RESULTS)"
 printf '%b' "$summary" | sed 's/^/  /'
 exit $failed
