@@ -39,7 +39,7 @@ The mods then go in the throwaway `ModsConfig.xml` instead of on the command lin
 To show that a new check catches a bug, run it on the build from before the fix first:
 
 ```bash
-git show HEAD:1.7/Assemblies/SameRoomLovin.dll > /tmp/old.dll
+git show "HEAD:Same Room Lovin/1.7/Assemblies/SameRoomLovin.dll" > /tmp/old.dll
 ```
 
 ```bash
@@ -56,7 +56,7 @@ The game then starts with `-Headless`: no window, no graphics device and no soun
 
 ### What it changes, and puts back
 
-- It builds the mod with `-p:DeployToRimWorld=true`, which updates `1.7/Assemblies/SameRoomLovin.dll` here and replaces `Mods/SameRoomLovin-Continued`. Both builds run with `--disable-build-servers`, so no build server is left running afterward. Your copy of that folder is backed up first and removed, so the build deploys into a fresh folder, and put back afterward (or the test copy is removed, if there was none). A symbolic link there is backed up and put back as the link, and nothing is written to the folder it points to.
+- It builds the mod with `-p:DeployToRimWorld=true`, which updates `Same Room Lovin/1.7/Assemblies/SameRoomLovin.dll` here and replaces `Mods/SameRoomLovin-Continued`. Both builds run with `--disable-build-servers`, so no build server is left running afterward. Your copy of that folder is backed up first and removed, so the build deploys into a fresh folder, and put back afterward (or the test copy is removed, if there was none). A symbolic link there is backed up and put back as the link, and nothing is written to the folder it points to.
 - It adds the harness, six test mods from `TestMods/` and copies of the Workshop mods it needs to `Mods/`, in folders named `SRLTest_*`, and removes them afterward. Copies are needed because `-mod=` loads only mods in the `Mods` folder.
 - For the `german` scenario, it puts a test-only German translation (`Languages/German` here) into `Mods/SameRoomLovin-Continued/Languages/German`, and removes it after that scenario.
 - Every launch of the game rotates `Player.log` into `Player-prev.log`. Both are backed up first and put back afterward.

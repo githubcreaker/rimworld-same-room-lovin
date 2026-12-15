@@ -121,7 +121,7 @@ Scenarios (all of them when none is given):
 
 Options:
   --dll FILE       test this SameRoomLovin.dll instead of the fresh build, e.g. an earlier one from
-                   git show HEAD:1.7/Assemblies/SameRoomLovin.dll > /tmp/old.dll
+                   git show "HEAD:Same Room Lovin/1.7/Assemblies/SameRoomLovin.dll" > /tmp/old.dll
   --without-dlc NAME
                    run without this DLC (Royalty, Ideology, Biotech, Anomaly or Odyssey), as a player who
                    doesn't own it would; scenarios that need it are skipped. Repeat for more than one.

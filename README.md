@@ -193,12 +193,12 @@ The game stops writing to its log after 10,000 messages, so leave the setting of
 
 ## Translations
 
-The settings page's text is in `Languages/English/Keyed/SameRoomLovin.xml`. To translate it:
+The settings page's text is in `Same Room Lovin/Languages/English/Keyed/SameRoomLovin.xml`. To translate it:
 
-1. Copy that file to `Languages/<Language>/Keyed/SameRoomLovin.xml`. The folder can have the game's full language name, such as `German (Deutsch)`, or just the part before the bracket, such as `German`.
+1. Copy that file to `Same Room Lovin/Languages/<Language>/Keyed/SameRoomLovin.xml`. The folder can have the game's full language name, such as `German (Deutsch)`, or just the part before the bracket, such as `German`.
 2. Translate the text between the tags, and keep each `{0}`: the mod fills in a number there.
 
-Text missing from a translation shows in English. The status text of the mod's lovin' jobs ("lovin'.") can be translated in `Languages/<Language>/DefInjected/JobDef/`, for the jobs `SRL_Lovin_Standard`, `SRL_Lovin_Group_Primary` and `SRL_Lovin_Group_Secondary`. Translations are welcome as pull requests, or as separate translation mods.
+Text missing from a translation shows in English. The status text of the mod's lovin' jobs ("lovin'.") can be translated in `Same Room Lovin/Languages/<Language>/DefInjected/JobDef/`, for the jobs `SRL_Lovin_Standard`, `SRL_Lovin_Group_Primary` and `SRL_Lovin_Group_Secondary`. Translations are welcome as pull requests, or as separate translation mods.
 
 ## Credits
 
@@ -207,19 +207,21 @@ Text missing from a translation shows in English. The status text of the mod's l
 
 ## Building
 
+The `Same Room Lovin` folder holds the mod's own files, the ones RimWorld loads (`About`, `1.7` and `Languages`). The C# code, and the XML that each build copies into `1.7`, are in `Source`.
+
 RimWorld 1.7 runs on .NET 10, so you need the .NET 10 SDK (or Visual Studio 2026 / Rider 2026). From the repository root:
 
 ```bash
 dotnet build Source/rimworld-same-room-lovin -c Release
 ```
 
-This writes `1.7/Assemblies/SameRoomLovin.dll`. The project compiles against the game's own `Assembly-CSharp.dll`, `UnityStubs.dll` and `Waylith.dll`, and against Harmony's `0Harmony.dll` from the [Harmony](https://steamcommunity.com/sharedfiles/filedetails/?id=2009463077) mod, which the mod uses only when Harmony is loaded and doesn't ship. On macOS the build finds them in the default Steam install and Workshop folder. Anywhere else, pass the folder that holds the game's files and the path to `0Harmony.dll` (in the Harmony mod's `1.7/Assemblies` folder):
+This writes `Same Room Lovin/1.7/Assemblies/SameRoomLovin.dll`. The project compiles against the game's own `Assembly-CSharp.dll`, `UnityStubs.dll` and `Waylith.dll`, and against Harmony's `0Harmony.dll` from the [Harmony](https://steamcommunity.com/sharedfiles/filedetails/?id=2009463077) mod, which the mod uses only when Harmony is loaded and doesn't ship. On macOS the build finds them in the default Steam install and Workshop folder. Anywhere else, pass the folder that holds the game's files and the path to `0Harmony.dll` (in the Harmony mod's `1.7/Assemblies` folder):
 
 ```bash
 dotnet build Source/rimworld-same-room-lovin -c Release -p:RimWorldManagedDir="/path/to/folder" -p:HarmonyAssembly="/path/to/0Harmony.dll"
 ```
 
-Edit the XML in `Source/rimworld-same-room-lovin/Defs` and `Patches`; each build copies it into `1.7/Defs` and `1.7/Patches`. A file deleted from the source must also be deleted from `1.7` by hand.
+Edit the XML in `Source/rimworld-same-room-lovin/Defs` and `Patches`; each build copies it into `Same Room Lovin/1.7/Defs` and `Same Room Lovin/1.7/Patches`. A file deleted from the source must also be deleted from `Same Room Lovin/1.7` by hand.
 
 ### Deploying to RimWorld's Mods folder
 
@@ -229,7 +231,7 @@ To build and also copy the mod into RimWorld's `Mods` folder, ready to test or u
 dotnet build Source/rimworld-same-room-lovin -c Release -p:DeployToRimWorld=true
 ```
 
-This mirrors `About`, `1.7`, `Languages` and `LICENSE` into `Mods/SameRoomLovin-Continued`, and deletes any other files in that folder, so it holds only the mod's files. On macOS it finds the `Mods` folder in the default Steam install. Anywhere else, pass it:
+This mirrors what's in the `Same Room Lovin` folder, and `LICENSE`, into `Mods/SameRoomLovin-Continued`, and deletes any other files in that folder, so it holds only the mod's files. On macOS it finds the `Mods` folder in the default Steam install. Anywhere else, pass it:
 
 ```bash
 dotnet build Source/rimworld-same-room-lovin -c Release -p:DeployToRimWorld=true -p:RimWorldModsDir="/path/to/RimWorld/Mods"
@@ -243,7 +245,7 @@ A plain build doesn't deploy. Settings are stored per mod folder, so this copy h
 
 ### Checking the prose
 
-[Vale](https://vale.sh) checks the spelling and wording of the Markdown docs, the mod's name and description in `About/About.xml`, the strings in `Languages`, the text players see in `Defs` (such as a job's report string) and the comments in the C# code. Install it (`brew install vale` on macOS), then run, from the repository root:
+[Vale](https://vale.sh) checks the spelling and wording of the Markdown docs, the mod's name and description in `Same Room Lovin/About/About.xml`, the strings in `Same Room Lovin/Languages`, the text players see in `Defs` (such as a job's report string) and the comments in the C# code. Install it (`brew install vale` on macOS), then run, from the repository root:
 
 ```bash
 python3 .vale/lint.py
@@ -265,10 +267,10 @@ They check that each misspelling in the fixtures (`.vale/tests/fixtures`) is rep
 
 RimWorld uploads only mods in its local `Mods` folder, from the Mods screen with Development mode on and Steam running.
 
-1. Deploy the mod (see [Deploying to RimWorld's Mods folder](#deploying-to-rimworlds-mods-folder)). To do it by hand instead, copy `About`, `1.7`, `Languages` and `LICENSE` into a new folder in RimWorld's `Mods` folder, leaving out `Source` and `.git`.
+1. Deploy the mod (see [Deploying to RimWorld's Mods folder](#deploying-to-rimworlds-mods-folder)). To do it by hand instead, copy what's in the `Same Room Lovin` folder, and `LICENSE`, into a new folder in RimWorld's `Mods` folder.
 2. In RimWorld, turn on Development mode (Options), open Mods, select the mod and press **Upload to Steam Workshop**, or **Update on Steam Workshop** once the mod has a Workshop ID, as this one does.
-3. The first upload creates the Workshop item and writes its ID to `About/PublishedFileId.txt` in that folder. The next deploy copies it back into this repository's `About` folder, with a warning; commit it, so that later uploads update the same item. (After a copy by hand, copy the file back yourself.) This mod's ID is already there, so uploads update its Workshop item.
-4. Uploading again updates the mod's files and its title, but not the Workshop description. After changing the description in `About/About.xml`, paste it into the Workshop page by hand.
+3. The first upload creates the Workshop item and writes its ID to `About/PublishedFileId.txt` in that folder. The next deploy copies it back into this repository's `Same Room Lovin/About` folder, with a warning; commit it, so that later uploads update the same item. (After a copy by hand, copy the file back yourself.) This mod's ID is already there, so uploads update its Workshop item.
+4. Uploading again updates the mod's files and its title, but not the Workshop description. After changing the description in `Same Room Lovin/About/About.xml`, paste it into the Workshop page by hand.
 
 Once you subscribe to the Workshop item, the game sees two copies with the same package ID. It uses the one in `Mods` and lists the Workshop copy with a `_steam` suffix.
 
@@ -276,11 +278,11 @@ Once you subscribe to the Workshop item, the game sees two copies with the same 
 
 A release has a changelog entry, a git tag, a GitHub release with the mod as a zip, and an upload to the Steam Workshop. For version 1.6.0, the steps are:
 
-1. Set the new version in three places: `<modVersion>v1.6.0</modVersion>` in `About/About.xml`, the "Version" line near the top of this README, and `AssemblyVersion` and `AssemblyFileVersion` (`1.6.0.0`) in `Source/rimworld-same-room-lovin/Properties/AssemblyInfo.cs`.
+1. Set the new version in three places: `<modVersion>v1.6.0</modVersion>` in `Same Room Lovin/About/About.xml`, the "Version" line near the top of this README, and `AssemblyVersion` and `AssemblyFileVersion` (`1.6.0.0`) in `Source/rimworld-same-room-lovin/Properties/AssemblyInfo.cs`.
 
 2. Add the version's entry at the top of `changelog.md`, under a heading that says in a few words what's new, such as `## v1.6.0 - Works with Some Mod`.
 
-3. Build the mod (see [Building](#building)), so the DLL in `1.7/Assemblies` carries the new version. Check the prose (see [Checking the prose](#checking-the-prose)) and run the in-game tests (see [In-game tests](#in-game-tests)). Then commit and push.
+3. Build the mod (see [Building](#building)), so the DLL in `Same Room Lovin/1.7/Assemblies` carries the new version. Check the prose (see [Checking the prose](#checking-the-prose)) and run the in-game tests (see [In-game tests](#in-game-tests)). Then commit and push.
 
 4. Tag that commit with an annotated tag whose message is the changelog heading, and push the tag:
 
@@ -289,10 +291,10 @@ A release has a changelog entry, a git tag, a GitHub release with the mod as a z
    git push origin v1.6.0
    ```
 
-5. Build the zip from the tag. It holds the files a deploy copies, in a `SameRoomLovin-Continued` folder, ready to unzip into `Mods`:
+5. Build the zip from the tag. It holds the files a deploy copies, in a `SameRoomLovin-Continued` folder, ready to unzip into `Mods`. It takes what's in the `Same Room Lovin` folder from the tag, and `LICENSE` from the files here, which match the tag right after tagging:
 
    ```bash
-   git archive --format=zip -9 --prefix=SameRoomLovin-Continued/ -o SameRoomLovin-Continued-v1.6.0.zip v1.6.0 -- About 1.7 Languages LICENSE
+   git archive --format=zip -9 --prefix=SameRoomLovin-Continued/ --add-file=LICENSE -o SameRoomLovin-Continued-v1.6.0.zip "v1.6.0:Same Room Lovin"
    ```
 
 6. Write the release notes. They're the changelog entry without its heading, then a line with the Workshop link and one on installing by hand. This copies the entry:
@@ -316,6 +318,6 @@ A release has a changelog entry, a git tag, a GitHub release with the mod as a z
    rm notes.md SameRoomLovin-Continued-v1.6.0.zip
    ```
 
-8. Deploy the tagged commit and upload it to the Workshop (see [Publishing to the Steam Workshop](#publishing-to-the-steam-workshop)). If the description in `About/About.xml` changed, paste it into the Workshop page too.
+8. Deploy the tagged commit and upload it to the Workshop (see [Publishing to the Steam Workshop](#publishing-to-the-steam-workshop)). If the description in `Same Room Lovin/About/About.xml` changed, paste it into the Workshop page too.
 
 9. The upload adds a change note that reads only `[Auto-generated text]: Update on` and the time. Edit it on the Workshop item's Change Notes page and paste in the changelog entry. Steam shows a change note inside one paragraph, and a block tag such as `[list]`, `[h1]`, `[hr]`, `[quote]`, `[code]` or `[table]` ends that paragraph, so everything after it shows outside the note's box. Use only inline tags (`[b]`, `[i]`, `[u]`, `[url]`), and start each item with "• " instead of making a list.
