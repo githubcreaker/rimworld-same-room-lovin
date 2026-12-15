@@ -10,16 +10,23 @@ game again. It holds the whole game, decompiled with ilspycmd, one git commit an
 
 ### Check the version first
 
-Its `MANIFEST.md` must name the version of the game that is installed:
+Check both the game version and the Steam build ID. Steam can update the build without changing the version.
+Each pair of commands prints the value from `MANIFEST.md` first and the installed value second.
 
 ```bash
-sed -n 's/^- Game: //p' ~/Developer/rimworld-decompiled/MANIFEST.md
-head -1 ~/Library/Application\ Support/Steam/steamapps/common/RimWorld/Version.txt
+manifest="$HOME/Developer/rimworld-decompiled/MANIFEST.md"
+steamapps="$HOME/Library/Application Support/Steam/steamapps"
+
+sed -n 's/^- Game: //p' "$manifest"
+head -n 1 "$steamapps/common/RimWorld/Version.txt" | tr -d '\r'
+
+sed -n 's/^- Steam build: //p' "$manifest"
+awk -F '"' '$2 == "buildid" { print $4; exit }' "$steamapps/appmanifest_294100.acf"
 ```
 
-If the two differ, or the folder is missing, tell the user, who updates it from a session in that folder. Until then,
-decompile only the types you need, with `ilspycmd -t <Type>` into a scratch folder, and say which game version you
-read.
+If either pair differs, a value is missing or the decompile folder is missing, tell the user, who updates the
+decompile from a session in that folder. Until then, decompile only the types you need with `ilspycmd -t <Type>`
+into a scratch folder and say which game version and Steam build you read.
 
 ### What's where
 
@@ -32,9 +39,9 @@ read.
   `data/Core/Defs/ThinkTreeDefs/Humanlike.xml`, and the lovin' precepts are in
   `data/Core/Defs/PreceptDefs/Precepts_Lovin.xml`.
 - `names/<Assembly>.txt`: the compiler-generated methods and types (lambdas, local functions, iterators), which the
-  decompiled C# folds back into the method that declares them. Each line is in the `Type:Method` form that Harmony's
+  decompiled C# folds back into the method that declares them. Methods use the `Type:Method` form that Harmony's
   `AccessTools.Method` takes, such as `RimWorld.JobDriver_Lovin:<MakeNewToils>b__12_4`, the lambda Romance On The Rim
-  patches.
+  patches. Types use their full .NET names, with `+` separating nested types, as in `RimWorld.JobDriver_Lovin+<>c`.
 - `MANIFEST.md`: the game version, Steam build, tool versions and the SHA-256 of each DLL.
 
 The game code this mod works with most is in `JobDriver_Lovin` (including the cooldown after lovin'),
