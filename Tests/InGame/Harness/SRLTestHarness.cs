@@ -178,16 +178,22 @@ namespace SRLTest
             else if (t > TimeoutTicks) Finish(false, "timeout after " + t + " ticks");
         }
 
-        private bool Satisfied()
+        private bool Satisfied() => AllGotMemory() && RanExpectedJobs(out _);
+
+        private bool AllGotMemory() => pawns.All(p => LovinMemories(p).Any());
+
+        private bool RanExpectedJobs(out string detail)
         {
-            if (!pawns.All(p => LovinMemories(p).Any())) return false;
             if (scenario == "group")
             {
                 int primary = pawns.Count(p => jobsSeen[p].Contains("SRL_Lovin_Group_Primary"));
                 int secondary = pawns.Count(p => jobsSeen[p].Contains("SRL_Lovin_Group_Secondary"));
+                detail = primary + " pawn(s) started group lovin' (1 needed) and " + secondary + " joined it (2 needed)";
                 return primary >= 1 && secondary >= 2;
             }
-            return pawns.All(p => jobsSeen[p].Contains("SRL_Lovin_Standard"));
+            int standard = pawns.Count(p => jobsSeen[p].Contains("SRL_Lovin_Standard"));
+            detail = standard + " of " + pawns.Count + " pawns had this mod's lovin'";
+            return standard == pawns.Count;
         }
 
         private static IEnumerable<Thought_Memory> LovinMemories(Pawn p) =>
@@ -209,6 +215,18 @@ namespace SRLTest
             foreach (LogMessage e in errors.Take(5))
                 Log.Message(P + "error seen: " + e.text.Split('\n')[0]);
             if (pass && errors.Count > 0) { pass = false; reason += ", but " + errors.Count + " error(s) were logged"; }
+            // The result's checks, each on its own line, as the other scenarios log theirs, so that run.sh counts them.
+            // None before the setup has finished, as then nothing was tried.
+            if (setupTick > 0)
+            {
+                bool jobs = RanExpectedJobs(out string detail);
+                Log.Message(P + "TEST lovin-jobs " + (jobs ? "PASS" : "FAIL") + ": " + detail);
+                int remembered = pawns.Count(p => LovinMemories(p).Any());
+                Log.Message(P + "TEST lovin-memories " + (AllGotMemory() ? "PASS" : "FAIL") + ": " + remembered + " of "
+                    + pawns.Count + " pawns got the lovin' memory");
+                Log.Message(P + "TEST no-errors " + (errors.Count == 0 ? "PASS" : "FAIL") + ": " + errors.Count
+                    + " error(s) logged during the run");
+            }
             Log.Message(P + "RESULT " + (pass ? "PASS" : "FAIL") + " scenario=" + scenario + " ticks=" + t + " errors=" + errors.Count + " : " + reason);
             quitRequested = true;
         }

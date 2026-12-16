@@ -11,14 +11,15 @@ game again. It holds the whole game, decompiled with ilspycmd, one git commit an
 ### Check the version first
 
 Check both the game version and the Steam build ID. Steam can update the build without changing the version.
-Each pair of commands prints the value from `MANIFEST.md` first and the installed value second.
+Each pair of commands prints the value from `MANIFEST.md` first and the installed value second. From 1.7.5041 the
+game keeps `Version.txt`, with its `Data` and `Mods` folders, inside `RimWorld.app`.
 
 ```bash
 manifest="$HOME/Developer/rimworld-decompiled/MANIFEST.md"
 steamapps="$HOME/Library/Application Support/Steam/steamapps"
 
 sed -n 's/^- Game: //p' "$manifest"
-head -n 1 "$steamapps/common/RimWorld/Version.txt" | tr -d '\r'
+head -n 1 "$steamapps/common/RimWorld/RimWorld.app/Version.txt" | tr -d '\r'
 
 sed -n 's/^- Steam build: //p' "$manifest"
 awk -F '"' '$2 == "buildid" { print $4; exit }' "$steamapps/appmanifest_294100.acf"

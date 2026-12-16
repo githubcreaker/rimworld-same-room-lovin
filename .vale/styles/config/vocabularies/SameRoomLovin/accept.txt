@@ -18,9 +18,11 @@ ilspycmd
 inhumanized
 inodes?
 Ludeon
+MSBuild
 Prepatcher
 RimWorld
 RotR
+SRLGerman
 SRLSubtree
 subnodes
 typelib

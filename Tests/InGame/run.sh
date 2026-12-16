@@ -1,7 +1,8 @@
 #!/bin/bash
 # Runs Same Room Lovin's in-game tests in RimWorld 1.7 on macOS. It builds the mod and the test harness, installs them
 # in the game's Mods folder with whatever else each scenario needs, starts the game once per scenario and reads the
-# result from the game's log. Afterward it puts the Mods folder and the game's logs back as they were.
+# result from the game's log. Afterward it puts the Mods folder and the game's logs back as they were. With --package,
+# it tests a release's download instead of a fresh build, as Tools/Release/release.py asks of a test runner.
 # See README.md next to this script.
 set -u
 
@@ -15,45 +16,46 @@ TMP=${TMPDIR:-/tmp}
 DEFAULT_WORK="${TMP%/}/srl-ingame-tests"
 WORK=${SRL_TEST_DIR:-"$DEFAULT_WORK"}
 TIMEOUT=${SRL_TEST_TIMEOUT:-600}
+# How long a launch may take to reach its scenario before it is stopped as one that never will.
+START_TIMEOUT=${SRL_TEST_START_TIMEOUT:-120}
 # Absolute: the build reads a relative path from each project's own folder, and the game may not run in this one.
 case "$RIMWORLD_DIR" in /*) ;; *) RIMWORLD_DIR="$PWD/$RIMWORLD_DIR" ;; esac
 case "$WORKSHOP_DIR" in /*) ;; *) WORKSHOP_DIR="$PWD/$WORKSHOP_DIR" ;; esac
 case "$LOG_DIR" in /*) ;; *) LOG_DIR="$PWD/$LOG_DIR" ;; esac
-case "$WORK" in /*) ;; *) WORK="$PWD/$WORK" ;; esac
+# The Harmony mod the scenarios install, the Workshop's by default.
+HARMONY_DIR=${HARMONY_DIR:-"$WORKSHOP_DIR/2009463077"}
+case "$HARMONY_DIR" in /*) ;; *) HARMONY_DIR="$PWD/$HARMONY_DIR" ;; esac
 
+# From 1.7.5041, the game keeps its Data folder, with Core and the DLCs, and the local Mods folder inside RimWorld.app,
+# and reads no Mods folder next to it.
+APP="$RIMWORLD_DIR/RimWorld.app"
+DATA="$APP/Data"
 # The game's executable, and the DLLs the mod and the harness are built against, which must be that game's.
-MANAGED_DIR="$RIMWORLD_DIR/RimWorld.app/Contents/MacOS"
+MANAGED_DIR="$APP/Contents/MacOS"
 GAME="$MANAGED_DIR/RimWorld"
 # The Harmony mod's DLL the mod and the harness are built against: that of the copy the scenarios install.
-HARMONY_DLL="$WORKSHOP_DIR/2009463077/1.7/Assemblies/0Harmony.dll"
-MODS_DIR="$RIMWORLD_DIR/Mods"
+HARMONY_DLL="$HARMONY_DIR/1.7/Assemblies/0Harmony.dll"
+MODS_DIR="$APP/Mods"
 LOG="$LOG_DIR/Player.log"
 SRL=githubcreaker.SameRoomLovin
 SRL_FOLDER=SameRoomLovin-Continued
-SAVEDATA="$WORK/savedata"
-SETTINGS_FILE="$SAVEDATA/Config/Mod_${SRL_FOLDER}_SRL_Mod.xml"
-BACKUP="$WORK/backup"
-# The marks of a backup folder and a save-data folder this script made, each written into its folder as soon as the
-# folder is made. The script deletes a backup folder, and writes into a save-data folder, only with its mark (or as an
-# earlier version left it: see own_backup and the save-data check), so that an SRL_TEST_DIR that names a folder already
-# in use, which may hold folders of these names, loses nothing.
-BACKUP_MARK="$BACKUP/.srl-ingame-tests-backup"
-SAVEDATA_MARK="$SAVEDATA/.srl-ingame-tests-savedata"
+# Where the game loads this mod's DLL from, in its copy in Mods.
+SRL_DLL="1.7/Assemblies/SameRoomLovin.dll"
 # The marker, in the Mods folder and the logs folder, of a backup still to be put back.
 MARK=.srl-ingame-tests.pending
-RESULTS="$WORK/results"
-# Every folder this script adds to Mods/, and removes again afterward.
-TEST_FOLDERS="SRLTest_Harness SRLTest_Harmony SRLTest_RotR SRLTest_Intimacy SRLTest_WBR SRLTest_VEF SRLTest_Highmate SRLTest_Charmweavers SRLTest_Yayo SRLTest_ThreeInABed SRLTest_WideBed SRLTest_PolyamoryBeds SRLTest_BreakTree SRLTest_TagTree SRLTest_Subtree SRLTest_WrapTree SRLTest_ApiOther"
+# Every folder this script adds to Mods/, and removes again afterward, but for the copies of --with-mod mods, which are
+# SRLTest_Extra1, SRLTest_Extra2 and so on.
+TEST_FOLDERS="SRLTest_Harness SRLTest_Harmony SRLTest_RotR SRLTest_Intimacy SRLTest_WBR SRLTest_VEF SRLTest_Highmate SRLTest_Charmweavers SRLTest_Yayo SRLTest_ThreeInABed SRLTest_WideBed SRLTest_PolyamoryBeds SRLTest_BreakTree SRLTest_TagTree SRLTest_Subtree SRLTest_WrapTree SRLTest_ApiOther SRLTest_German"
 ALL_SCENARIOS="single group fixes departures scale chance settings german compat reservations ideology brokentree tagtree subtree wraptree api rotr intimacy wbr brokensetup reload reload-rotr reload-intimacy reload-wbr highmate highmate-approaches highmate-intimacy charmweavers yayo threeinabed widebed polyamory allmods removal removal-load removal-prep removal-prep-load"
 # The official DLCs, by their folder in the game's Data folder; their package IDs are ludeon.rimworld.<name in lower case>.
 DLCS="Royalty Ideology Biotech Anomaly Odyssey"
-MODS_CONFIG="$SAVEDATA/Config/ModsConfig.xml"
-# A test-only German translation, put into the deployed copy for the german scenario.
-GERMAN_DIR="$MODS_DIR/$SRL_FOLDER/Languages/German"
 
 usage() {
   cat <<EOF
-usage: Tests/InGame/run.sh [--dll FILE] [--without-dlc NAME ...] [--window | --headless] [scenario ...]
+usage: Tests/InGame/run.sh [--dll FILE] [--without-dlc NAME ... | --config NAME ...] [--with-mod DIR ...]
+                          [--work DIR] [--window | --headless] [scenario ...]
+       Tests/InGame/run.sh --package DIR --inventory FILE [--work DIR] [--config NAME ...] [--with-mod DIR ...]
+                          [--window | --headless] [scenario ...]
 
 Scenarios (all of them when none is given):
   single, group    one lovin' between separate beds; group lovin'
@@ -69,7 +71,7 @@ Scenarios (all of them when none is given):
   chance           the hourly lovin' chance with two lovers, one or both on cooldown, and the pair partner
                    chosen in proportion to each one's chance (needs Harmony)
   settings         the settings page, defaults, saving, translations, diagnostics
-  german           the settings scenario in German, with a test-only translation of one key
+  german           the settings scenario in German, with a test mod that translates one key
   compat           vanilla's job for shared beds; cooldown and job giver patches; beds that list
                    a pawn twice, or overlap (needs Harmony)
   reservations     reservations during group lovin': beds, partners who leave, the starter, and a save and
@@ -125,6 +127,20 @@ Options:
   --without-dlc NAME
                    run without this DLC (Royalty, Ideology, Biotech, Anomaly or Odyssey), as a player who
                    doesn't own it would; scenarios that need it are skipped. Repeat for more than one.
+  --config NAME    run with exactly these DLCs: core (none), all, or one of $DLCS (that DLC
+                   alone). Repeat for more than one: each runs every scenario. A configuration whose DLCs
+                   aren't all installed isn't run, and fails the run. Not with --without-dlc.
+  --with-mod DIR   also load the mod in folder DIR, such as a Workshop item, in every scenario, right before
+                   this mod (before the harness where this mod isn't loaded). Repeat for more than one. It is
+                   copied into Mods for the run. The scenarios that run without Harmony still do, so a mod
+                   that needs it fails them. It can't be a mod the scenarios load themselves.
+  --package DIR    test the mod in DIR, a release's download as Tools/Release/release.py extracts it, instead
+                   of a fresh build: it is copied into Mods unchanged, and the run fails if a scenario is
+                   skipped. Needs --inventory FILE, the inventory release.py wrote for it: the files in DIR,
+                   and in the copy before each launch and after the last, must be exactly those it lists.
+                   Not with --dll.
+  --work DIR       the run's work folder, with its results, instead of SRL_TEST_DIR or the default,
+                   $DEFAULT_WORK
   --window         show the game in a window, to watch a run. By default the game draws offscreen, with
                    no window (WAYLITH_BACKEND=offscreen): it runs and draws as usual, screenshots included,
                    but never comes to the front, and the keyboard and mouse never reach it.
@@ -135,7 +151,10 @@ Options:
                    offscreen. Not with --window.
 
 Scenarios that need a Workshop mod you aren't subscribed to, or a DLC that isn't installed, are skipped, but a
-run in which no scenario ran fails. The game's logs from each run are kept in $RESULTS.
+run in which no scenario ran fails. A launch that hasn't reached its scenario within SRL_TEST_START_TIMEOUT
+seconds ($START_TIMEOUT), or whose game didn't load a mod it was given, is stopped and fails; if the run's first
+launch is, the run stops there with status 2. The game's logs from each run, and outcomes.tsv, a line per launch,
+are kept in the results folder in the work folder.
 EOF
 }
 
@@ -150,7 +169,7 @@ plan() {
     departures) echo "departures on English - $SRL,srltest.harness" ;;
     scale) echo "scale off English - $SRL,srltest.harness" ;;
     chance) echo "chance off English - $harmony,$SRL,srltest.harness" ;;
-    german) echo "settings off German - $SRL,srltest.harness" ;;
+    german) echo "settings off German - $SRL,srltest.german,srltest.harness" ;;
     compat) echo "compat on English - $harmony,$SRL,srltest.harness" ;;
     reservations) echo "reservations on English - $harmony,$SRL,srltest.harness" ;;
     ideology) echo "ideology on English Ideology $SRL,srltest.harness" ;;
@@ -242,8 +261,32 @@ language_folder() {
 
 lower() { tr '[:upper:]' '[:lower:]' <<<"$1"; }
 
+# The DLCs of a configuration (--config).
+config_dlcs() {
+  case "$1" in
+    core) echo "" ;;
+    all) echo "$DLCS" ;;
+    *) echo "$1" ;;
+  esac
+}
+
+# The absolute path of an existing file or folder $1, read from the current folder when relative.
+absolute() {
+  case "$1" in
+    /*) printf '%s\n' "$1" ;;
+    *) printf '%s\n' "$PWD/$1" ;;
+  esac
+}
+
 dll=""
 without=""
+# The configurations asked for with --config, in order; none runs the DLCs installed, minus any --without-dlc.
+configs=""
+# The --with-mod folders, in order, each on a line of its own.
+extra_dirs=""
+package=""
+inventory_file=""
+work_arg=""
 # How the game shows: offscreen (the default), in a window (--window), or headless (--headless).
 display=offscreen
 scenarios=""
@@ -256,6 +299,22 @@ while [ $# -gt 0 ]; do
     --without-dlc)
       case " $DLCS " in *" ${2:-} "*) ;; *) echo "--without-dlc needs one of: $DLCS" >&2; exit 2 ;; esac
       without="$without $2"; shift 2 ;;
+    --config)
+      case " core all $DLCS " in *" ${2:-} "*) ;; *) echo "--config needs one of: core all $DLCS" >&2; exit 2 ;; esac
+      case " $configs " in *" $2 "*) echo "--config $2 is given twice" >&2; exit 2 ;; esac
+      configs="$configs $2"; shift 2 ;;
+    --with-mod)
+      [ $# -ge 2 ] && [ -f "$2/About/About.xml" ] || { echo "--with-mod needs a mod's folder, with About/About.xml" >&2; exit 2; }
+      extra_dirs="$extra_dirs$(absolute "$2")"$'\n'; shift 2 ;;
+    --package)
+      [ $# -ge 2 ] && [ -d "$2" ] || { echo "--package needs a folder" >&2; exit 2; }
+      package=$(absolute "$2"); shift 2 ;;
+    --inventory)
+      [ $# -ge 2 ] && [ -f "$2" ] || { echo "--inventory needs a file" >&2; exit 2; }
+      inventory_file=$(absolute "$2"); shift 2 ;;
+    --work)
+      [ $# -ge 2 ] && [ -n "$2" ] || { echo "--work needs a folder" >&2; exit 2; }
+      work_arg=$(absolute "$2"); shift 2 ;;
     --window | --headless)
       want=${1#--}
       if [ "$display" != offscreen ] && [ "$display" != "$want" ]; then
@@ -269,6 +328,27 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ -n "$scenarios" ] || scenarios=$ALL_SCENARIOS
+if [ -n "$package" ] || [ -n "$inventory_file" ]; then
+  [ -n "$package" ] && [ -n "$inventory_file" ] || { echo "--package and --inventory go together" >&2; exit 2; }
+  [ -z "$dll" ] || { echo "--dll doesn't go with --package, which tests the package's DLL" >&2; exit 2; }
+fi
+[ -z "$configs" ] || [ -z "$without" ] || { echo "--config and --without-dlc don't go together: choose one" >&2; exit 2; }
+[ -n "$configs" ] || configs=default
+
+# The work folder, and what this script keeps in it.
+[ -z "$work_arg" ] || WORK=$work_arg
+case "$WORK" in /*) ;; *) WORK="$PWD/$WORK" ;; esac
+SAVEDATA="$WORK/savedata"
+SETTINGS_FILE="$SAVEDATA/Config/Mod_${SRL_FOLDER}_SRL_Mod.xml"
+MODS_CONFIG="$SAVEDATA/Config/ModsConfig.xml"
+BACKUP="$WORK/backup"
+# The marks of a backup folder and a save-data folder this script made, each written into its folder as soon as the
+# folder is made. The script deletes a backup folder, and writes into a save-data folder, only with its mark (or as an
+# earlier version left it: see own_backup and the save-data check), so that a work folder already in use, which may
+# hold folders of these names, loses nothing.
+BACKUP_MARK="$BACKUP/.srl-ingame-tests-backup"
+SAVEDATA_MARK="$SAVEDATA/.srl-ingame-tests-savedata"
+RESULTS="$WORK/results"
 # The scenario whose save a load scenario loads, made earlier in the same run.
 save_maker() {
   case "$1" in
@@ -287,14 +367,82 @@ for loader in removal-load removal-prep-load; do
   esac
 done
 
+# The inventory of the files in folder $1, as Tools/Release/release.py writes one: a line for each file, in the order
+# of their paths, with its SHA-256, its size in bytes and its path in the folder. Fails when the folder holds anything
+# but files and folders, such as a symbolic link.
+inventory() {
+  local f
+  [ -d "$1" ] && [ -z "$(cd "$1" && find . ! -type f ! -type d -print)" ] || return 1
+  (cd "$1" && find . -type f | LC_ALL=C sort | while IFS= read -r f; do
+    f=${f#./}
+    printf '%s %s %s\n' "$(shasum -a 256 <"$f" | cut -d ' ' -f 1)" "$(stat -f %z "$f")" "$f"
+  done)
+}
+
+# Whether folder $1 holds exactly the files the inventory lists; when it doesn't, prints how they differ.
+matches_inventory() {
+  local found
+  if ! found=$(inventory "$1"); then
+    echo "  $1 holds something other than files and folders, such as a symbolic link"
+    return 1
+  fi
+  [ "$found" = "$(cat "$inventory_file")" ] && return 0
+  diff <(printf '%s\n' "$found") "$inventory_file" | sed -n 's/^</  found: /p; s/^>/  listed:/p' | LC_ALL=C cut -c1-300
+  return 1
+}
+
+# The package is checked before anything else: testing a folder that isn't the release's would pass the wrong files.
+if [ -n "$package" ] && ! matches_inventory "$package"; then
+  echo "The folder $package isn't the package its inventory, $inventory_file, lists." >&2
+  exit 2
+fi
+
 [ "$(uname)" = Darwin ] || { echo "This script runs on macOS only." >&2; exit 2; }
 [ -x "$GAME" ] || { echo "RimWorld not found at $GAME; set RIMWORLD_DIR." >&2; exit 2; }
-[ -d "$MODS_DIR" ] || { echo "No Mods folder at $MODS_DIR." >&2; exit 2; }
+[ -d "$DATA/Core" ] || { echo "RimWorld's Data folder was not found at $DATA; this script needs RimWorld 1.7.5041 or later, which keeps it in RimWorld.app." >&2; exit 2; }
+[ -d "$MODS_DIR" ] || { echo "No Mods folder at $MODS_DIR; start the game once, which makes it." >&2; exit 2; }
+case "$START_TIMEOUT" in '' | *[!0-9]* | 0*) echo "SRL_TEST_START_TIMEOUT is \"$START_TIMEOUT\", not a number of seconds." >&2; exit 2 ;; esac
 # The game ignores an argument such as -savedatafolder=<folder> when the folder's path has a "=" in it, and would then
 # use the player's own save data, this mod's settings included.
 case "$WORK" in
-  *=*) echo "The tests' folder, $WORK, has a \"=\" in its path, which the game can't take; set SRL_TEST_DIR to another folder." >&2; exit 2 ;;
+  *=*) echo "The tests' folder, $WORK, has a \"=\" in its path, which the game can't take; give --work or set SRL_TEST_DIR to another folder." >&2; exit 2 ;;
 esac
+
+# The package IDs of the --with-mod mods, in order and comma-separated. Each must be given once, and be none that a
+# scenario loads itself: the game would load only one of two mods with the same package ID.
+extra_ids=""
+if [ -n "$extra_dirs" ]; then
+  known=","
+  for s in $ALL_SCENARIOS; do
+    read -r _ _ _ _ mods <<<"$(plan "$s")"
+    known="$known$(lower "$mods"),"
+  done
+  while IFS= read -r dir; do
+    [ -n "$dir" ] || continue
+    id=$(xmllint --xpath 'string(/ModMetaData/packageId)' "$dir/About/About.xml" 2>/dev/null | tr -d '[:space:]')
+    [ -n "$id" ] || { echo "--with-mod $dir: its About/About.xml gives no packageId." >&2; exit 2; }
+    case "$known" in
+      *",$(lower "$id"),"*) echo "--with-mod $dir is $id, which the scenarios load themselves or another --with-mod gives." >&2; exit 2 ;;
+    esac
+    known="$known$(lower "$id"),"
+    extra_ids="$extra_ids,$id"
+  done <<<"$extra_dirs"
+  extra_ids=${extra_ids#,}
+fi
+
+# The mods a scenario whose plan loads mods $1 loads: those, with the --with-mod mods right before this mod, or before
+# the harness in the scenarios without this mod.
+with_extras() {
+  local mods=",$1,"
+  if [ -n "$extra_ids" ]; then
+    case "$mods" in
+      *",$SRL,"*) mods=${mods/,$SRL,/,$extra_ids,$SRL,} ;;
+      *) mods=${mods/,srltest.harness,/,$extra_ids,srltest.harness,} ;;
+    esac
+  fi
+  mods=${mods#,}
+  echo "${mods%,}"
+}
 
 # A folder's path as stored on disk: bash's own pwd -P keeps the capitalization it was given, /bin/pwd -P doesn't.
 real_path() { (cd "$1" && /bin/pwd -P); }
@@ -542,6 +690,9 @@ restore() {
       return 1
     fi
     for f in $TEST_FOLDERS; do rm -rf "${MODS_DIR:?}/${f:?}" || failed=yes; done
+    for f in "$MODS_DIR"/SRLTest_Extra*; do
+      if [ -e "$f" ] || [ -L "$f" ]; then rm -rf "${f:?}" || failed=yes; fi
+    done
     # The test copy, or the player's own if the run stopped before removing it (the backup has it). A symbolic link is
     # removed, not the folder it points to.
     rm -rf "${MODS_DIR:?}/${SRL_FOLDER:?}"
@@ -720,6 +871,12 @@ fi
 for f in $TEST_FOLDERS; do
   [ -e "$MODS_DIR/$f" ] && { echo "Mods/$f already exists; remove it first (it isn't from an interrupted run of this script)." >&2; exit 2; }
 done
+for f in "$MODS_DIR"/SRLTest_Extra*; do
+  if [ -e "$f" ] || [ -L "$f" ]; then
+    echo "Mods/${f##*/} already exists; remove it first (it isn't from an interrupted run of this script)." >&2
+    exit 2
+  fi
+done
 
 # Backups: the game's logs, and this mod's copy in Mods if there is one, a folder or a symbolic link, copied as it is.
 # Only once they are complete and recorded does restore() have anything to do. Then that copy is removed, and the build
@@ -758,32 +915,63 @@ if [ -e "$MODS_DIR/$SRL_FOLDER" ] || [ -L "$MODS_DIR/$SRL_FOLDER" ]; then
   exit 1
 fi
 
-# The mod, deployed as usual; the harness and the test mods next to it.
-echo "Building the mod and the harness..."
+# The mod, deployed as usual, or with --package the package, copied as it is; the harness and the test mods next to it.
+# The harness reaches the mod only by reflection, so it needn't be built against the DLL the scenarios load.
 build_log="$WORK/build.log"
+: >"$build_log" || exit 1
 # Without build servers, which would outlive the build and hold this script's locks after it ends. Against the DLLs of
 # the game and the Harmony copy the scenarios run, not the projects' defaults, which are the Steam install's.
-if ! dotnet build "$REPO/Source/rimworld-same-room-lovin" -c Release --disable-build-servers -p:DeployToRimWorld=true -p:RimWorldModsDir="$MODS_DIR" \
-    -p:RimWorldManagedDir="$MANAGED_DIR/" -p:HarmonyAssembly="$HARMONY_DLL" >"$build_log" 2>&1 \
-  || ! dotnet build "$HERE/Harness/SRLTestHarness.csproj" -c Release --disable-build-servers \
+if [ -z "$package" ]; then
+  echo "Building the mod and the harness..."
+  if ! dotnet build "$REPO/Source/rimworld-same-room-lovin" -c Release --disable-build-servers -p:DeployToRimWorld=true -p:RimWorldModsDir="$MODS_DIR" \
+      -p:RimWorldManagedDir="$MANAGED_DIR/" -p:HarmonyAssembly="$HARMONY_DLL" >>"$build_log" 2>&1; then
+    grep -E 'error' "$build_log" | sort -u >&2
+    echo "Build failed; see $build_log" >&2
+    exit 2
+  fi
+else
+  echo "Building the harness, and copying the package into Mods..."
+fi
+if ! dotnet build "$HERE/Harness/SRLTestHarness.csproj" -c Release --disable-build-servers \
     -p:RimWorldManagedDir="$MANAGED_DIR/" -p:HarmonyDll="$HARMONY_DLL" >>"$build_log" 2>&1; then
   grep -E 'error' "$build_log" | sort -u >&2
   echo "Build failed; see $build_log" >&2
-  exit 1
+  exit 2
+fi
+if [ -n "$package" ]; then
+  cp -R "$package" "$MODS_DIR/$SRL_FOLDER" || { echo "Could not copy the package into Mods/$SRL_FOLDER." >&2; exit 2; }
+  matches_inventory "$MODS_DIR/$SRL_FOLDER" || { echo "The package's copy in Mods/$SRL_FOLDER isn't as its inventory lists." >&2; exit 2; }
+  echo "Testing the package in $package."
 fi
 if [ -n "$dll" ]; then
-  cp "$dll" "$MODS_DIR/$SRL_FOLDER/1.7/Assemblies/SameRoomLovin.dll" || exit 1
+  cp "$dll" "$MODS_DIR/$SRL_FOLDER/$SRL_DLL" || exit 2
   echo "Testing $dll instead of the fresh build."
 fi
-mkdir -p "$MODS_DIR/SRLTest_Harness/Assemblies"
-cp -R "$HERE/Harness/About" "$MODS_DIR/SRLTest_Harness/"
-cp "$HERE/Harness/bin/SRLTestHarness.dll" "$MODS_DIR/SRLTest_Harness/Assemblies/"
-cp -R "$HERE/TestMods/SRLBreakTree" "$MODS_DIR/SRLTest_BreakTree"
-cp -R "$HERE/TestMods/SRLTagTree" "$MODS_DIR/SRLTest_TagTree"
-cp -R "$HERE/TestMods/SRLSubtree" "$MODS_DIR/SRLTest_Subtree"
-cp -R "$HERE/TestMods/SRLWrapTree" "$MODS_DIR/SRLTest_WrapTree"
-cp -R "$HERE/TestMods/SRLApiOther" "$MODS_DIR/SRLTest_ApiOther"
-cp -R "$HERE/TestMods/SRLWideBed" "$MODS_DIR/SRLTest_WideBed"
+if ! { mkdir -p "$MODS_DIR/SRLTest_Harness/Assemblies" \
+  && cp -R "$HERE/Harness/About" "$MODS_DIR/SRLTest_Harness/" \
+  && cp "$HERE/Harness/bin/SRLTestHarness.dll" "$MODS_DIR/SRLTest_Harness/Assemblies/" \
+  && cp -R "$HERE/TestMods/SRLBreakTree" "$MODS_DIR/SRLTest_BreakTree" \
+  && cp -R "$HERE/TestMods/SRLTagTree" "$MODS_DIR/SRLTest_TagTree" \
+  && cp -R "$HERE/TestMods/SRLSubtree" "$MODS_DIR/SRLTest_Subtree" \
+  && cp -R "$HERE/TestMods/SRLWrapTree" "$MODS_DIR/SRLTest_WrapTree" \
+  && cp -R "$HERE/TestMods/SRLApiOther" "$MODS_DIR/SRLTest_ApiOther" \
+  && cp -R "$HERE/TestMods/SRLWideBed" "$MODS_DIR/SRLTest_WideBed" \
+  && cp -R "$HERE/TestMods/SRLGerman" "$MODS_DIR/SRLTest_German" \
+  && cp -R "$HERE/Languages" "$MODS_DIR/SRLTest_German/Languages"; }; then
+  echo "Could not copy the harness and the test mods into Mods." >&2
+  exit 2
+fi
+# The --with-mod mods, as SRLTest_Extra1 and on, each without its PublishedFileId.txt, so that the game takes it for a
+# local mod, and with every symbolic link in it followed, so that nothing done to the copy reaches the original.
+n=0
+while IFS= read -r dir; do
+  [ -n "$dir" ] || continue
+  n=$((n + 1))
+  if ! cp -RL "$dir" "$MODS_DIR/SRLTest_Extra$n" || ! rm -f "${MODS_DIR:?}/SRLTest_Extra$n/About/PublishedFileId.txt"; then
+    echo "Could not copy $dir into Mods/SRLTest_Extra$n." >&2
+    exit 2
+  fi
+done <<<"$extra_dirs"
 
 # A throwaway save-data folder: not full screen, muted, never paused, so the game runs on its own, in the given
 # language. 1280 x 800, the size of the window with --window and of what the game draws offscreen, screenshots
@@ -825,7 +1013,7 @@ write_mods_config() {
     echo '    <li>ludeon.rimworld</li>'
     for dlc in $DLCS; do
       case " $without " in *" $dlc "*) continue ;; esac
-      [ -d "$RIMWORLD_DIR/Data/$dlc" ] && echo "    <li>ludeon.rimworld.$(lower "$dlc")</li>"
+      [ -d "$DATA/$dlc" ] && echo "    <li>ludeon.rimworld.$(lower "$dlc")</li>"
     done
     for id in ${1//,/ }; do echo "    <li>$(lower "$id")</li>"; done
     echo '  </activeMods>'
@@ -847,7 +1035,7 @@ log_grep() { LC_ALL=C grep -a "$@"; }
 # Whether the DLC $1 is active in this run: installed and not left out with --without-dlc.
 dlc_active() {
   case " $without " in *" $1 "*) return 1 ;; esac
-  [ -d "$RIMWORLD_DIR/Data/$1" ]
+  [ -d "$DATA/$1" ]
 }
 
 # Error records a scenario expects, one per line, each as an extended regular expression for its first line without the
@@ -947,13 +1135,68 @@ check_error_records() {
   fi
 }
 
-# Starts the game for one scenario and waits for its result. Prints the checks. Returns 0 only when this launch wrote
-# the log, the game quit by itself with status 0, the scenario logged RESULT PASS and the log has no error records;
-# 3 when the harness skipped the scenario (RESULT SKIP, for a missing DLC), with the reason in $skip_reason; else 1.
+# The game's own list of the mods it runs, the last one in log $1, in load order, in lower case and comma-separated. It
+# logs one as it starts a new game ("Initializing new game with mods:") and as it loads a save ("Loading game from file
+# ... with mods:"), with a package ID on each line after it, as "  - <id>". Nothing until a whole list is in the log.
+game_mod_list() {
+  LC_ALL=C awk '
+    / with mods:\r?$/ { listing = 1; n = 0; next }
+    listing && /^  - / { id = substr($0, 5); sub(/\r$/, "", id); sub(/ \(incompatible version\)$/, "", id); ids[++n] = tolower(id); next }
+    listing { listing = 0; list = ""; for (i = 1; i <= n; i++) list = list (i > 1 ? "," : "") ids[i] }
+    END { if (list != "") print list }' "$1" 2>/dev/null
+}
+
+# The mods of $1 (comma-separated) that list $2, as game_mod_list gives it, lacks, separated by ", "; nothing when it
+# has them all.
+absent_from() {
+  local id absent=""
+  for id in ${1//,/ }; do
+    case ",$2," in *",$(lower "$id"),"*) ;; *) absent="$absent${absent:+, }$id" ;; esac
+  done
+  printf '%s' "$absent"
+}
+
+# How many error records log $1 has before the game logs its command line, which the engine does as it starts, before
+# any mod's code runs; 0 when the log has no command line. They fail the launch like any other, and outcomes.tsv also
+# counts them on their own, as Tools/Release/release.py asks.
+early_errors() {
+  LC_ALL=C awk '
+    /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9:.]+ +INFO \[Verse\] Command line arguments:/ { found = 1; exit }
+    /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9:.]+ +(ERROR|FATAL|CRITICAL) \[/ { n++ }
+    END { print found ? n + 0 : 0 }' "$1"
+}
+
+# The harness's checks in log $1: how many passed, a tab, then the names of those it skipped, separated by semicolons.
+# A check's line is "[SRLTEST] TEST <name> PASS: ...", or FAIL or SKIP; a name can have spaces in it.
+check_counts() {
+  LC_ALL=C awk '
+    {
+      i = index($0, "[SRLTEST] TEST ")
+      if (!i) next
+      line = substr($0, i + 15)
+      if (!match(line, / (PASS|FAIL|SKIP): /)) next
+      status = substr(line, RSTART + 1, 4)
+      if (status == "PASS") passed++
+      else if (status == "SKIP") skipped = skipped (skipped == "" ? "" : ";") substr(line, 1, RSTART - 1)
+    }
+    END { print passed + 0 "\t" skipped }' "$1"
+}
+
+# Starts the game for scenario $1 and waits for its result, keeping its log as player-$2.log. Prints the checks.
+# Returns 0 only when this launch wrote the log, reached its scenario, loaded this mod from its copy in Mods (or, in a
+# scenario without it, didn't load it), the game quit by itself with status 0, the scenario logged RESULT PASS and the
+# log has no error records but those it expects; 3 when the harness skipped the scenario (RESULT SKIP, for a missing
+# DLC), with the reason in $skip_reason; else 1. A launch that hasn't reached its scenario within START_TIMEOUT
+# seconds, or whose game lists the mods it runs without one it was given, is stopped then. Sets launch_started to yes
+# when the harness logged that it reached the scenario, launch_problems to what went wrong, and, for outcomes.tsv,
+# launch_checks, launch_early, launch_mods and launch_skipped.
 run_scenario() {
-  local scenario=$1 harness diag lang mods start run_id outcome status killed="" problems=""
-  local result="$RESULTS/player-$scenario.log" mod_arg=() window_arg=() game_env=() shown=$display
+  local scenario=$1 label=$2 harness diag lang mods start run_id outcome status killed="" problems="" stop_reason=""
+  local result="$RESULTS/player-$2.log" mod_arg=() window_arg=() game_env=() shown=$display reached="" listed absent
+  local counts start_line srl want
+  launch_started="" launch_problems="" launch_checks="" launch_early="" launch_mods="" launch_skipped=""
   read -r harness diag lang _ mods <<<"$(plan "$scenario")"
+  mods=$(with_extras "$mods")
   if [ "$display" = headless ]; then
     # A headless game never runs the UI's drawing code (OnGUI) and doesn't draw pawns. The settings and removal-prep
     # scenarios draw the settings page, and the yayo scenario reads what Yayo's Animation works out as pawns are drawn.
@@ -973,46 +1216,68 @@ run_scenario() {
     offscreen) game_env+=(WAYLITH_BACKEND=offscreen) ;;
     headless) window_arg=(-Headless) ;;
   esac
-  rm -f "$SETTINGS_FILE" "$result" "$MODS_CONFIG"
+  rm -f "${SETTINGS_FILE:?}" "${result:?}" "${MODS_CONFIG:?}"
   if [ "$diag" = on ]; then
     printf '<?xml version="1.0" encoding="utf-8"?>\n<SettingsBlock>\n\t<ModSettings Class="SameRoomLovin.SRL_Settings">\n\t\t<SRL_diagnostic_logging>True</SRL_diagnostic_logging>\n\t</ModSettings>\n</SettingsBlock>\n' >"$SETTINGS_FILE"
   fi
   write_prefs "$(language_folder "$lang")"
-  if [ "$lang" = German ]; then
-    [ ! -e "$GERMAN_DIR" ] || { echo "  FAIL: the deployed mod already has $GERMAN_DIR"; return 1; }
-    cp -R "$HERE/Languages/German" "$GERMAN_DIR" || return 1
+  # A package is tested only as it was made.
+  if [ -n "$package" ] && ! matches_inventory "$MODS_DIR/$SRL_FOLDER"; then
+    problems="the package's copy in Mods isn't as its inventory lists"
   fi
   if [ -n "$without" ]; then write_mods_config "$mods"; else mod_arg=(-mod="$mods"); fi
   start=$(date +%s)
   # A tag for this launch. The game writes its command line at the top of its log, so a log without the tag is an
   # earlier run's and never counts. The game ignores the argument. -srltestmods: the mods this run loads, which the
   # harness checks are all active before the scenario runs (SRLTestPrereq), as a mod can fail to load.
-  run_id="$scenario-$$-$start"
+  run_id="$label-$$-$start"
   # -NoCrashDialog: a crash ends the game instead of waiting for someone to close a dialog. env replaces itself with the
   # game, so $! is the game's own process.
   env "${game_env[@]}" "$GAME" -quicktest -NoCrashDialog ${window_arg[@]+"${window_arg[@]}"} -savedatafolder="$SAVEDATA" ${mod_arg[@]+"${mod_arg[@]}"} \
-    -srltest="$harness" -srltestrun="$run_id" -srltestmods="$mods" >"$RESULTS/stdout-$scenario.txt" 2>&1 &
+    -srltest="$harness" -srltestrun="$run_id" -srltestmods="$mods" >"$RESULTS/stdout-$label.txt" 2>&1 &
   GAME_PID=$!
   outcome="timed out"
+  # Until the harness logs that it reached the scenario, the launch is stopped as soon as it can't pass: when the game's
+  # own list of the mods it runs lacks one it was given, or when START_TIMEOUT has passed. Otherwise it would wait out
+  # TIMEOUT, and when the setup is wrong, as with a Mods folder the game doesn't read, so would every launch after it.
   while [ $(($(date +%s) - start)) -lt "$TIMEOUT" ]; do
     if ! kill -0 "$GAME_PID" 2>/dev/null; then outcome="game exited"; break; fi
-    if log_grep -qF -- "-srltestrun=$run_id" "$LOG" 2>/dev/null && log_grep -q "\[SRLTEST\] RESULT .*scenario=$harness" "$LOG"; then
-      outcome="result logged"; break
+    if log_grep -qF -- "-srltestrun=$run_id" "$LOG" 2>/dev/null; then
+      if log_grep -q "\[SRLTEST\] RESULT .*scenario=$harness" "$LOG"; then outcome="result logged"; break; fi
+      if [ -z "$reached" ]; then
+        if log_grep -qE "\[SRLTEST\] start scenario=$harness run=$run_id( |\$)" "$LOG"; then
+          reached=yes
+        else
+          listed=$(game_mod_list "$LOG")
+          absent=$(absent_from "$mods" "$listed")
+          if [ -n "$listed" ] && [ -n "$absent" ]; then stop_reason="the game loaded ${listed//,/, }, without $absent"; break; fi
+        fi
+      fi
+    fi
+    if [ -z "$reached" ] && [ $(($(date +%s) - start)) -ge "$START_TIMEOUT" ]; then
+      stop_reason="it hadn't reached its scenario within $START_TIMEOUT s"
+      break
     fi
     sleep 2
   done
-  # The harness quits the game itself; give it a moment, then make sure it is gone.
-  for _ in $(seq 1 15); do kill -0 "$GAME_PID" 2>/dev/null || break; sleep 1; done
-  if kill -0 "$GAME_PID" 2>/dev/null; then
-    killed=yes; kill "$GAME_PID"; sleep 3; kill -9 "$GAME_PID" 2>/dev/null
+  if [ -n "$stop_reason" ]; then
+    outcome="stopped early"
+    killed=yes; kill "$GAME_PID" 2>/dev/null; sleep 3; kill -9 "$GAME_PID" 2>/dev/null
+  else
+    # The harness quits the game itself; give it a moment, then make sure it is gone.
+    for _ in $(seq 1 15); do kill -0 "$GAME_PID" 2>/dev/null || break; sleep 1; done
+    if kill -0 "$GAME_PID" 2>/dev/null; then
+      killed=yes; kill "$GAME_PID"; sleep 3; kill -9 "$GAME_PID" 2>/dev/null
+    fi
   fi
   wait "$GAME_PID" 2>/dev/null
   status=$?
   GAME_PID=""
-  rm -rf "$GERMAN_DIR" "$MODS_CONFIG"
+  rm -f "${MODS_CONFIG:?}"
   echo "  $outcome after $(($(date +%s) - start)) s; $([ -n "$killed" ] && echo "the game didn't quit, so it was stopped" || echo "the game quit with status $status")"
-  if [ -n "$killed" ]; then problems="the game didn't quit by itself"
-  elif [ "$status" -ne 0 ]; then problems="the game quit with status $status"
+  if [ -n "$stop_reason" ]; then problems="${problems:+$problems; }stopped early, as $stop_reason"
+  elif [ -n "$killed" ]; then problems="${problems:+$problems; }the game didn't quit by itself"
+  elif [ "$status" -ne 0 ]; then problems="${problems:+$problems; }the game quit with status $status"
   fi
   if ! log_grep -qF -- "-srltestrun=$run_id" "$LOG" 2>/dev/null; then
     problems="${problems:+$problems; }no log from this launch"
@@ -1020,16 +1285,57 @@ run_scenario() {
     problems="${problems:+$problems; }could not copy the log"
   else
     log_grep -E '\[SRLTEST\] (TEST|RESULT)' "$result" | LC_ALL=C sed -E 's/^.*\[SRLTEST\] /  /' | LC_ALL=C cut -c1-300
+    launch_mods=$(game_mod_list "$result")
+    launch_early=$(early_errors "$result")
+    counts=$(check_counts "$result")
+    launch_checks=${counts%%$'\t'*}
+    launch_skipped=${counts#*$'\t'}
+    # The harness's line as it reached the scenario names the DLL of this mod the game loaded: the copy in Mods, by its
+    # path as given or with its links followed, or none in a scenario without this mod.
+    start_line=$(log_grep -oE "\[SRLTEST\] start scenario=$harness run=$run_id( .*)?\$" "$result" | tail -n 1 | tr -d '\r')
+    if [ -n "$start_line" ]; then
+      launch_started=yes
+      srl=""
+      case "$start_line" in *" srl="*) srl=${start_line#* srl=} ;; esac
+      case ",$mods," in
+        *",$SRL,"*) want="$MODS_DIR/$SRL_FOLDER/$SRL_DLL" ;;
+        *) want=none ;;
+      esac
+      if [ -z "$srl" ]; then
+        problems="${problems:+$problems; }the harness didn't say where this mod was loaded from"
+      elif [ "$srl" != "$want" ] && { [ "$want" = none ] || [ "$srl" != "$MODS_REAL/$SRL_FOLDER/$SRL_DLL" ]; }; then
+        problems="${problems:+$problems; }this mod was loaded from $srl, not $want"
+      fi
+    elif [ -z "$stop_reason" ]; then
+      problems="${problems:+$problems; }the harness never logged that it reached the scenario"
+    fi
     skip_reason=$(log_grep -m1 "\[SRLTEST\] RESULT SKIP scenario=$harness : " "$result" | LC_ALL=C sed -E 's/^.*\[SRLTEST\] RESULT SKIP scenario=[^ ]+ : //')
     # A skipped scenario says so before it does anything, so what else is in the log doesn't count.
-    if [ -n "$skip_reason" ] && [ -z "$problems" ]; then return 3; fi
+    if [ -n "$skip_reason" ] && [ -z "$problems" ]; then
+      launch_problems=$skip_reason
+      return 3
+    fi
     log_grep -q "\[SRLTEST\] RESULT PASS .*scenario=$harness" "$result" || problems="${problems:+$problems; }no RESULT PASS"
     # The prerequisite check fails a run whose mods didn't all load, whatever the scenario logs after it.
     ! log_grep -q "\[SRLTEST\] RESULT FAIL .*scenario=$harness" "$result" || problems="${problems:+$problems; }RESULT FAIL"
-    check_error_records "$scenario" "$result"
-    [ -z "$error_summary" ] || problems="${problems:+$problems; }$error_summary"
+    # A launch stopped early fails anyway, and the game logs errors as it is stopped, which tell nothing.
+    if [ -z "$stop_reason" ]; then
+      check_error_records "$scenario" "$result"
+      [ -z "$error_summary" ] || problems="${problems:+$problems; }$error_summary"
+    fi
   fi
+  launch_problems=$problems
   [ -z "$problems" ] || { echo "  FAIL: $problems"; return 1; }
+}
+
+# One line of outcomes.tsv, with the fields given; a tab or a line break in a field becomes a space.
+outcome_line() {
+  local field line="" sep=""
+  for field in "$@"; do
+    line="$line$sep$(printf '%s' "$field" | tr '\t\r\n' '   ')"
+    sep=$'\t'
+  done
+  printf '%s\n' "$line" >>"$OUTCOMES"
 }
 
 [ "$display" != offscreen ] || echo "The game draws offscreen, with no window; add --window to watch it."
@@ -1037,70 +1343,129 @@ summary=""
 failed=0
 # How many scenarios ran, passing or failing: a run where every one was skipped tested nothing, and fails.
 ran=0
-# " removal=PASS removal-prep=SKIPPED ": how each scenario that makes a save for a load scenario did in this run.
-made=" "
-for scenario in $scenarios; do
-  echo "=== $scenario"
-  case "$scenario" in
-    removal | removal-prep)
-      # A fresh save for the load scenario, never one left by an earlier run.
-      rm -f "$SAVEDATA/Saves/srltest-$scenario.rws" "$SAVEDATA/srltest-$scenario.txt" ;;
-  esac
-  maker=$(save_maker "$scenario")
-  if [ -n "$maker" ]; then
-    case "$made" in
-      *" $maker=PASS "*) ;;
-      *" $maker=SKIPPED "*)
-        echo "  skipped: needs the $maker scenario's save, and $maker was skipped"
-        summary="$summary$scenario SKIPPED: needs the $maker scenario's save\n"
-        continue ;;
-      *)
-        echo "  FAIL: needs the $maker scenario to pass earlier in this run"
-        summary="$summary$scenario FAIL\n"
-        failed=1
-        continue ;;
-    esac
+# Whether a launch of this run has reached its scenario, which shows that the game loads the mods from MODS_DIR.
+test_mod_started=""
+# A line per launch, and per scenario or configuration not run, for Tools/Release/release.py, whose RELEASE.md says
+# what each field holds. A configuration not run has * as its scenario.
+OUTCOMES="$RESULTS/outcomes.tsv"
+printf 'config\tscenario\toutcome\tchecks\tearly_errors\tmods\tskipped\tproblems\n' >"$OUTCOMES" || exit 2
+for config in $configs; do
+  prefix=""
+  if [ "$config" != default ]; then
+    prefix="$config: "
+    on=$(config_dlcs "$config")
+    missing=""
+    for dlc in $on; do [ -d "$DATA/$dlc" ] || missing="$missing $dlc"; done
+    # A configuration asked for but not run fails the run, which would test less than it was asked to.
+    if [ -n "$missing" ]; then
+      echo "=== $config: not run, as these DLCs aren't installed:$missing"
+      summary="$summary$config: NOT RUN (not installed:$missing)\n"
+      outcome_line "$config" "*" "NOT RUN" "" "" "" "" "not installed:$missing"
+      failed=1
+      continue
+    fi
+    without=""
+    for dlc in $DLCS; do
+      case " $on " in *" $dlc "*) ;; *) without="$without $dlc" ;; esac
+    done
+    echo "=== configuration $config (DLCs: ${on:-none})"
   fi
-  missing=""
-  read -r _ _ _ dlcs mods <<<"$(plan "$scenario")"
-  for dlc in ${dlcs//,/ }; do
-    [ "$dlc" = - ] && continue
-    case " $without " in
-      *" $dlc "*) missing="$missing the $dlc DLC (left out with --without-dlc)" ;;
-      *) [ -d "$RIMWORLD_DIR/Data/$dlc" ] || missing="$missing the $dlc DLC (not installed)" ;;
+  # " removal=PASS removal-prep=SKIPPED ": how each scenario that makes a save for a load scenario did in this
+  # configuration.
+  made=" "
+  for scenario in $scenarios; do
+    label=$scenario
+    [ "$config" = default ] || label="$config-$scenario"
+    echo "=== $prefix$scenario"
+    case "$scenario" in
+      removal | removal-prep)
+        # A fresh save for the load scenario, never one left by an earlier run.
+        rm -f "${SAVEDATA:?}/Saves/srltest-$scenario.rws" "${SAVEDATA:?}/srltest-$scenario.txt" ;;
     esac
-  done
-  for id in ${mods//,/ }; do
-    read -r item folder <<<"$(workshop_item "$id")"
-    [ -n "${item:-}" ] || continue
-    if [ ! -d "$WORKSHOP_DIR/$item" ]; then
-      missing="$missing $id (Workshop $item)"
-    elif [ ! -d "$MODS_DIR/$folder" ]; then
-      # A copy without PublishedFileId.txt: -mod= loads only mods in the Mods folder. -H follows a symbolic link
-      # given as the item itself.
-      cp -RH "$WORKSHOP_DIR/$item" "$MODS_DIR/$folder" && rm -f "$MODS_DIR/$folder/About/PublishedFileId.txt"
+    skipped=""
+    maker=$(save_maker "$scenario")
+    if [ -n "$maker" ]; then
+      case "$made" in
+        *" $maker=PASS "*) ;;
+        *" $maker=SKIPPED "*) skipped="needs the $maker scenario's save, and $maker was skipped" ;;
+        *)
+          echo "  FAIL: needs the $maker scenario to pass earlier in this run"
+          summary="$summary$prefix$scenario FAIL\n"
+          outcome_line "$config" "$scenario" FAILED "" "" "" "" "needs the $maker scenario to pass earlier in this run"
+          failed=1
+          continue ;;
+      esac
+    fi
+    if [ -z "$skipped" ]; then
+      missing=""
+      read -r _ _ _ dlcs mods <<<"$(plan "$scenario")"
+      for dlc in ${dlcs//,/ }; do
+        [ "$dlc" = - ] && continue
+        case " $without " in
+          *" $dlc "*)
+            if [ "$config" = default ]; then missing="$missing the $dlc DLC (left out with --without-dlc)"
+            else missing="$missing the $dlc DLC (not in the $config configuration)"; fi ;;
+          *) [ -d "$DATA/$dlc" ] || missing="$missing the $dlc DLC (not installed)" ;;
+        esac
+      done
+      for id in ${mods//,/ }; do
+        read -r item folder <<<"$(workshop_item "$id")"
+        [ -n "${item:-}" ] || continue
+        from="$WORKSHOP_DIR/$item" where="Workshop $item"
+        [ "$id" != brrainz.harmony ] || { from=$HARMONY_DIR; where=$HARMONY_DIR; }
+        if [ ! -d "$from" ]; then
+          missing="$missing $id ($where)"
+        elif [ ! -d "$MODS_DIR/$folder" ]; then
+          # A copy without PublishedFileId.txt: -mod= loads only mods in the Mods folder. -H follows a symbolic link
+          # given as the item itself.
+          cp -RH "$from" "$MODS_DIR/$folder" && rm -f "${MODS_DIR:?}/${folder:?}/About/PublishedFileId.txt"
+        fi
+      done
+      [ -z "$missing" ] || skipped="needs$missing"
+    fi
+    if [ -n "$skipped" ]; then
+      echo "  skipped: $skipped"
+      summary="$summary$prefix$scenario SKIPPED: $skipped\n"
+      outcome_line "$config" "$scenario" SKIPPED "" "" "" "" "$skipped"
+      made="$made$scenario=SKIPPED "
+      # A package is tested for a release, which needs every scenario.
+      [ -z "$package" ] || failed=1
+      continue
+    fi
+    skip_reason=""
+    run_scenario "$scenario" "$label"
+    case $? in
+      0)
+        summary="$summary$prefix$scenario PASS\n"; result=PASS; ran=$((ran + 1))
+        outcome_line "$config" "$scenario" PASSED "$launch_checks" "$launch_early" "$launch_mods" "$launch_skipped" "" ;;
+      3)
+        echo "  skipped by the harness: $skip_reason"
+        summary="$summary$prefix$scenario SKIPPED: $skip_reason\n"; result=SKIPPED
+        outcome_line "$config" "$scenario" SKIPPED "$launch_checks" "$launch_early" "$launch_mods" "$launch_skipped" "$skip_reason"
+        [ -z "$package" ] || failed=1 ;;
+      *)
+        summary="$summary$prefix$scenario FAIL\n"
+        failed=1; result=FAIL; ran=$((ran + 1))
+        outcome_line "$config" "$scenario" FAILED "$launch_checks" "$launch_early" "$launch_mods" "$launch_skipped" "$launch_problems" ;;
+    esac
+    made="$made$scenario=$result "
+    # Until a launch has reached its scenario, one that doesn't shows a setup the game can't run the tests with, as
+    # when it reads another Mods folder than MODS_DIR, and every later launch would fail the same way: stop here.
+    if [ -n "$launch_started" ]; then
+      test_mod_started=yes
+    elif [ -z "$test_mod_started" ]; then
+      echo "=== summary (logs in $RESULTS)"
+      printf '%b' "$summary" | sed 's/^/  /'
+      echo "The harness didn't reach its scenario in the run's first launch, so the run stopped there: later launches would fail the same way. Check that the game loads mods from $MODS_DIR, as RimWorld 1.7.5041 and later do; this launch's log is $RESULTS/player-$label.log." >&2
+      exit 2
     fi
   done
-  if [ -n "$missing" ]; then
-    echo "  skipped: needs$missing"
-    summary="$summary$scenario SKIPPED: needs$missing\n"
-    made="$made$scenario=SKIPPED "
-    continue
-  fi
-  skip_reason=""
-  run_scenario "$scenario"
-  case $? in
-    0) summary="$summary$scenario PASS\n"; result=PASS; ran=$((ran + 1)) ;;
-    3)
-      echo "  skipped by the harness: $skip_reason"
-      summary="$summary$scenario SKIPPED: $skip_reason\n"; result=SKIPPED ;;
-    *)
-      summary="$summary$scenario FAIL\n"
-      failed=1; result=FAIL; ran=$((ran + 1)) ;;
-  esac
-  made="$made$scenario=$result "
 done
 
+if [ -n "$package" ] && ! matches_inventory "$MODS_DIR/$SRL_FOLDER"; then
+  summary="${summary}FAIL: after the last launch, the package's copy in Mods wasn't as its inventory lists\n"
+  failed=1
+fi
 if [ "$ran" -eq 0 ]; then
   summary="${summary}FAIL: no scenario ran, so this run tested nothing\n"
   failed=1

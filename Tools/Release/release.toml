@@ -1,0 +1,110 @@
+# Same Room Lovin' (Continued)'s release settings, which release.py reads from the commit it checks.
+# RELEASE.md here describes each one.
+
+[mod]
+folder = "Same Room Lovin"
+# The download's one top folder and the start of the ZIP's name: the folder name
+# the deploy gives the mod in Mods.
+package = "SameRoomLovin-Continued"
+package_id = "githubcreaker.SameRoomLovin"
+# The Workshop item each release updates, as About/PublishedFileId.txt names it.
+workshop_id = "3852634194"
+
+# Every file the mod ships, as paths in its folder. A file added to the folder
+# fails the check until it is reviewed and listed here, so that nothing ships,
+# or is left out of the download, unseen.
+files = [
+    "1.7/Assemblies/SameRoomLovin.dll",
+    "1.7/Defs/JobDefs/Jobs_SRL.xml",
+    "1.7/Patches/ThinkTree_Lovin.xml",
+    "About/About.xml",
+    "About/Preview.png",
+    "Languages/English/Keyed/SameRoomLovin.xml",
+    "LICENSE",
+]
+
+# The repository's LICENSE, copied into the mod's folder so that the download holds it.
+[mod.copies]
+"LICENSE" = "LICENSE"
+
+# What the game reads from About.xml about the game and other mods, for every
+# supported version, as reviewed. A change, also one made only for one version
+# with a <...ByVersion> element, fails the check until it is reviewed and made
+# here too.
+[mod.declarations]
+supportedVersions = ["1.7"]
+loadAfter = ["LovelyDovey.Sex.WithEuterpe", "brrainz.harmony"]
+incompatibleWith = ["marximus.SameRoomLovin"]
+
+[release]
+changelog = "changelog.md"
+tag = "v{version}"
+lint = [
+    ["rumdl", "check", "."],
+    ["{python}", "-I", ".vale/lint.py"],
+]
+# What a release needs that no tool checks, listed for whoever publishes it.
+manual_checks = [
+    "The preview image, About/Preview.png, reads well at the size the Workshop and the game's mod list show it.",
+    "The changelog's entry for this version says what changes for players, whether existing saves need attention, and any new requirement or incompatibility.",
+    "The Steam Workshop description matches About.xml's: an upload doesn't change it, so paste it by hand when About.xml's has changed.",
+]
+
+[build]
+project = "Source/rimworld-same-room-lovin/rimworld-same-room-lovin.csproj"
+dll = "1.7/Assemblies/SameRoomLovin.dll"
+command = [
+    "dotnet", "build", "Source/rimworld-same-room-lovin", "-c", "Release",
+    "--disable-build-servers", "--no-incremental", "-warnaserror", "-nologo",
+    "-p:DeployToRimWorld=false",
+    "-p:RimWorldManagedDir={managed}/",
+    "-p:HarmonyAssembly={harmony}/1.7/Assemblies/0Harmony.dll",
+]
+
+# No [translations]: its check takes every string in the code that starts with the key prefix for a key, and this
+# mod's class names and saved settings start with SRL_, as its keys do. The XML check still checks the language files.
+
+[tests]
+# Tests/InGame/run.sh keeps RELEASE.md's contract for a test runner: see "Testing a release's download" in
+# Tests/InGame/README.md.
+runner = ["bash", "Tests/InGame/run.sh"]
+scenarios = [
+    "single", "group", "fixes", "departures", "scale", "chance", "settings", "german", "compat", "reservations",
+    "ideology", "brokentree", "tagtree", "subtree", "wraptree", "api", "rotr", "intimacy", "wbr", "brokensetup",
+    "reload", "reload-rotr", "reload-intimacy", "reload-wbr", "highmate", "highmate-approaches", "highmate-intimacy",
+    "charmweavers", "yayo", "threeinabed", "widebed", "polyamory", "allmods", "removal", "removal-load",
+    "removal-prep", "removal-prep-load",
+]
+# They load a save made with this mod into a game without it.
+without_mod = ["removal-load", "removal-prep-load"]
+# The test mods, and Harmony and the other lovin' mods, from the Steam Workshop, which the scenarios load themselves.
+runner_mods = [
+    "srltest.harness", "srltest.apiother", "srltest.breaktree", "srltest.german", "srltest.subtree", "srltest.tagtree",
+    "srltest.widebed", "srltest.wraptree",
+    "brrainz.harmony", "telardo.RomanceOnTheRim", "LovelyDovey.Sex.WithEuterpe", "divineDerivative.Romance",
+    "OskarPotocki.VanillaFactionsExpanded.Core", "vanillaracesexpanded.highmate", "ReSplice.XOTR.Charmweavers",
+    "com.yayo.yayoAni.continued", "ToumanLin.ThreeInABed", "Meltup.PolyamoryBeds.Vanilla",
+]
+
+# A release is tested with every expansion. Without one, the scenarios that need it are skipped whole, and a release
+# needs each scenario to pass, so "core" is for runs by hand (Tests/InGame/run.sh --config core).
+[tests.configs]
+all = ["Royalty", "Ideology", "Biotech", "Anomaly", "Odyssey"]
+core = []
+
+# The checks skipped without an expansion, in fixes, departures and reservations.
+[tests.skips]
+"bug5-pregnancy" = { expansion = "Biotech" }
+"bug6-cooldown" = { expansion = "Anomaly" }
+"slave-partner" = { expansion = "Ideology" }
+"no-bond-with-non-member" = { expansion = "Biotech" }
+"departed-member-no-bond" = { expansion = "Biotech" }
+"pair-event-starter-left" = { expansion = "Biotech" }
+"pair-event-partner-left" = { expansion = "Biotech" }
+"no-bond-before-arrival" = { expansion = "Biotech" }
+"no-bond-if-never-arrived" = { expansion = "Biotech" }
+"bond-on-arrival" = { expansion = "Biotech" }
+
+[[tests.groups]]
+name = "baseline"
+configs = ["all"]

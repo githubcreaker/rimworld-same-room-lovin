@@ -1,6 +1,19 @@
 # Changelog
 
-## v1.5.2 - The lovin' chance counts only lovers who can have lovin' now, and group lovin' keeps its outcome setting
+What each version changes, newest first. Each heading is the version in `Same Room Lovin/About/About.xml`.
+
+## 1.5.3
+
+Rebuilt for RimWorld 1.7.5041, which moves the Mods folder on macOS.
+
+- rebuilt against RimWorld 1.7.5041. Nothing changes in play.
+- on macOS, RimWorld 1.7.5041 keeps its local Mods folder inside `RimWorld.app`, in the game's folder, and no longer reads the `Mods` folder next to it. A copy of this mod installed by hand there no longer loads, so move it into `RimWorld.app/Mods`. Workshop subscriptions aren't affected.
+- the preview image's file is now named `About/Preview.png`, as the game looks for it, so it shows in the mod list where file names are case-sensitive, as on Linux.
+- releases are now made with a release check (`Tools/Release`), which builds the download from a commit and runs the in-game tests on exactly its files. The in-game tests run with RimWorld 1.7.5041's folders, stop a launch early when the game didn't load a mod it was given or never reached its scenario, and can run on a release's download.
+
+## 1.5.2
+
+The lovin' chance counts only lovers who can have lovin' now, and group lovin' keeps its outcome setting.
 
 - a pawn's hourly lovin' chance now counts only the lovers in its room who can have lovin' now, as the average of their chances, and the partner for lovin' as a pair is picked in proportion to each one's chance. Before, the chance was always the one with the first lover the room search found, even a lover on cooldown, reserved, or ruled out by another mod, and the partner was then picked with equal odds among those who could have lovin'. A pawn whose first lover was on cooldown rolled with that lover's chance and had lovin' with another, and a lover with a much better chance was picked no more often than one with a poor chance. Each lover's chance counts up to 100% an hour, as the game's own roll comes up every hour when the mean time between lovin' is under an hour, as it can be with Royalty's psychic love. More lovers in the room still don't make lovin' more frequent, and with none who can have lovin' now there is no roll. This changes how often some pawns with several lovers in the room have lovin'. Other mods' partner checks through this mod's API are now also asked each hour, for each lover in the room
 - diagnostic logging's hourly room check names the lovers in the room who can't start lovin' now and why, and gives the chance with the others. It is logged again when who they are changes, not when only the time left on a cooldown does. Before, with every lover on cooldown, the check still gave a chance, and why no lovin' came of it was logged only when the roll came up
@@ -8,7 +21,9 @@
 - diagnostic logging gives the distance to a lover's bed outdoors that is too far away to two decimals, so a bed just past the outdoor-beds setting's limit no longer reads as being at the limit (6.08 cells away where 6 are allowed, not 6).
 - tested in-game: the Ideology scenario changes the setting while a group goes on, and the scenario that saves and loads during lovin' loads its group under another setting. The settings scenario checks the distance each outdoor limit's message gives. A new scenario gives a pawn two lovers, with three times the chance of lovin' with one as with the other, and checks the hourly chance with either lover on cooldown, both and neither, the partner picked over 2,000 tries, and the room check's log line, then with means of half an hour and 2 hours between lovin', where each lover's chance stops at 100% (8 checks). The scenarios for Three in a Bed and Polyamory Beds turn on the game's debug setting for always lovin' while they check that each lover gets chosen, so every lover has the same chance, as one with a poor chance could otherwise be left out of all 300 tries.
 
-## v1.5.1 - A hooked mod that fails to set up no longer stops this mod's lovin'
+## 1.5.1
+
+A hooked mod that fails to set up no longer stops this mod's lovin'.
 
 - each lovin' mod this mod hooks into (Romance On The Rim, Intimacy, Way Better Romance and the Vanilla Expanded Framework's lovin' approaches) is now set up on its own at startup. If setting one up fails in a way this mod doesn't foresee, as an update of that mod could make it, only that mod's hooks are turned off, with a warning in the log and a line in the diagnostic report saying so. The other mods' hooks and this mod's own lovin' work as usual. A method missing from another mod was already handled, one hook at a time. Before, anything else going wrong there kept every hook from loading, and lovin' of every kind failed with an error, in separate beds and groups as it started and in a shared bed as it was chosen
 - the diagnostic report is logged as a warning when it says a lovin' approach's duration factor is ignored, or that the mod uses its own copy of the lovin' cooldown because vanilla's couldn't be used, which mods that hook vanilla's don't reach. That is how it is logged for the other problems it reports. Before, it was logged as a plain message, though its text pointed to the warning earlier in the log. If Intimacy's amount for its need from lovin' can't be found, a warning and the report now say so, and that the usual 20% is used
@@ -19,7 +34,9 @@
 - tested in-game: a new scenario makes this mod's setup of its Romance On The Rim hook throw at startup, with Way Better Romance loaded too. It checks for one warning, the report's lines for both mods, Way Better Romance's rule for asexual pawns, and lovin' in separate beds to the end with no errors (6 checks). The setup throws once it has bound the hook, so a build that lets the failure through fails it, and so does one that catches it but leaves the hook on. The nine scenarios that cover group lovin' pass on the reorganized code. The Charmweavers scenario checks that the report turns to a warning with a broken duration factor, and another scenario that it does when vanilla's lovin' cooldown can't be used. The scenario with every supported mod loaded at once no longer fails now and then when Way Better Romance gave a test pawn a new asexual trait after the test cleared the old one
 - the in-game test script shows the whole settings window in its screenshots, at a UI scale of 1 with no learning helper, where a Retina display cut it off. It builds the mod and the test harness against the game and the Harmony copy it tests with, takes relative paths for its folders, and stops before changing anything when the tests' folder has a "=" in its path, which would make the game use the player's own save data
 
-## v1.5.0 - Settings for how ideoligions limit and penalize this mod's lovin', and safe removal from a game in progress
+## 1.5.0
+
+Settings for how ideoligions limit and penalize this mod's lovin', and safe removal from a game in progress.
 
 - a new Ideoligions setting, shown and in effect only while Ideology is active, decides whether ideoligions limit lovin' in separate beds and groups. Vanilla's lovin' needs a shared bed, which the game allows only when both ideoligions do; this mod's lovin' didn't check that:
   - ignore them (the default): lovin' with any lover in the room, with their precepts' penalties afterward, as before
@@ -66,7 +83,9 @@
 - tested in-game with Three in a Bed: a new scenario with 18 checks on lovin' in its beds with an extra sleeper, with the first lover on cooldown, ruled out by another mod or given no lovin' chance, with stand-in patches on vanilla's job giver that stop the starting pawn's lovin', stop the job with the chosen lover, or give a job with another lover, also with a stand-in patch on the bed's list of occupants and for a pawn this mod is asked about from within such a patch, and with vanilla's lovin' and group lovin' in such a bed. Another scenario with 10 checks runs without Harmony, in a test mod's bed three spots wide, and one with 12 checks runs with Polyamory Beds, in its beds for four and five, with the chosen lover past two others in the bed and group lovin' of five. The build before this change fails 11, 4 and 5 of their checks, and builds without each part of the change fail only their own checks. The scenario with every supported mod loaded at once loads Three in a Bed and Polyamory Beds too
 - tested in-game: the reservations scenario checks that a group turned to lovin' as a pair as it starts leaves no lie-down job queued; the build before this change fails only that check
 
-## v1.4.1 - Group lovin' holds its partners and beds, and checks them again as it starts
+## 1.4.1
+
+Group lovin' holds its partners and beds, and checks them again as it starts.
 
 - group lovin' holds its partners and beds as vanilla's lovin' holds them for a pair:
   - a partner who leaves the group is let go at once, so others can rescue, tend or feed them; before, the starter held them until the group ended, up to about an in-game hour
@@ -84,7 +103,9 @@
 - About.xml's mod notes say that Charmweavers' thralls get their own lovin' memory only from lovin' in a shared bed, as the README and compatibility.md already did
 - tested in-game: a new scenario with 29 checks on reservations and on starting group lovin', which earlier builds fail where each fix applies; every other scenario passes, including the ones with other lovin' mods
 
-## v1.4.0 - The Vanilla Expanded Framework's lovin' approaches in all lovin'
+## 1.4.0
+
+The Vanilla Expanded Framework's lovin' approaches in all lovin'.
 
 - lovin' approaches from the Vanilla Expanded Framework (`OskarPotocki.VanillaFactionsExpanded.Core`), which other mods add, now apply to this mod's lovin' in separate beds and groups too, as the framework applies them to vanilla's lovin'. Examples are ReSplice: Charmweavers' lovin' for hemogen and Vanilla Races Expanded - Highmate's lovin' for pleasure and psychic conception:
   - how long lovin' lasts: as long as the approach's duration factor says (Highmate's lovin' for pleasure, 25% longer); a group takes the longest among the starter's partners
@@ -99,7 +120,9 @@
 - for mod authors: `SRL_LovePartnerRelationUtility.FindPartnersInMyRoom`, which was public but never part of the API, is now internal. `GetPartnersInMyRoom(Pawn)` stays public with the same signature, and the README now says that only `SameRoomLovinAPI` is supported
 - tested in-game with Yayo's Animation (Continued), which animates only lovers sharing a bed and leaves lovers in separate beds and groups lying still, as they do without it, and with Highmate's lovin' approaches, also with Intimacy, which then makes the pregnancy roll (see compatibility.md)
 
-## v1.3.0 - Works with Way Better Romance, and an API for other mods
+## 1.3.0
+
+Works with Way Better Romance, and an API for other mods.
 
 - works with Way Better Romance (`divineDerivative.Romance`). Its patches on vanilla's lovin' job giver keep asexual pawns from starting lovin' and leave sex-repulsed partners out; while it is active, this mod's own lovin' (separate beds and groups) follows the same rules:
   - asexual pawns don't start lovin'; an asexual lover who isn't sex-repulsed can still be asked
@@ -117,7 +140,9 @@
 - this mod's own hooks into Romance On The Rim, Intimacy and Way Better Romance now use the API, ahead of other mods' registrations, which are asked in the mods' load order (RimWorld runs mods' startup code in no set order)
 - diagnostic logging: the report lists the mods using the API and what each registered, with any callback turned off (the report is then a warning); messages name the owner of a check that rules a pawn out, and the mods whose end-of-lovin' callbacks ran or that took the pregnancy roll
 
-## v1.2.0 - Works with Intimacy - Friends n' Lovers
+## 1.2.0
+
+Works with Intimacy - Friends n' Lovers.
 
 - works with Intimacy - Friends n' Lovers (`LovelyDovey.Sex.WithEuterpe`), which replaces vanilla's lovin' with its own. While it is active:
   - lovers sharing a bed get this mod's own lovin' job instead of vanilla's, which would give them nothing of Intimacy's
@@ -128,12 +153,16 @@
 - loads after Intimacy (About.xml `loadAfter`). Loaded before it, Intimacy's patch can't find vanilla's lovin' job giver to remove, because this mod has already replaced it, and logs an error at startup
 - diagnostic logging: the report lists each hook into other lovin' mods and whether it works; outcome messages give Intimacy's need before and after, and the result of its pregnancy roll
 
-## v1.1.1 - Romance On The Rim's Romance need for every lovin'
+## 1.1.1
+
+Romance On The Rim's Romance need for every lovin'.
 
 - lovin' between separate beds and group lovin' now raise Romance On The Rim's Romance need, by 0.5 once per lovin' for each pawn, as Romance On The Rim's own patch does for vanilla's lovin'; lovers sharing a bed still get it from Romance On The Rim itself. This mod calls Romance On The Rim's own method by reflection, so it needs no dependency and does nothing while that mod isn't active; if the method is missing or fails, it logs a warning and turns the hook off. Tested in-game with Romance On The Rim 1.6.1.0
 - diagnostic logging: the report says whether the Romance On The Rim hook is in use, and outcome messages give each pawn's Romance need before and after
 
-## v1.1.0 - RimWorld 1.7 Update
+## 1.1.0
+
+RimWorld 1.7 Update.
 
 ### Now a separate mod: Same Room Lovin' (Continued)
 
@@ -172,13 +201,13 @@
 - "Diagnostic logging" (off by default), for reporting problems: writes what the mod decides to the game's log, on lines starting with [Same Room Lovin']. A report at startup, and when the setting is turned on, gives the mod's version and settings, whether its lovin' is in the Humanlike think tree, directly or through a subtree (flagging a mod that replaced it), the lovin' jobs, every mod's Harmony patches on lovin' code, and the mod list. While it is on, the log also says which lovers each pawn in bed could have lovin' with, why others are ruled out, and the chance to start (only when that changes: the chance when it appears, drops to none or moves by more than a quarter), why lovin' does or doesn't start, and how it ends, with the cooldown and pregnancy result. A group's outcomes come as one message per member, so a group of 8 writes 17 messages when it ends rather than 65
 - partners in beds outdoors are now found from the map's list of beds instead of by going through every thing on the outdoor ground
 
-## Earlier versions
+## 1.0.2
 
-Released by MarximusMaximus as Same Room Lovin' (marximus.SameRoomLovin). The last of them, v1.0.3, has no entry of its own.
+This version and those below were released by MarximusMaximus as Same Room Lovin' (marximus.SameRoomLovin). The last of them, 1.0.3, has no entry of its own.
 
-### v1.0.2 - RimWorld 1.6 Update
+RimWorld 1.6 Update.
 
-#### Changes
+### Changes
 
 - renamed GitHub repo
 - made multi-version compatible
@@ -186,9 +215,11 @@ Released by MarximusMaximus as Same Room Lovin' (marximus.SameRoomLovin). The la
 - updated URLs
 - update license
 
-### v1.0.1 - RimWorld 1.5 Update
+## 1.0.1
 
-#### Changes
+RimWorld 1.5 Update.
+
+### Changes
 
 - Recompiled/repackaged for 1.5. (If the OG updates, let me know so I can remove this one.)
 - Modified solution file for easier maintenance of other files.

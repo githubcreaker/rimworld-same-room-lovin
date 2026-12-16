@@ -5,7 +5,7 @@ Also lovin' with single beds.
 
 This is an update of Same Room Lovin' for RimWorld 1.7. The previous version, "Same Room Lovin' (1.5, 1.6)" by MarximusMaximus (`marximus.SameRoomLovin`, last released as v1.0.3), hasn't been updated for 1.7. Version 1.1.0 carries it on with bug fixes and new settings. The new settings default to the old behavior.
 
-- Version: 1.5.2, for RimWorld 1.7
+- Version: 1.5.3, for RimWorld 1.7
 - Package ID: `githubcreaker.SameRoomLovin`
 - Source: <https://github.com/githubcreaker/rimworld-same-room-lovin>
 - Steam Workshop: <https://steamcommunity.com/sharedfiles/filedetails/?id=3852634194>
@@ -231,7 +231,7 @@ To build and also copy the mod into RimWorld's `Mods` folder, ready to test or u
 dotnet build Source/rimworld-same-room-lovin -c Release -p:DeployToRimWorld=true
 ```
 
-This mirrors what's in the `Same Room Lovin` folder, and `LICENSE`, into `Mods/SameRoomLovin-Continued`, and deletes any other files in that folder, so it holds only the mod's files. On macOS it finds the `Mods` folder in the default Steam install. Anywhere else, pass it:
+This mirrors what's in the `Same Room Lovin` folder into `Mods/SameRoomLovin-Continued`, and deletes any other files in that folder, so it holds only the mod's files. On macOS it finds the `Mods` folder in the default Steam install, which from RimWorld 1.7.5041 is inside `RimWorld.app`: `RimWorld.app/Mods` in the game's folder. Anywhere else, pass it:
 
 ```bash
 dotnet build Source/rimworld-same-room-lovin -c Release -p:DeployToRimWorld=true -p:RimWorldModsDir="/path/to/RimWorld/Mods"
@@ -265,9 +265,9 @@ They check that each misspelling in the fixtures (`.vale/tests/fixtures`) is rep
 
 ## Publishing to the Steam Workshop
 
-RimWorld uploads only mods in its local `Mods` folder, from the Mods screen with Development mode on and Steam running.
+RimWorld uploads only mods in its local `Mods` folder (on macOS, `RimWorld.app/Mods` in the game's folder), from the Mods screen with Development mode on and Steam running.
 
-1. Deploy the mod (see [Deploying to RimWorld's Mods folder](#deploying-to-rimworlds-mods-folder)). To do it by hand instead, copy what's in the `Same Room Lovin` folder, and `LICENSE`, into a new folder in RimWorld's `Mods` folder.
+1. Deploy the mod (see [Deploying to RimWorld's Mods folder](#deploying-to-rimworlds-mods-folder)). To do it by hand instead, copy what's in the `Same Room Lovin` folder into a new folder in RimWorld's `Mods` folder.
 2. In RimWorld, turn on Development mode (Options), open Mods, select the mod and press **Upload to Steam Workshop**, or **Update on Steam Workshop** once the mod has a Workshop ID, as this one does.
 3. The first upload creates the Workshop item and writes its ID to `About/PublishedFileId.txt` in that folder. The next deploy copies it back into this repository's `Same Room Lovin/About` folder, with a warning; commit it, so that later uploads update the same item. (After a copy by hand, copy the file back yourself.) This mod's ID is already there, so uploads update its Workshop item.
 4. Uploading again updates the mod's files and its title, but not the Workshop description. After changing the description in `Same Room Lovin/About/About.xml`, paste it into the Workshop page by hand.
@@ -276,31 +276,55 @@ Once you subscribe to the Workshop item, the game sees two copies with the same 
 
 ## Releasing a new version
 
-A release has a changelog entry, a git tag, a GitHub release with the mod as a zip, and an upload to the Steam Workshop. For version 1.6.0, the steps are:
+A release has a changelog entry, a git tag, a GitHub release with the mod as a zip, and an upload to the Steam Workshop. `Tools/Release/release.py` builds the zip from a commit and runs the in-game tests on exactly its files, so the files players get are the ones that were tested. [Tools/Release/RELEASE.md](Tools/Release/RELEASE.md) describes it, and [Tools/Release/README.md](Tools/Release/README.md) this mod's settings for it. For version 1.6.0, the steps are:
 
-1. Set the new version in three places: `<modVersion>v1.6.0</modVersion>` in `Same Room Lovin/About/About.xml`, the "Version" line near the top of this README, and `AssemblyVersion` and `AssemblyFileVersion` (`1.6.0.0`) in `Source/rimworld-same-room-lovin/Properties/AssemblyInfo.cs`.
+1. Set the new version in three places: `<modVersion>1.6.0</modVersion>` in `Same Room Lovin/About/About.xml`, `<Version>1.6.0</Version>` in `Source/rimworld-same-room-lovin/rimworld-same-room-lovin.csproj`, and the "Version" line near the top of this README.
 
-2. Add the version's entry at the top of `changelog.md`, under a heading that says in a few words what's new, such as `## v1.6.0 - Works with Some Mod`.
+2. Add the version's entry at the top of `changelog.md`, under the heading `## 1.6.0`. Its first line says in a few words what's new, as a sentence, such as `Works with Some Mod.`
 
-3. Build the mod (see [Building](#building)), so the DLL in `Same Room Lovin/1.7/Assemblies` carries the new version. Check the prose (see [Checking the prose](#checking-the-prose)) and run the in-game tests (see [In-game tests](#in-game-tests)). Then commit and push.
-
-4. Tag that commit with an annotated tag whose message is the changelog heading, and push the tag:
+3. Build the mod (see [Building](#building)), so the DLL in `Same Room Lovin/1.7/Assemblies` carries the new version, then check the whole release as it stands, prose included, and fix what it reports:
 
    ```bash
-   git tag -a v1.6.0 -m "v1.6.0 - Works with Some Mod"
+   python3 Tools/Release/release.py check --worktree
+   ```
+
+   Then commit, without pushing.
+
+4. With RimWorld closed, and no other test run going, make and test the release candidate from that commit, in a new folder outside the repository:
+
+   ```bash
+   python3 Tools/Release/release.py qualify --out ~/Releases/SameRoomLovin-Continued-1.6.0
+   ```
+
+   It builds the DLL again and checks that it matches the committed one, makes the zip (`SameRoomLovin-Continued-1.6.0.zip`, with its `.sha256` file), and runs every in-game test scenario on the zip's files with all five DLCs, which takes about 20 minutes. It needs a subscription to each Workshop mod the scenarios load (see [Tests/InGame/README.md](Tests/InGame/README.md)). Go on only if it says the candidate is eligible.
+
+5. Tag the commit with an annotated tag, without pushing it, and check the candidate against the tag:
+
+   ```bash
+   git tag -a v1.6.0 -m "Same Room Lovin' (Continued) 1.6.0"
+   python3 Tools/Release/release.py verify --report ~/Releases/SameRoomLovin-Continued-1.6.0/release-report.json
+   ```
+
+6. Replace the copy in RimWorld's `Mods` folder with the tested files, and add the Workshop ID, which the zip leaves out, so the upload updates this mod's item:
+
+   ```bash
+   out=~/Releases/SameRoomLovin-Continued-1.6.0
+   mods="$HOME/Library/Application Support/Steam/steamapps/common/RimWorld/RimWorld.app/Mods"
+   rm -rf "${mods:?}/SameRoomLovin-Continued"
+   cp -R "$out/extracted/SameRoomLovin-Continued" "$mods/"
+   cp "Same Room Lovin/About/PublishedFileId.txt" "$mods/SameRoomLovin-Continued/About/"
+   python3 Tools/Release/release.py verify --report "$out/release-report.json" --staging "$mods/SameRoomLovin-Continued"
+   ```
+
+7. Upload that folder to the Workshop (see [Publishing to the Steam Workshop](#publishing-to-the-steam-workshop)). If the description in `Same Room Lovin/About/About.xml` changed, paste it into the Workshop page too.
+
+8. The upload adds a change note that reads only `[Auto-generated text]: Update on` and the time. Edit it on the Workshop item's Change Notes page and paste in the changelog entry. Steam shows a change note inside one paragraph, and a block tag such as `[list]`, `[h1]`, `[hr]`, `[quote]`, `[code]` or `[table]` ends that paragraph, so everything after it shows outside the note's box. Use only inline tags (`[b]`, `[i]`, `[u]`, `[url]`), and start each item with "• " instead of making a list.
+
+9. Push the tag, then write the release notes. They're the changelog entry without its heading, then a line with the Workshop link and one on installing by hand. This copies the entry:
+
+   ```bash
    git push origin v1.6.0
-   ```
-
-5. Build the zip from the tag. It holds the files a deploy copies, in a `SameRoomLovin-Continued` folder, ready to unzip into `Mods`. It takes what's in the `Same Room Lovin` folder from the tag, and `LICENSE` from the files here, which match the tag right after tagging:
-
-   ```bash
-   git archive --format=zip -9 --prefix=SameRoomLovin-Continued/ --add-file=LICENSE -o SameRoomLovin-Continued-v1.6.0.zip "v1.6.0:Same Room Lovin"
-   ```
-
-6. Write the release notes. They're the changelog entry without its heading, then a line with the Workshop link and one on installing by hand. This copies the entry:
-
-   ```bash
-   awk '/^## v1\.6\.0 /{on=1; next} /^## /{on=0} on' changelog.md > notes.md
+   awk '/^## 1\.6\.0$/{on=1; next} /^## /{on=0} on' changelog.md > notes.md
    ```
 
    Then add these two paragraphs at the end of `notes.md`:
@@ -308,16 +332,14 @@ A release has a changelog entry, a git tag, a GitHub release with the mod as a z
    ```text
    Released on the [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3852634194).
 
-   To install by hand, download SameRoomLovin-Continued-v1.6.0.zip below and unzip it into RimWorld's Mods folder. Use it instead of the Workshop copy, not alongside it.
+   To install by hand, download SameRoomLovin-Continued-1.6.0.zip below and unzip it into RimWorld's Mods folder (on macOS, RimWorld.app/Mods in the game's folder). Use it instead of the Workshop copy, not alongside it.
    ```
 
-7. Create the GitHub release, with the changelog heading as its title and the zip attached, then delete `notes.md` and the zip here (the release keeps its own copies):
+10. Create the GitHub release, with the entry's first line as its title and the zip and its checksum attached, then delete `notes.md`:
 
-   ```bash
-   gh release create v1.6.0 SameRoomLovin-Continued-v1.6.0.zip --verify-tag --latest --title "v1.6.0 - Works with Some Mod" --notes-file notes.md
-   rm notes.md SameRoomLovin-Continued-v1.6.0.zip
-   ```
+    ```bash
+    gh release create v1.6.0 ~/Releases/SameRoomLovin-Continued-1.6.0/SameRoomLovin-Continued-1.6.0.zip ~/Releases/SameRoomLovin-Continued-1.6.0/SameRoomLovin-Continued-1.6.0.zip.sha256 --verify-tag --latest --title "v1.6.0 - Works with Some Mod" --notes-file notes.md
+    rm notes.md
+    ```
 
-8. Deploy the tagged commit and upload it to the Workshop (see [Publishing to the Steam Workshop](#publishing-to-the-steam-workshop)). If the description in `Same Room Lovin/About/About.xml` changed, paste it into the Workshop page too.
-
-9. The upload adds a change note that reads only `[Auto-generated text]: Update on` and the time. Edit it on the Workshop item's Change Notes page and paste in the changelog entry. Steam shows a change note inside one paragraph, and a block tag such as `[list]`, `[h1]`, `[hr]`, `[quote]`, `[code]` or `[table]` ends that paragraph, so everything after it shows outside the note's box. Use only inline tags (`[b]`, `[i]`, `[u]`, `[url]`), and start each item with "• " instead of making a list.
+11. Push the branch.

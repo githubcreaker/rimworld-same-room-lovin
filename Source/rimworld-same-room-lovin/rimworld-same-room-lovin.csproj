@@ -11,8 +11,13 @@
     <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
-    <!-- Properties/AssemblyInfo.cs holds the assembly attributes. -->
-    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <!--
+      The mod's version, the same as About.xml's <modVersion> and the changelog's newest heading, which
+      Tools/Release/release.py checks. The build writes it into the DLL as its assembly, file and informational
+      version, without the commit, so that the same source always builds the same DLL.
+    -->
+    <Version>1.5.3</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Deterministic>true</Deterministic>
     <DebugType>none</DebugType>
     <DebugSymbols>false</DebugSymbols>
@@ -92,10 +97,11 @@
   <!--
     Optional: copy the mod into RimWorld's Mods folder, ready to test or to upload to the Steam Workshop:
       dotnet build Source/rimworld-same-room-lovin -c Release -p:DeployToRimWorld=true
-    It mirrors what's in the Same Room Lovin folder (About, 1.7, Languages), and LICENSE, into
+    It mirrors what's in the Same Room Lovin folder (About, 1.7, Languages and LICENSE) into
     Mods/SameRoomLovin-Continued and deletes files there that are no longer in the repository, so an upload holds
     exactly the mod's files (no Source, .git or .DS_Store).
-    On macOS the Mods folder of the default Steam install is used; elsewhere pass -p:RimWorldModsDir="/path/to/Mods".
+    On macOS the Mods folder of the default Steam install is used, which is in RimWorld.app from RimWorld 1.7.5041;
+    elsewhere pass -p:RimWorldModsDir="/path/to/RimWorld/Mods".
     After the first upload, RimWorld writes About/PublishedFileId.txt into that copy; the next deploy copies it back
     into Same Room Lovin/About, to be committed, so that later uploads update the same Workshop item.
   -->
@@ -103,7 +109,7 @@
     <RimWorldModFolderName Condition="'$(RimWorldModFolderName)' == ''">SameRoomLovin-Continued</RimWorldModFolderName>
   </PropertyGroup>
   <PropertyGroup Condition="'$(RimWorldModsDir)' == '' And $([MSBuild]::IsOSPlatform('OSX'))">
-    <RimWorldModsDir>$(HOME)/Library/Application Support/Steam/steamapps/common/RimWorld/Mods/</RimWorldModsDir>
+    <RimWorldModsDir>$(HOME)/Library/Application Support/Steam/steamapps/common/RimWorld/RimWorld.app/Mods/</RimWorldModsDir>
   </PropertyGroup>
 
   <Target Name="DeployToRimWorld" AfterTargets="CopyXmlTo17" Condition="'$(DeployToRimWorld)' == 'true'">
@@ -116,7 +122,7 @@
       <_SrlIdThere>$(_SrlModDir)About/PublishedFileId.txt</_SrlIdThere>
       <_SrlCopyIdBack Condition="Exists('$(_SrlIdThere)') And !Exists('$(_SrlIdHere)')">true</_SrlCopyIdBack>
     </PropertyGroup>
-    <Error Condition="'$(_SrlModsDir)' == '' Or !Exists('$(_SrlModsDir)')" Text="RimWorld's Mods folder was not found at '$(_SrlModsDir)'. Pass the folder: dotnet build -p:DeployToRimWorld=true -p:RimWorldModsDir=&quot;/path/to/RimWorld/Mods&quot;" />
+    <Error Condition="'$(_SrlModsDir)' == '' Or !Exists('$(_SrlModsDir)')" Text="RimWorld's Mods folder was not found at '$(_SrlModsDir)'. Pass the folder: dotnet build -p:DeployToRimWorld=true -p:RimWorldModsDir=&quot;/path/to/Mods&quot;, which on macOS is RimWorld.app/Mods in the game's folder." />
 
     <!-- The Workshop ID that RimWorld wrote after the first upload. -->
     <Copy Condition="'$(_SrlCopyIdBack)' == 'true'" SourceFiles="$(_SrlIdThere)" DestinationFolder="$(_SrlModSource)About" />
@@ -130,9 +136,8 @@
     <Warning Condition="'$(_SrlIdHereText)' != '$(_SrlIdThereText)'" Text="Same Room Lovin/About/PublishedFileId.txt here ($(_SrlIdHereText)) differs from the one in $(_SrlModDir) ($(_SrlIdThereText)); deploying the one from here." />
 
     <ItemGroup>
-      <_SrlDeploy Include="$(_SrlModSource)**" Exclude="$(_SrlModSource)**/.DS_Store" DeployDir="" />
-      <_SrlDeploy Include="$(_SrlRoot)LICENSE" DeployDir="" />
-      <_SrlDeployed Include="@(_SrlDeploy->'$(_SrlModDir)%(DeployDir)%(RecursiveDir)%(Filename)%(Extension)')" />
+      <_SrlDeploy Include="$(_SrlModSource)**" Exclude="$(_SrlModSource)**/.DS_Store" />
+      <_SrlDeployed Include="@(_SrlDeploy->'$(_SrlModDir)%(RecursiveDir)%(Filename)%(Extension)')" />
     </ItemGroup>
     <Copy SourceFiles="@(_SrlDeploy)" DestinationFiles="@(_SrlDeployed)" SkipUnchangedFiles="true" />
 
