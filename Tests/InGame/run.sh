@@ -2,7 +2,7 @@
 # Runs Same Room Lovin's in-game tests in RimWorld 1.7 on macOS. It builds the mod and the test harness, installs them
 # in the game's Mods folder with whatever else each scenario needs, starts the game once per scenario and reads the
 # result from the game's log. Afterward it puts the Mods folder and the game's logs back as they were. With --package,
-# it tests a release's download instead of a fresh build, as Tools/Release/release.py asks of a test runner.
+# it tests a release's download instead of a fresh build, as Tests/Release/release.py asks of a test runner.
 # See README.md next to this script.
 set -u
 
@@ -147,7 +147,7 @@ Options:
                    copied into Mods for the run. The scenarios that run without Harmony still do, so a mod
                    that needs it fails them. It can't be a mod the scenarios load themselves, or a part of the
                    game (a ludeon.* package ID), whose expansions the scenarios pick.
-  --package DIR    test the mod in DIR, a release's download as Tools/Release/release.py extracts it, instead
+  --package DIR    test the mod in DIR, a release's download as Tests/Release/release.py extracts it, instead
                    of a fresh build: it is copied into Mods unchanged, and the run fails if a scenario is
                    skipped. Needs --inventory FILE, the inventory release.py wrote for it: the files in DIR,
                    and in the copy before each launch and after the last, must be exactly those it lists.
@@ -386,7 +386,7 @@ for loader in removal-load removal-prep-load; do
   esac
 done
 
-# The inventory of the files in folder $1, as Tools/Release/release.py writes one: a line for each file, in the order
+# The inventory of the files in folder $1, as Tests/Release/release.py writes one: a line for each file, in the order
 # of their paths, with its SHA-256, its size in bytes and its path in the folder. Fails when the folder holds anything
 # but files and folders, such as a symbolic link.
 inventory() {
@@ -1392,7 +1392,7 @@ absent_from() {
 
 # How many error records log $1 has before the game logs its command line, which the engine does as it starts, before
 # any mod's code runs; 0 when the log has no command line. They fail the launch like any other, and outcomes.tsv also
-# counts them on their own, as Tools/Release/release.py asks.
+# counts them on their own, as Tests/Release/release.py asks.
 early_errors() {
   LC_ALL=C awk '
     /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9:.]+ +INFO \[Verse\] Command line arguments:/ { found = 1; exit }
@@ -1581,7 +1581,7 @@ ran=0
 test_mod_started=""
 # The package IDs of the mods that launches which passed loaded, in lower case, each after a comma.
 tested_ids=""
-# A line per launch, and per scenario or configuration not run, for Tools/Release/release.py, whose RELEASE.md says
+# A line per launch, and per scenario or configuration not run, for Tests/Release/release.py, whose RELEASE.md says
 # what each field holds. A configuration not run has * as its scenario.
 OUTCOMES="$RESULTS/outcomes.tsv"
 printf 'config\tscenario\toutcome\tchecks\tearly_errors\tmods\tskipped\tproblems\n' >"$OUTCOMES" || exit 2

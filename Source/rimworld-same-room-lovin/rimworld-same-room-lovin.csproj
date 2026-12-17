@@ -13,7 +13,7 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <!--
       The mod's version, the same as About.xml's <modVersion> and the changelog's newest heading, which
-      Tools/Release/release.py checks. The build writes it into the DLL as its assembly, file and informational
+      Tests/Release/release.py checks. The build writes it into the DLL as its assembly, file and informational
       version, without the commit, so that the same source always builds the same DLL.
     -->
     <Version>1.5.3</Version>

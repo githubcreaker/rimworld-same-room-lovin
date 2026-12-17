@@ -276,7 +276,7 @@ Once you subscribe to the Workshop item, the game sees two copies with the same 
 
 ## Releasing a new version
 
-A release has a changelog entry, a git tag, a GitHub release with the mod as a zip, and an upload to the Steam Workshop. `Tools/Release/release.py` builds the zip from a commit and runs the in-game tests on exactly its files, so the files players get are the ones that were tested. [Tools/Release/RELEASE.md](Tools/Release/RELEASE.md) describes it, and [Tools/Release/README.md](Tools/Release/README.md) this mod's settings for it. For version 1.6.0, the steps are:
+A release has a changelog entry, a git tag, a GitHub release with the mod as a zip, and an upload to the Steam Workshop. `Tests/Release/release.py` builds the zip from a commit and runs the in-game tests on exactly its files, so the files players get are the ones that were tested. [Tests/Release/RELEASE.md](Tests/Release/RELEASE.md) describes it, and [Tests/Release/README.md](Tests/Release/README.md) this mod's settings for it. For version 1.6.0, the steps are:
 
 1. Set the new version in three places: `<modVersion>1.6.0</modVersion>` in `Same Room Lovin/About/About.xml`, `<Version>1.6.0</Version>` in `Source/rimworld-same-room-lovin/rimworld-same-room-lovin.csproj`, and the "Version" line near the top of this README.
 
@@ -285,7 +285,7 @@ A release has a changelog entry, a git tag, a GitHub release with the mod as a z
 3. Build the mod (see [Building](#building)), so the DLL in `Same Room Lovin/1.7/Assemblies` carries the new version, then check the whole release as it stands, prose included, and fix what it reports:
 
    ```bash
-   python3 Tools/Release/release.py check --worktree
+   python3 Tests/Release/release.py check --worktree
    ```
 
    Check whether Steam has updated the game, or a mod the in-game tests load, since they were last tested:
@@ -301,7 +301,7 @@ A release has a changelog entry, a git tag, a GitHub release with the mod as a z
 4. With RimWorld closed, and no other test run going, make and test the release candidate from that commit, in a new folder outside the repository:
 
    ```bash
-   python3 Tools/Release/release.py qualify --out ~/Releases/SameRoomLovin-Continued-1.6.0
+   python3 Tests/Release/release.py qualify --out ~/Releases/SameRoomLovin-Continued-1.6.0
    ```
 
    It builds the DLL again and checks that it matches the committed one, makes the zip (`SameRoomLovin-Continued-1.6.0.zip`, with its `.sha256` file), and runs every in-game test scenario on the zip's files with all five DLCs, which takes about 20 minutes. It needs a subscription to each Workshop mod the scenarios load (see [Tests/InGame/README.md](Tests/InGame/README.md)). The versions of the game and the mods it tested with are in `tests/baseline/results/mods.tsv` in that folder. Go on only if it says the candidate is eligible.
@@ -310,7 +310,7 @@ A release has a changelog entry, a git tag, a GitHub release with the mod as a z
 
    ```bash
    git tag -a v1.6.0 -m "Same Room Lovin' (Continued) 1.6.0"
-   python3 Tools/Release/release.py verify --report ~/Releases/SameRoomLovin-Continued-1.6.0/release-report.json
+   python3 Tests/Release/release.py verify --report ~/Releases/SameRoomLovin-Continued-1.6.0/release-report.json
    ```
 
 6. Replace the copy in RimWorld's `Mods` folder with the tested files, and add the Workshop ID, which the zip leaves out, so the upload updates this mod's item:
@@ -321,7 +321,7 @@ A release has a changelog entry, a git tag, a GitHub release with the mod as a z
    rm -rf "${mods:?}/SameRoomLovin-Continued"
    cp -R "$out/extracted/SameRoomLovin-Continued" "$mods/"
    cp "Same Room Lovin/About/PublishedFileId.txt" "$mods/SameRoomLovin-Continued/About/"
-   python3 Tools/Release/release.py verify --report "$out/release-report.json" --staging "$mods/SameRoomLovin-Continued"
+   python3 Tests/Release/release.py verify --report "$out/release-report.json" --staging "$mods/SameRoomLovin-Continued"
    ```
 
 7. Upload that folder to the Workshop (see [Publishing to the Steam Workshop](#publishing-to-the-steam-workshop)). If the description in `Same Room Lovin/About/About.xml` changed, paste it into the Workshop page too.

@@ -1,4 +1,4 @@
-# Checks every XML file in the repository, without the game: see Tools/Release/XML.md.
+# Checks every XML file in the repository, without the game: see Tests/Release/XML.md.
 name: XML
 on: [push, pull_request]
 jobs:
@@ -7,6 +7,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Test the XML check
-        run: python3 -m unittest discover -s Tools/Release -p test_xmlcheck.py
+        run: python3 -m unittest discover -s Tests/Release -p test_xmlcheck.py
       - name: Check the XML
-        run: python3 Tools/Release/xmlcheck.py --mod "Same Room Lovin" --version-file Source/rimworld-same-room-lovin/rimworld-same-room-lovin.csproj
+        run: python3 Tests/Release/xmlcheck.py --mod "Same Room Lovin" --version-file Source/rimworld-same-room-lovin/rimworld-same-room-lovin.csproj

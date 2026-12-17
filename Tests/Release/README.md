@@ -1,6 +1,6 @@
 # Release check
 
-This folder holds the tools that check and build a release of Same Room Lovin' (Continued), and test its download in the game. They came from [Old Wounds](https://github.com/githubcreaker/rimworld-old-wounds), another RimWorld mod (its repository's `Tests/Release` folder), at commit 708e631, unchanged:
+This folder holds the tools that check and build a release of Same Room Lovin' (Continued), and test its download in the game. They came unchanged from commit 708e631 of [Old Wounds](https://github.com/githubcreaker/rimworld-old-wounds), another RimWorld mod, which keeps them in the same `Tests/Release` folder:
 
 | File | What it is |
 | --- | --- |
@@ -17,15 +17,15 @@ The steps for a release are in the main [README](../../README.md#releasing-a-new
 From the repository root, with Python 3.11 or later (the XML check alone runs on 3.9):
 
 ```bash
-python3 -m unittest discover -s Tools/Release
+python3 -m unittest discover -s Tests/Release
 ```
 
 ```bash
-python3 Tools/Release/release.py check --worktree
+python3 Tests/Release/release.py check --worktree
 ```
 
 ```bash
-python3 Tools/Release/xmlcheck.py --mod "Same Room Lovin" --version-file Source/rimworld-same-room-lovin/rimworld-same-room-lovin.csproj
+python3 Tests/Release/xmlcheck.py --mod "Same Room Lovin" --version-file Source/rimworld-same-room-lovin/rimworld-same-room-lovin.csproj
 ```
 
 The first runs the tools' own tests, in a few seconds and without the game. The second checks the release as the working tree stands: the XML, About.xml, the version, the changelog, the files and the prose. Without `--worktree` it checks the last commit. The third is the XML check alone, which GitHub also runs on every push ([`.github/workflows/xml.yml`](../../.github/workflows/xml.yml)). It exits with 0 when it finds nothing, 1 when it finds problems and 2 on a wrong argument.
