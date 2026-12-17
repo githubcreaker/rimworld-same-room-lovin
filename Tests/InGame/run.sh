@@ -18,11 +18,15 @@ WORK=${SRL_TEST_DIR:-"$DEFAULT_WORK"}
 TIMEOUT=${SRL_TEST_TIMEOUT:-600}
 # How long a launch may take to reach its scenario before it is stopped as one that never will.
 START_TIMEOUT=${SRL_TEST_START_TIMEOUT:-120}
-# The absolute path of file or folder $1, read from the current folder when relative, without a trailing slash, which
-# would keep the paths made from it from coming out right, such as those of Steam's records next to the game's folder.
+# The absolute path of file or folder $1, read from the current folder when relative, and tidied: Steam's records are
+# found from the names of the game's and the Workshop's folders, and a Workshop item from its place in WORKSHOP_DIR. A
+# folder that exists goes through cd and pwd, which drop ./, ../, repeated slashes and trailing slashes, as tab
+# completion leaves, and keep any links in the path; cd doesn't read CDPATH for an absolute path. Anything else, such
+# as a file or a missing folder, loses only its trailing slashes.
 absolute() {
   local path=$1
   case "$path" in /*) ;; *) path="$PWD/$path" ;; esac
+  (cd "$path" 2>/dev/null && pwd) && return
   while [ "$path" != / ] && [ "${path%/}" != "$path" ]; do path=${path%/}; done
   printf '%s\n' "$path"
 }
@@ -141,7 +145,8 @@ Options:
   --with-mod DIR   also load the mod in folder DIR, such as a Workshop item, in every scenario, right before
                    this mod (before the harness where this mod isn't loaded). Repeat for more than one. It is
                    copied into Mods for the run. The scenarios that run without Harmony still do, so a mod
-                   that needs it fails them. It can't be a mod the scenarios load themselves.
+                   that needs it fails them. It can't be a mod the scenarios load themselves, or a part of the
+                   game (a ludeon.* package ID), whose expansions the scenarios pick.
   --package DIR    test the mod in DIR, a release's download as Tools/Release/release.py extracts it, instead
                    of a fresh build: it is copied into Mods unchanged, and the run fails if a scenario is
                    skipped. Needs --inventory FILE, the inventory release.py wrote for it: the files in DIR,
@@ -435,6 +440,11 @@ if [ -n "$extra_dirs" ]; then
     [ -n "$dir" ] || continue
     id=$(xmllint --xpath 'string(/ModMetaData/packageId)' "$dir/About/About.xml" 2>/dev/null | tr -d '[:space:]')
     [ -n "$id" ] || { echo "--with-mod $dir: its About/About.xml gives no packageId." >&2; exit 2; }
+    # The game and its expansions, which the scenarios pick, as --without-dlc leaves them out: a copy in Mods would load
+    # one where a scenario runs without it.
+    case "$(lower "$id")" in
+      ludeon.*) echo "--with-mod $dir is $id, part of the game, whose expansions the scenarios pick themselves." >&2; exit 2 ;;
+    esac
     case "$known" in
       *",$(lower "$id"),"*) echo "--with-mod $dir is $id, which the scenarios load themselves or another --with-mod gives." >&2; exit 2 ;;
     esac

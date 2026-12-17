@@ -46,7 +46,7 @@ Tests/InGame/run.sh --config core --config all
 
 A configuration whose DLCs aren't all installed isn't run, and fails the run. `--config` and `--without-dlc` don't go together. The logs are then named `player-<config>-<scenario>.log`.
 
-To load another mod in every scenario too, such as a Workshop item, give its folder with `--with-mod`, once for each mod. Each is copied into `Mods` as `SRLTest_Extra1` and on, without its `PublishedFileId.txt` and with every symbolic link in it followed, and loads right before this mod, or before the harness in `removal-load` and `removal-prep-load`. The scenarios that run without Harmony still do, so a mod that needs Harmony fails them. A mod the scenarios load themselves can't be given.
+To load another mod in every scenario too, such as a Workshop item, give its folder with `--with-mod`, once for each mod. Each is copied into `Mods` as `SRLTest_Extra1` and on, without its `PublishedFileId.txt` and with every symbolic link in it followed, and loads right before this mod, or before the harness in `removal-load` and `removal-prep-load`. The scenarios that run without Harmony still do, so a mod that needs Harmony fails them. A mod the scenarios load themselves can't be given, and neither can the game or one of its expansions (a `ludeon.*` package ID), as the scenarios pick those themselves.
 
 To show that a new check catches a bug, run it on the build from before the fix first:
 
