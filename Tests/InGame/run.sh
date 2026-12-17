@@ -26,7 +26,7 @@ case "$LOG_DIR" in /*) ;; *) LOG_DIR="$PWD/$LOG_DIR" ;; esac
 HARMONY_DIR=${HARMONY_DIR:-"$WORKSHOP_DIR/2009463077"}
 case "$HARMONY_DIR" in /*) ;; *) HARMONY_DIR="$PWD/$HARMONY_DIR" ;; esac
 
-# From 1.7.5041, the game keeps its Data folder, with Core and the DLCs, and the local Mods folder inside RimWorld.app,
+# From 1.7.5031, the game keeps its Data folder, with Core and the DLCs, and the local Mods folder inside RimWorld.app,
 # and reads no Mods folder next to it.
 APP="$RIMWORLD_DIR/RimWorld.app"
 DATA="$APP/Data"
@@ -399,7 +399,7 @@ fi
 
 [ "$(uname)" = Darwin ] || { echo "This script runs on macOS only." >&2; exit 2; }
 [ -x "$GAME" ] || { echo "RimWorld not found at $GAME; set RIMWORLD_DIR." >&2; exit 2; }
-[ -d "$DATA/Core" ] || { echo "RimWorld's Data folder was not found at $DATA; this script needs RimWorld 1.7.5041 or later, which keeps it in RimWorld.app." >&2; exit 2; }
+[ -d "$DATA/Core" ] || { echo "RimWorld's Data folder was not found at $DATA; this script needs RimWorld 1.7.5031 or later, which keeps it in RimWorld.app." >&2; exit 2; }
 [ -d "$MODS_DIR" ] || { echo "No Mods folder at $MODS_DIR; start the game once, which makes it." >&2; exit 2; }
 case "$START_TIMEOUT" in '' | *[!0-9]* | 0*) echo "SRL_TEST_START_TIMEOUT is \"$START_TIMEOUT\", not a number of seconds." >&2; exit 2 ;; esac
 # The game ignores an argument such as -savedatafolder=<folder> when the folder's path has a "=" in it, and would then
@@ -1456,7 +1456,7 @@ for config in $configs; do
     elif [ -z "$test_mod_started" ]; then
       echo "=== summary (logs in $RESULTS)"
       printf '%b' "$summary" | sed 's/^/  /'
-      echo "The harness didn't reach its scenario in the run's first launch, so the run stopped there: later launches would fail the same way. Check that the game loads mods from $MODS_DIR, as RimWorld 1.7.5041 and later do; this launch's log is $RESULTS/player-$label.log." >&2
+      echo "The harness didn't reach its scenario in the run's first launch, so the run stopped there: later launches would fail the same way. Check that the game loads mods from $MODS_DIR, as RimWorld 1.7.5031 and later do; this launch's log is $RESULTS/player-$label.log." >&2
       exit 2
     fi
   done

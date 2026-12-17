@@ -100,7 +100,7 @@
     It mirrors what's in the Same Room Lovin folder (About, 1.7, Languages and LICENSE) into
     Mods/SameRoomLovin-Continued and deletes files there that are no longer in the repository, so an upload holds
     exactly the mod's files (no Source, .git or .DS_Store).
-    On macOS the Mods folder of the default Steam install is used, which is in RimWorld.app from RimWorld 1.7.5041;
+    On macOS the Mods folder of the default Steam install is used, which is in RimWorld.app from RimWorld 1.7.5031;
     elsewhere pass -p:RimWorldModsDir="/path/to/RimWorld/Mods".
     After the first upload, RimWorld writes About/PublishedFileId.txt into that copy; the next deploy copies it back
     into Same Room Lovin/About, to be committed, so that later uploads update the same Workshop item.

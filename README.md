@@ -231,7 +231,7 @@ To build and also copy the mod into RimWorld's `Mods` folder, ready to test or u
 dotnet build Source/rimworld-same-room-lovin -c Release -p:DeployToRimWorld=true
 ```
 
-This mirrors what's in the `Same Room Lovin` folder into `Mods/SameRoomLovin-Continued`, and deletes any other files in that folder, so it holds only the mod's files. On macOS it finds the `Mods` folder in the default Steam install, which from RimWorld 1.7.5041 is inside `RimWorld.app`: `RimWorld.app/Mods` in the game's folder. Anywhere else, pass it:
+This mirrors what's in the `Same Room Lovin` folder into `Mods/SameRoomLovin-Continued`, and deletes any other files in that folder, so it holds only the mod's files. On macOS it finds the `Mods` folder in the default Steam install, which from RimWorld 1.7.5031 is inside `RimWorld.app`: `RimWorld.app/Mods` in the game's folder. Anywhere else, pass it:
 
 ```bash
 dotnet build Source/rimworld-same-room-lovin -c Release -p:DeployToRimWorld=true -p:RimWorldModsDir="/path/to/RimWorld/Mods"

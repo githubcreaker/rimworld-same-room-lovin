@@ -4,7 +4,7 @@ What each version changes, newest first. Each heading is the version in `Same Ro
 
 ## 1.5.3
 
-Rebuilt for RimWorld 1.7.5041, which moves the Mods folder on macOS.
+Rebuilt for RimWorld 1.7.5041, which keeps the Mods folder inside RimWorld.app on macOS.
 
 - rebuilt against RimWorld 1.7.5041. Nothing changes in play.
 - on macOS, RimWorld 1.7.5041 keeps its local Mods folder inside `RimWorld.app`, in the game's folder, and no longer reads the `Mods` folder next to it. A copy of this mod installed by hand there no longer loads, so move it into `RimWorld.app/Mods`. Workshop subscriptions aren't affected.
