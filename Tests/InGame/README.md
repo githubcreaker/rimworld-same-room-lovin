@@ -118,7 +118,7 @@ These are warnings, not failures:
 - a mod that Steam has a newer version of but hasn't downloaded yet, as it downloads updates only while the game isn't running;
 - a mod that changes during the run, after the list is made and before the script copies it into `Mods`.
 
-The run goes on with what's installed, and its summary names them again. A `--with-mod` mod from outside the Workshop folder is listed but not compared.
+The run goes on with what's installed, and its summary names them again. A `--with-mod` mod from outside the Workshop folder is listed but not compared. A mod with a file the script can't read, or can't copy into `Mods`, stops the run with exit 2, as the game couldn't load all of it either.
 
 The list is kept as `mods.tsv` in `results`, so the results that `release.py qualify` keeps for a release say what it was tested with. It has a line for each mod, the game's first, with these fields, separated by tabs, as in `tested-mods.tsv`, then the mod's status:
 

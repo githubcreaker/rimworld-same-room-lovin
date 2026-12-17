@@ -26,6 +26,12 @@ namespace SameRoomLovin
             {
                 return -1f;
             }
+            // A pawn with no lover, living or dead, has no one to look for, so nothing is set up for the search. The
+            // room check logs nothing for it either.
+            if (!LovePartnerRelationUtility.HasAnyLovePartner(pawn))
+            {
+                return -1f;
+            }
             Dictionary<Pawn, string> ruledOut = SRL_Diagnostics.Enabled ? new Dictionary<Pawn, string>() : null;
             Dictionary<Pawn, string> notNow = SRL_Diagnostics.Enabled ? new Dictionary<Pawn, string>() : null;
             // The partner search works out each partner's mean time; vanilla isn't asked for it again.

@@ -16,7 +16,7 @@ EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "About", "About", "{92C2FA04-275E-446E-950F-736D6942D04F}"
 	ProjectSection(SolutionItems) = preProject
 		..\Same Room Lovin\About\About.xml = ..\Same Room Lovin\About\About.xml
-		..\Same Room Lovin\About\Preview.PNG = ..\Same Room Lovin\About\Preview.PNG
+		..\Same Room Lovin\About\Preview.png = ..\Same Room Lovin\About\Preview.png
 		..\Same Room Lovin\About\PublishedFileId.txt = ..\Same Room Lovin\About\PublishedFileId.txt
 	EndProjectSection
 EndProject

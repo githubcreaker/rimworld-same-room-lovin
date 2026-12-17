@@ -18,13 +18,20 @@ WORK=${SRL_TEST_DIR:-"$DEFAULT_WORK"}
 TIMEOUT=${SRL_TEST_TIMEOUT:-600}
 # How long a launch may take to reach its scenario before it is stopped as one that never will.
 START_TIMEOUT=${SRL_TEST_START_TIMEOUT:-120}
+# The absolute path of file or folder $1, read from the current folder when relative, without a trailing slash, which
+# would keep the paths made from it from coming out right, such as those of Steam's records next to the game's folder.
+absolute() {
+  local path=$1
+  case "$path" in /*) ;; *) path="$PWD/$path" ;; esac
+  while [ "$path" != / ] && [ "${path%/}" != "$path" ]; do path=${path%/}; done
+  printf '%s\n' "$path"
+}
 # Absolute: the build reads a relative path from each project's own folder, and the game may not run in this one.
-case "$RIMWORLD_DIR" in /*) ;; *) RIMWORLD_DIR="$PWD/$RIMWORLD_DIR" ;; esac
-case "$WORKSHOP_DIR" in /*) ;; *) WORKSHOP_DIR="$PWD/$WORKSHOP_DIR" ;; esac
-case "$LOG_DIR" in /*) ;; *) LOG_DIR="$PWD/$LOG_DIR" ;; esac
+RIMWORLD_DIR=$(absolute "$RIMWORLD_DIR")
+WORKSHOP_DIR=$(absolute "$WORKSHOP_DIR")
+LOG_DIR=$(absolute "$LOG_DIR")
 # The Harmony mod the scenarios install, the Workshop's by default.
-HARMONY_DIR=${HARMONY_DIR:-"$WORKSHOP_DIR/2009463077"}
-case "$HARMONY_DIR" in /*) ;; *) HARMONY_DIR="$PWD/$HARMONY_DIR" ;; esac
+HARMONY_DIR=$(absolute "${HARMONY_DIR:-"$WORKSHOP_DIR/2009463077"}")
 
 # From 1.7.5031, the game keeps its Data folder, with Core and the DLCs, and the local Mods folder inside RimWorld.app,
 # and reads no Mods folder next to it.
@@ -280,14 +287,6 @@ config_dlcs() {
   esac
 }
 
-# The absolute path of an existing file or folder $1, read from the current folder when relative.
-absolute() {
-  case "$1" in
-    /*) printf '%s\n' "$1" ;;
-    *) printf '%s\n' "$PWD/$1" ;;
-  esac
-}
-
 dll=""
 without=""
 # The configurations asked for with --config, in order; none runs the DLCs installed, minus any --without-dlc.
@@ -494,11 +493,14 @@ WORKSHOP_REAL=""
 
 # The SHA-256 of a list of the files in mod folder $1, each with its SHA-256, in the order of their paths. It follows
 # symbolic links, as the copies in Mods do, and leaves out About/PublishedFileId.txt, which the copies don't have, and
-# the .DS_Store files Finder adds to the folders it shows.
-folder_sum() {
-  (cd "$1" && find -L . -type f ! -name .DS_Store ! -path ./About/PublishedFileId.txt -print0 | LC_ALL=C sort -z \
-    | xargs -0 shasum -a 256 | shasum -a 256 | cut -d ' ' -f 1)
-}
+# the .DS_Store files Finder adds to the folders it shows. Nothing, and a failure, when a file or folder in it can't be
+# read; a link that leads nowhere is left out, as find takes it for the link itself.
+folder_sum() (
+  set -o pipefail
+  local sum
+  cd "$1" && sum=$(find -L . -type f ! -name .DS_Store ! -path ./About/PublishedFileId.txt -print0 | LC_ALL=C sort -z \
+    | xargs -0 shasum -a 256 | shasum -a 256 | cut -d ' ' -f 1) && echo "$sum"
+)
 # A time in seconds since 1970 as a date and time in UTC; nothing for "-" or nothing.
 utc_time() { case "$1" in '' | -) ;; *) date -u -r "$1" '+%Y-%m-%d %H:%M' ;; esac; }
 # Field $1 of the tab-separated line $2; cut, as read would merge empty fields.
@@ -533,7 +535,8 @@ game_line() {
 }
 # The list's line for mod $1 in folder $2, with "pending" as a seventh field when Steam knows of a newer version of the
 # Workshop item than the one installed, which it downloads only while the game isn't running. A mod that isn't
-# installed has no version, time, ID or SHA-256.
+# installed has no version, time, ID or SHA-256. Nothing, and a failure, when a file in it can't be read, as then the
+# game couldn't load all of it either.
 mod_line() {
   local id=$1 dir=$2 source="folder $2" item="" real version="" updated="" steam="" sum="" manifest time latest pending=""
   if [ -d "$dir" ]; then
@@ -543,7 +546,7 @@ mod_line() {
       "$WORKSHOP_REAL"/*) item=${real##*/} ;;
     esac
     version=$(xmllint --xpath 'string(/ModMetaData/modVersion)' "$dir/About/About.xml" 2>/dev/null | tr -d '\t\r\n')
-    sum=$(folder_sum "$dir")
+    sum=$(folder_sum "$dir") || { echo "Could not read every file in $dir, a mod the scenarios load." >&2; return 1; }
   else
     case "$dir" in "$WORKSHOP_DIR"/*) item=${dir##*/} ;; esac
   fi
@@ -624,13 +627,15 @@ for id in $(tr ',' '\n' <<<"${mod_ids#,}" | sort -f); do
   read -r item _ <<<"$(workshop_item "$id")"
   dir="$WORKSHOP_DIR/$item"
   [ "$id" != brrainz.harmony ] || dir=$HARMONY_DIR
-  mod_lines="$mod_lines"$'\n'"$(mod_line "$id" "$dir")"
+  line=$(mod_line "$id" "$dir") || exit 2
+  mod_lines="$mod_lines"$'\n'"$line"
 done
 n=0
 while IFS= read -r dir; do
   [ -n "$dir" ] || continue
   n=$((n + 1))
-  mod_lines="$mod_lines"$'\n'"$(mod_line "$(cut -d , -f "$n" <<<"$extra_ids")" "$dir")"
+  line=$(mod_line "$(cut -d , -f "$n" <<<"$extra_ids")" "$dir") || exit 2
+  mod_lines="$mod_lines"$'\n'"$line"
 done <<<"$extra_dirs"
 mod_list=""
 mods_differ=""
@@ -1171,9 +1176,10 @@ fi
 changed_in_run=""
 # Checks the copy in folder $2 of mod $1 against the run's list, as it is made, and warns when it differs.
 check_copy() {
-  local listed
+  local listed sum
   listed=$(awk -F '\t' -v id="$(lower "$1")" 'tolower($1) == id { print $6; exit }' <<<"$mod_list")
-  [ "$(folder_sum "$2")" != "$listed" ] || return 0
+  sum=$(folder_sum "$2") || { echo "Could not read every file in $2, the copy of $1." >&2; exit 2; }
+  [ "$sum" != "$listed" ] || return 0
   echo "  WARNING: $1 changed since the run started, as when Steam updates it: its copy in Mods isn't the version mods.tsv lists"
   changed_in_run="$changed_in_run $1"
 }
@@ -1636,10 +1642,13 @@ for config in $configs; do
         if [ ! -d "$from" ]; then
           missing="$missing $id ($where)"
         elif [ ! -d "$MODS_DIR/$folder" ]; then
-          # A copy without PublishedFileId.txt: -mod= loads only mods in the Mods folder. -H follows a symbolic link
-          # given as the item itself.
-          cp -RH "$from" "$MODS_DIR/$folder" && rm -f "${MODS_DIR:?}/${folder:?}/About/PublishedFileId.txt" \
-            && check_copy "$id" "$MODS_DIR/$folder"
+          # A copy without PublishedFileId.txt: -mod= loads only mods in the Mods folder. As with --with-mod, every
+          # symbolic link in it is followed, so that the copy holds the files folder_sum read.
+          if ! cp -RL "$from" "$MODS_DIR/$folder" || ! rm -f "${MODS_DIR:?}/${folder:?}/About/PublishedFileId.txt"; then
+            echo "Could not copy $where into Mods/$folder." >&2
+            exit 2
+          fi
+          check_copy "$id" "$MODS_DIR/$folder"
         fi
       done
       [ -z "$missing" ] || skipped="needs$missing"
