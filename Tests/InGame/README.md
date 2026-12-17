@@ -83,6 +83,7 @@ Every launch also gets `-NoCrashDialog` and `WAYLITH_FATAL_ERROR_DIALOG=0`, so a
 - It builds the mod with `-p:DeployToRimWorld=true`, which updates `Same Room Lovin/1.7/Assemblies/SameRoomLovin.dll` here and replaces `Mods/SameRoomLovin-Continued` (with `--package`, it copies the package there instead, and builds only the harness). Both builds run with `--disable-build-servers`, so no build server is left running afterward. Your copy of that folder is backed up first and removed, so the build deploys into a fresh folder, and put back afterward (or the test copy is removed, if there was none). A symbolic link there is backed up and put back as the link, and nothing is written to the folder it points to.
 - It adds the harness, seven test mods from `TestMods/`, copies of the Workshop mods it needs and any `--with-mod` mods to `Mods/`, in folders named `SRLTest_*`, and removes them afterward. Copies are needed because `-mod=` loads only mods in the `Mods` folder. One of the test mods, `SRLGerman`, gives a German translation of one key for the `german` scenario, as a translation mod would, so the copy of this mod is never changed during a run. The translation itself is in `Languages/German` here, which the script adds to its copy of that test mod: in the test mod's folder, the XML check (see [Tools/Release/XML.md](../../Tools/Release/XML.md)) would find a German translation with no English in its own mod to follow.
 - Every launch of the game rotates `Player.log` into `Player-prev.log`. Both are backed up first and put back afterward.
+- With `--record-mods`, after a run that passed, it updates `tested-mods.tsv` here (see [The versions of the game and the mods](#the-versions-of-the-game-and-the-mods)).
 - The backups go in `backup` in the work folder (`$TMPDIR/srl-ingame-tests/backup`), which is deleted once they are back. A run deletes a `backup` folder left by an earlier one before it makes its own, but only one this script made. The script writes a mark, `.srl-ingame-tests-backup`, into the folder as soon as it makes it, before anything else, and deletes the mark last, so a backup made or deleted only in part keeps it. A backup from the version before the mark counts as the script's when it has that version's complete record (`destinations`, `contents` and `checksums`), as each of its backups did before its run changed anything. The script stops, changing nothing, at any other `backup` folder, which could be someone else's in a folder `SRL_TEST_DIR` names. If an earlier run of this script left it, nothing in it still needs putting back, so delete it by hand.
 - The game runs with a throwaway save-data folder (`-savedatafolder=$TMPDIR/srl-ingame-tests/savedata`), so your saves, mod list, settings and options aren't touched. Each scenario overwrites the game's options and mod list there, so the script marks the folder as the tests' own with a `.srl-ingame-tests-savedata` file as it makes it, and stops, changing nothing, at a `savedata` folder without the mark, which could be a player's in a folder `SRL_TEST_DIR` names. The exception is the default work folder, `$TMPDIR/srl-ingame-tests`, which is the script's own by its name. A `savedata` folder there without the mark is from an earlier version of this script, and the run marks it. In a folder `SRL_TEST_DIR` names, delete a `savedata` folder an earlier version made there, as the script can't tell it from a player's.
 - It leaves an empty lock file, `.srl-ingame-tests.lock`, in the Mods folder and the game's logs folder (and its work folder). While a backup is still to be put back, a marker, `.srl-ingame-tests.pending`, sits next to the lock files in the Mods and logs folders. The game ignores them.
@@ -102,6 +103,49 @@ Tests/InGame/run.sh --package DIR --inventory FILE --work DIR [--config NAME ...
 With `--package`, the script first checks that the folder holds exactly the files the inventory lists, each with its size and SHA-256, and exits with 2 if it doesn't. It copies the folder into `Mods/SameRoomLovin-Continued` as it is, instead of building the mod, and checks the copy against the inventory again before each launch and after the last. A scenario skipped, for a Workshop mod or a DLC that's missing, then fails the run, as a release needs every one. `--work` gives the work folder.
 
 Every run writes `outcomes.tsv` in `results`, for `release.py`: a first line naming the fields, then a line per launch, and per scenario or configuration not run, with the fields separated by tabs. They are the configuration (`default` without `--config`), the scenario (`*` for a configuration not run), the outcome (`PASSED`, `FAILED`, `SKIPPED` or `NOT RUN`), how many checks passed, how many error records the game logged before its command line, the mods the game listed, in load order, the checks the harness skipped, and what went wrong.
+
+### The versions of the game and the mods
+
+Steam updates the game, and each Workshop mod the scenarios load, whenever a new version comes out, and a run that passes doesn't say which versions it tested. So before anything else, the script lists the game and the mods the given scenarios load, with any `--with-mod` mods, as installed now, and compares each with the version last tested, which `tested-mods.tsv` here lists.
+
+A mod is the version last tested when it has the same files. The script compares a SHA-256 of a list of its files, each with its own SHA-256, which leaves out `About/PublishedFileId.txt` and the `.DS_Store` files Finder adds. It also shows the mod's `modVersion` from `About/About.xml`, but many mods don't give one, and some don't change it. The game is the version last tested when it has the same Steam build and the same `Assembly-CSharp.dll`.
+
+These are warnings, not failures:
+
+- a mod or a game that differs from the version last tested;
+- one that `tested-mods.tsv` doesn't list;
+- a mod that isn't installed, whose scenarios are skipped;
+- a mod that Steam has a newer version of but hasn't downloaded yet, as it downloads updates only while the game isn't running;
+- a mod that changes during the run, after the list is made and before the script copies it into `Mods`.
+
+The run goes on with what's installed, and its summary names them again. A `--with-mod` mod from outside the Workshop folder is listed but not compared.
+
+The list is kept as `mods.tsv` in `results`, so the results that `release.py qualify` keeps for a release say what it was tested with. It has a line for each mod, the game's first, with these fields, separated by tabs, as in `tested-mods.tsv`, then the mod's status:
+
+| Field | What it holds |
+| --- | --- |
+| `package_id` | The package ID; `ludeon.rimworld` for the game. |
+| `source` | `steam 294100` for the game, `workshop <item>` for a Workshop item, or `folder <path>`. |
+| `version` | The game's version from `Version.txt`, or the mod's `modVersion`. Empty when a mod gives none. |
+| `updated` | In UTC, when Steam installed the game's build, or when the Workshop item's maker published its version. |
+| `steam_version` | Steam's ID for that version: the game's build ID, or the Workshop item's content manifest ID. |
+| `sha256` | The SHA-256 of the mod's files, as above, or of the game's `Assembly-CSharp.dll`. Empty when a mod isn't installed. |
+
+To check without running anything, as after Steam has updated mods:
+
+```bash
+Tests/InGame/run.sh --check-mods
+```
+
+It lists what all the scenarios load, or only what the scenarios given load, with any `--with-mod` mods, and exits with 0 when each is the version last tested, and with 1 otherwise.
+
+Once a run has passed, record the versions it tested:
+
+```bash
+Tests/InGame/run.sh --record-mods
+```
+
+That writes the game's line, and the line of each mod from Steam that a launch which passed loaded, into `tested-mods.tsv`, in place of their earlier lines. A mod that changed during the run isn't recorded, and the lines of mods the run didn't load stay as they were. A run that didn't pass records nothing. Commit `tested-mods.tsv` afterward, so that its history shows when the versions tested changed.
 
 ## Scenarios
 

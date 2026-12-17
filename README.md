@@ -288,6 +288,14 @@ A release has a changelog entry, a git tag, a GitHub release with the mod as a z
    python3 Tools/Release/release.py check --worktree
    ```
 
+   Check whether Steam has updated the game, or a mod the in-game tests load, since they were last tested:
+
+   ```bash
+   Tests/InGame/run.sh --check-mods
+   ```
+
+   If any differ, run every scenario with `--record-mods`, with RimWorld closed, which takes about 20 minutes, and fix what fails. Once it passes, `Tests/InGame/tested-mods.tsv` lists the new versions; it goes in the commit.
+
    Then commit, without pushing.
 
 4. With RimWorld closed, and no other test run going, make and test the release candidate from that commit, in a new folder outside the repository:
@@ -296,7 +304,7 @@ A release has a changelog entry, a git tag, a GitHub release with the mod as a z
    python3 Tools/Release/release.py qualify --out ~/Releases/SameRoomLovin-Continued-1.6.0
    ```
 
-   It builds the DLL again and checks that it matches the committed one, makes the zip (`SameRoomLovin-Continued-1.6.0.zip`, with its `.sha256` file), and runs every in-game test scenario on the zip's files with all five DLCs, which takes about 20 minutes. It needs a subscription to each Workshop mod the scenarios load (see [Tests/InGame/README.md](Tests/InGame/README.md)). Go on only if it says the candidate is eligible.
+   It builds the DLL again and checks that it matches the committed one, makes the zip (`SameRoomLovin-Continued-1.6.0.zip`, with its `.sha256` file), and runs every in-game test scenario on the zip's files with all five DLCs, which takes about 20 minutes. It needs a subscription to each Workshop mod the scenarios load (see [Tests/InGame/README.md](Tests/InGame/README.md)). The versions of the game and the mods it tested with are in `tests/baseline/results/mods.tsv` in that folder. Go on only if it says the candidate is eligible.
 
 5. Tag the commit with an annotated tag, without pushing it, and check the candidate against the tag:
 

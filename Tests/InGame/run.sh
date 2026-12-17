@@ -53,9 +53,10 @@ DLCS="Royalty Ideology Biotech Anomaly Odyssey"
 usage() {
   cat <<EOF
 usage: Tests/InGame/run.sh [--dll FILE] [--without-dlc NAME ... | --config NAME ...] [--with-mod DIR ...]
-                          [--work DIR] [--window | --headless] [scenario ...]
+                          [--work DIR] [--window | --headless] [--record-mods] [scenario ...]
        Tests/InGame/run.sh --package DIR --inventory FILE [--work DIR] [--config NAME ...] [--with-mod DIR ...]
                           [--window | --headless] [scenario ...]
+       Tests/InGame/run.sh --check-mods [--with-mod DIR ...] [scenario ...]
 
 Scenarios (all of them when none is given):
   single, group    one lovin' between separate beds; group lovin'
@@ -149,6 +150,15 @@ Options:
                    settings and german, which check the settings page, removal-prep, which draws it as at
                    the title screen too, and yayo, which checks pawns as they are drawn, still draw,
                    offscreen. Not with --window.
+  --check-mods     only list the game and the mods the scenarios load, against the versions last tested,
+                   and change nothing: exits with 0 when each is as tested, else 1
+  --record-mods    once the run has passed, record the game and the mods its launches loaded in
+                   tested-mods.tsv, next to this script, as the versions last tested
+
+Before anything else, the run lists the game and the mods its scenarios load, as installed now, against the
+versions last tested, which tested-mods.tsv lists: Steam updates them whenever their makers publish a new
+version. One that differs is a warning, named again in the summary, and the run goes on. The list is kept as
+mods.tsv in the results folder.
 
 Scenarios that need a Workshop mod you aren't subscribed to, or a DLC that isn't installed, are skipped, but a
 run in which no scenario ran fails. A launch that hasn't reached its scenario within SRL_TEST_START_TIMEOUT
@@ -289,6 +299,8 @@ inventory_file=""
 work_arg=""
 # How the game shows: offscreen (the default), in a window (--window), or headless (--headless).
 display=offscreen
+check_mods=""
+record_mods=""
 scenarios=""
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -321,6 +333,8 @@ while [ $# -gt 0 ]; do
         echo "--window and --headless don't go together: choose one" >&2; exit 2
       fi
       display=$want; shift ;;
+    --check-mods) check_mods=yes; shift ;;
+    --record-mods) record_mods=yes; shift ;;
     -*) echo "unknown option $1" >&2; usage >&2; exit 2 ;;
     *)
       plan "$1" >/dev/null || { echo "unknown scenario $1" >&2; usage >&2; exit 2; }
@@ -333,6 +347,7 @@ if [ -n "$package" ] || [ -n "$inventory_file" ]; then
   [ -z "$dll" ] || { echo "--dll doesn't go with --package, which tests the package's DLL" >&2; exit 2; }
 fi
 [ -z "$configs" ] || [ -z "$without" ] || { echo "--config and --without-dlc don't go together: choose one" >&2; exit 2; }
+[ -z "$check_mods" ] || [ -z "$record_mods" ] || { echo "--record-mods records a run's mods, and --check-mods doesn't run: choose one" >&2; exit 2; }
 [ -n "$configs" ] || configs=default
 
 # The work folder, and what this script keeps in it.
@@ -457,6 +472,194 @@ volume_uuid() {
 }
 # Whether folder $1 is folder $2: the same path on disk, or, while both exist, the same device and inode.
 same_folder() { [ "$1" = "$2" ] || { [ -d "$1" ] && [ -d "$2" ] && [ "$(folder_id "$1")" = "$(folder_id "$2")" ]; }; }
+
+# The mods the scenarios load, against the versions last tested. Steam updates the game and each Workshop item whenever
+# a new version is published, so without this list a run could test other versions than the last one did, unnoticed.
+# A line of the list has the fields of MOD_HEADER, separated by tabs: the package ID; where it comes from ("steam
+# 294100" for the game, "workshop <item>" for a Workshop item, else "folder <path>"); its version (the game's, from
+# Version.txt, or the mod's modVersion, which many mods don't give); in UTC, when Steam installed the game's build, or
+# when the item's maker published its version; Steam's own ID for that version (the game's build ID, or the item's
+# content manifest ID); and the SHA-256 of its files (folder_sum),
+# or of the game's Assembly-CSharp.dll. MOD_BASELINE has a line for each mod last tested, the game's first; mods are
+# matched by package ID, whatever its case. --record-mods writes it after a run that passed.
+MOD_BASELINE="$HERE/tested-mods.tsv"
+MOD_BASELINE_NAME=${MOD_BASELINE#"$REPO"/}
+MOD_HEADER=$'package_id\tsource\tversion\tupdated\tsteam_version\tsha256'
+GAME_ID=ludeon.rimworld
+# Steam's records of the Workshop items and of the game, in the steamapps folder of a Steam install.
+WORKSHOP_ACF="${WORKSHOP_DIR%/content/294100}/appworkshop_294100.acf"
+GAME_ACF="${RIMWORLD_DIR%/common/RimWorld}/appmanifest_294100.acf"
+WORKSHOP_REAL=""
+[ ! -d "$WORKSHOP_DIR" ] || WORKSHOP_REAL=$(real_path "$WORKSHOP_DIR")
+
+# The SHA-256 of a list of the files in mod folder $1, each with its SHA-256, in the order of their paths. It follows
+# symbolic links, as the copies in Mods do, and leaves out About/PublishedFileId.txt, which the copies don't have, and
+# the .DS_Store files Finder adds to the folders it shows.
+folder_sum() {
+  (cd "$1" && find -L . -type f ! -name .DS_Store ! -path ./About/PublishedFileId.txt -print0 | LC_ALL=C sort -z \
+    | xargs -0 shasum -a 256 | shasum -a 256 | cut -d ' ' -f 1)
+}
+# A time in seconds since 1970 as a date and time in UTC; nothing for "-" or nothing.
+utc_time() { case "$1" in '' | -) ;; *) date -u -r "$1" '+%Y-%m-%d %H:%M' ;; esac; }
+# Field $1 of the tab-separated line $2; cut, as read would merge empty fields.
+field() { cut -f "$1" <<<"$2"; }
+# What Steam's record of Workshop item $1 gives: the installed version's manifest ID and update time, then the newest
+# version's manifest ID, each "-" when the record doesn't give it.
+steam_item() {
+  [ -f "$WORKSHOP_ACF" ] || { echo "- - -"; return; }
+  awk -v id="\"$1\"" '
+    $1 == "\"WorkshopItemsInstalled\"" { section = "installed" }
+    $1 == "\"WorkshopItemDetails\"" { section = "details" }
+    NF == 1 && $1 == id { item = section; next }
+    $1 == "}" { item = ""; next }
+    item == "installed" && $1 == "\"manifest\"" { manifest = $2 }
+    item == "installed" && $1 == "\"timeupdated\"" { updated = $2 }
+    item == "details" && $1 == "\"latest_manifest\"" { latest = $2 }
+    END {
+      gsub(/"/, "", manifest); gsub(/"/, "", updated); gsub(/"/, "", latest)
+      print (manifest == "" ? "-" : manifest), (updated == "" ? "-" : updated), (latest == "" ? "-" : latest)
+    }' "$WORKSHOP_ACF"
+}
+# The list's line for the game.
+game_line() {
+  local version="" build="" updated="" sum=""
+  [ ! -f "$APP/Version.txt" ] || version=$(head -n 1 "$APP/Version.txt" | tr -d '\r\t')
+  if [ -f "$GAME_ACF" ]; then
+    build=$(awk -F '"' '$2 == "buildid" { print $4; exit }' "$GAME_ACF")
+    updated=$(utc_time "$(awk -F '"' '$2 == "LastUpdated" { print $4; exit }' "$GAME_ACF")")
+  fi
+  [ ! -f "$MANAGED_DIR/Assembly-CSharp.dll" ] || sum=$(shasum -a 256 <"$MANAGED_DIR/Assembly-CSharp.dll" | cut -d ' ' -f 1)
+  printf '%s\tsteam 294100\t%s\t%s\t%s\t%s\t\n' "$GAME_ID" "$version" "$updated" "$build" "$sum"
+}
+# The list's line for mod $1 in folder $2, with "pending" as a seventh field when Steam knows of a newer version of the
+# Workshop item than the one installed, which it downloads only while the game isn't running. A mod that isn't
+# installed has no version, time, ID or SHA-256.
+mod_line() {
+  local id=$1 dir=$2 source="folder $2" item="" real version="" updated="" steam="" sum="" manifest time latest pending=""
+  if [ -d "$dir" ]; then
+    real=$(real_path "$dir")
+    case "$real" in
+      "$WORKSHOP_REAL"/*/*) ;;
+      "$WORKSHOP_REAL"/*) item=${real##*/} ;;
+    esac
+    version=$(xmllint --xpath 'string(/ModMetaData/modVersion)' "$dir/About/About.xml" 2>/dev/null | tr -d '\t\r\n')
+    sum=$(folder_sum "$dir")
+  else
+    case "$dir" in "$WORKSHOP_DIR"/*) item=${dir##*/} ;; esac
+  fi
+  if [ -n "$item" ]; then
+    source="workshop $item"
+    if [ -n "$sum" ]; then
+      read -r manifest time latest <<<"$(steam_item "$item")"
+      [ "$manifest" = - ] || steam=$manifest
+      updated=$(utc_time "$time")
+      [ "$latest" = - ] || [ "$latest" = "$manifest" ] || pending=pending
+    fi
+  fi
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$id" "$source" "$version" "$updated" "$steam" "$sum" "$pending"
+}
+# MOD_BASELINE's line for package ID $1; nothing when it has none.
+baseline_line() {
+  [ -f "$MOD_BASELINE" ] || return 0
+  awk -F '\t' -v id="$(lower "$1")" 'NR > 1 && tolower($1) == id { print; exit }' "$MOD_BASELINE"
+}
+# How line $1 of the list compares with the mod's line in MOD_BASELINE: "as tested", or what differs.
+mod_status() {
+  local line=$1 id version updated steam sum base status details="" was when="published on Steam"
+  id=$(field 1 "$line"); version=$(field 3 "$line"); updated=$(field 4 "$line"); steam=$(field 5 "$line")
+  sum=$(field 6 "$line")
+  if [ -z "$sum" ]; then
+    status="not installed"
+  else
+    case "$(field 2 "$line")" in
+      "folder "*) echo "not compared, as it isn't from Steam"; return ;;
+    esac
+    base=$(baseline_line "$id")
+    if [ -z "$base" ]; then
+      status="new: not in $MOD_BASELINE_NAME"
+    elif [ "$sum" = "$(field 6 "$base")" ] && { [ "$(lower "$id")" != "$GAME_ID" ] || [ "$steam" = "$(field 5 "$base")" ]; }; then
+      status="as tested"
+      [ "$steam" = "$(field 5 "$base")" ] || status="as tested (Steam republished it with the same files)"
+    else
+      if [ "$(lower "$id")" = "$GAME_ID" ]; then
+        when="installed by Steam"
+        was=$(field 5 "$base")
+        [ "$steam" = "$was" ] || details="$details; build ${was:-unknown} when tested, ${steam:-unknown} now"
+        [ "$sum" = "$(field 6 "$base")" ] || details="$details; its Assembly-CSharp.dll differs"
+      else
+        details="; its files differ"
+      fi
+      was=$(field 3 "$base")
+      [ "$version" = "$was" ] || details="$details; version ${was:-none} when tested, ${version:-none} now"
+      was=$(field 4 "$base")
+      [ "$updated" = "$was" ] || details="$details; $when ${updated:-at an unknown time}, the tested one ${was:-at an unknown time}"
+      status="changed since tested: ${details#; }"
+    fi
+  fi
+  [ "$(field 7 "$line")" != pending ] || status="$status; Steam has a newer version it hasn't downloaded yet"
+  echo "$status"
+}
+# Whether a status from mod_status calls for a warning.
+mod_differs() {
+  case "$1" in
+    *"hasn't downloaded"*) return 0 ;;
+    "as tested"* | "not compared"*) return 1 ;;
+    *) return 0 ;;
+  esac
+}
+
+# The list: the game, the mods the scenarios load, in the order of their package IDs, then the --with-mod mods, each
+# with its status as a seventh field. mods_differ names those that call for a warning.
+mod_ids=""
+for s in $scenarios; do
+  read -r _ _ _ _ mods <<<"$(plan "$s")"
+  for id in ${mods//,/ }; do
+    read -r item _ <<<"$(workshop_item "$id")"
+    [ -n "${item:-}" ] || continue
+    case ",$mod_ids," in *",$id,"*) ;; *) mod_ids="$mod_ids,$id" ;; esac
+  done
+done
+mod_lines=$(game_line)
+for id in $(tr ',' '\n' <<<"${mod_ids#,}" | sort -f); do
+  read -r item _ <<<"$(workshop_item "$id")"
+  dir="$WORKSHOP_DIR/$item"
+  [ "$id" != brrainz.harmony ] || dir=$HARMONY_DIR
+  mod_lines="$mod_lines"$'\n'"$(mod_line "$id" "$dir")"
+done
+n=0
+while IFS= read -r dir; do
+  [ -n "$dir" ] || continue
+  n=$((n + 1))
+  mod_lines="$mod_lines"$'\n'"$(mod_line "$(cut -d , -f "$n" <<<"$extra_ids")" "$dir")"
+done <<<"$extra_dirs"
+mod_list=""
+mods_differ=""
+if [ -f "$MOD_BASELINE" ]; then
+  echo "=== the game and the mods, against the versions last tested ($MOD_BASELINE_NAME)"
+else
+  echo "=== the game and the mods ($MOD_BASELINE_NAME, which lists the versions last tested, doesn't exist yet: --record-mods writes it)"
+fi
+while IFS= read -r line; do
+  status=$(mod_status "$line")
+  mod_list="$mod_list$(field 1-6 "$line")"$'\t'"$status"$'\n'
+  id=$(field 1 "$line")
+  case "$(field 2 "$line")" in
+    "steam "*) where="Steam build $(field 5 "$line"), updated $(field 4 "$line" | cut -c 1-10)" ;;
+    "workshop "*) where="Workshop $(field 2 "$line" | cut -d ' ' -f 2), updated $(field 4 "$line" | cut -c 1-10)" ;;
+    *) where=$(field 2 "$line" | cut -d ' ' -f 2-) ;;
+  esac
+  case "$status" in "not installed"*) where=${where%%,*} ;; esac
+  version=$(field 3 "$line")
+  echo "  $id ${version:-(no version)}, $where: $status"
+  if mod_differs "$status"; then mods_differ="$mods_differ, $id"; fi
+done <<<"$mod_lines"
+mods_differ=${mods_differ#, }
+if [ -n "$check_mods" ]; then
+  [ -z "$mods_differ" ] && exit 0
+  echo "These differ from the versions last tested: $mods_differ."
+  exit 1
+fi
+[ -z "$mods_differ" ] || echo "WARNING: these differ from the versions last tested: $mods_differ. The run goes on with them; once it passes, --record-mods records them as tested."
 
 # One run at a time per Mods folder, logs folder and work folder: a second run would take the first one's test copies
 # for the player's own, put the first one's backup back while it is still building, or mix two games' logs. Each
@@ -894,6 +1097,7 @@ fi
 # The marks go in first, before anything else does, so that a backup or save-data folder only partly made has its mark.
 mkdir "$BACKUP" && touch "$BACKUP_MARK" || exit 1
 mkdir -p "$SAVEDATA" && touch "$SAVEDATA_MARK" && mkdir -p "$SAVEDATA/Config" "$RESULTS" || exit 1
+printf '%s\tstatus\n%s' "$MOD_HEADER" "$mod_list" >"$RESULTS/mods.tsv" || exit 1
 destinations >"$BACKUP/destinations" || exit 1
 for f in Player.log Player-prev.log; do
   if [ -f "$LOG_DIR/$f" ]; then cp -p "$LOG_DIR/$f" "$BACKUP/" || exit 1; fi
@@ -961,6 +1165,19 @@ if ! { mkdir -p "$MODS_DIR/SRLTest_Harness/Assemblies" \
   echo "Could not copy the harness and the test mods into Mods." >&2
   exit 2
 fi
+# The mods whose copy in Mods doesn't have the files the run's list gave them as it started, as when Steam updated one
+# in between, separated by spaces: the launches loaded another version than mods.tsv lists, which --record-mods doesn't
+# record.
+changed_in_run=""
+# Checks the copy in folder $2 of mod $1 against the run's list, as it is made, and warns when it differs.
+check_copy() {
+  local listed
+  listed=$(awk -F '\t' -v id="$(lower "$1")" 'tolower($1) == id { print $6; exit }' <<<"$mod_list")
+  [ "$(folder_sum "$2")" != "$listed" ] || return 0
+  echo "  WARNING: $1 changed since the run started, as when Steam updates it: its copy in Mods isn't the version mods.tsv lists"
+  changed_in_run="$changed_in_run $1"
+}
+
 # The --with-mod mods, as SRLTest_Extra1 and on, each without its PublishedFileId.txt, so that the game takes it for a
 # local mod, and with every symbolic link in it followed, so that nothing done to the copy reaches the original.
 n=0
@@ -971,6 +1188,7 @@ while IFS= read -r dir; do
     echo "Could not copy $dir into Mods/SRLTest_Extra$n." >&2
     exit 2
   fi
+  check_copy "$(cut -d , -f "$n" <<<"$extra_ids")" "$MODS_DIR/SRLTest_Extra$n"
 done <<<"$extra_dirs"
 
 # A throwaway save-data folder: not full screen, muted, never paused, so the game runs on its own, in the given
@@ -1345,6 +1563,8 @@ failed=0
 ran=0
 # Whether a launch of this run has reached its scenario, which shows that the game loads the mods from MODS_DIR.
 test_mod_started=""
+# The package IDs of the mods that launches which passed loaded, in lower case, each after a comma.
+tested_ids=""
 # A line per launch, and per scenario or configuration not run, for Tools/Release/release.py, whose RELEASE.md says
 # what each field holds. A configuration not run has * as its scenario.
 OUTCOMES="$RESULTS/outcomes.tsv"
@@ -1418,7 +1638,8 @@ for config in $configs; do
         elif [ ! -d "$MODS_DIR/$folder" ]; then
           # A copy without PublishedFileId.txt: -mod= loads only mods in the Mods folder. -H follows a symbolic link
           # given as the item itself.
-          cp -RH "$from" "$MODS_DIR/$folder" && rm -f "${MODS_DIR:?}/${folder:?}/About/PublishedFileId.txt"
+          cp -RH "$from" "$MODS_DIR/$folder" && rm -f "${MODS_DIR:?}/${folder:?}/About/PublishedFileId.txt" \
+            && check_copy "$id" "$MODS_DIR/$folder"
         fi
       done
       [ -z "$missing" ] || skipped="needs$missing"
@@ -1437,6 +1658,7 @@ for config in $configs; do
     case $? in
       0)
         summary="$summary$prefix$scenario PASS\n"; result=PASS; ran=$((ran + 1))
+        tested_ids="$tested_ids,$(lower "$(with_extras "$mods")")"
         outcome_line "$config" "$scenario" PASSED "$launch_checks" "$launch_early" "$launch_mods" "$launch_skipped" "" ;;
       3)
         echo "  skipped by the harness: $skip_reason"
@@ -1469,6 +1691,50 @@ fi
 if [ "$ran" -eq 0 ]; then
   summary="${summary}FAIL: no scenario ran, so this run tested nothing\n"
   failed=1
+fi
+[ -z "$mods_differ" ] || summary="${summary}WARNING: these differed from the versions last tested: $mods_differ (see mods.tsv)\n"
+[ -z "$changed_in_run" ] || summary="${summary}WARNING: these changed during the run, so mods.tsv doesn't list the version the launches loaded:$changed_in_run\n"
+
+# Records in MOD_BASELINE the run's lines for the game and for each mod from Steam that a launch which passed loaded,
+# unless it changed during the run, in place of their earlier lines; the lines of other mods stay. The game's line
+# comes first, then the mods' in the order of their package IDs.
+record_tested_mods() {
+  local line id new="" recorded="" updated=""
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    id=$(field 1 "$line")
+    [ -n "$(field 6 "$line")" ] || continue
+    case "$(field 2 "$line")" in "folder "*) continue ;; esac
+    case " $(lower "$changed_in_run") " in *" $(lower "$id") "*) continue ;; esac
+    if [ "$(lower "$id")" != "$GAME_ID" ]; then
+      case "$tested_ids," in *",$(lower "$id"),"*) ;; *) continue ;; esac
+    fi
+    new="$new$(field 1-6 "$line")"$'\n'
+    recorded="$recorded, $id"
+    case "$(field 7 "$line")" in "as tested"*) ;; *) updated="$updated, $id" ;; esac
+  done <<<"$mod_list"
+  if ! {
+    printf '%s\n' "$MOD_HEADER"
+    {
+      printf '%s' "$new"
+      # The earlier lines of mods not recorded now.
+      [ ! -f "$MOD_BASELINE" ] || awk -F '\t' -v ids="$(lower "$recorded"),," 'NR > 1 && index(ids, ", " tolower($1) ",") == 0' \
+        "$MOD_BASELINE"
+    } | awk -F '\t' -v game="$GAME_ID" '{ print (tolower($1) == game ? "0" : "1" tolower($1)) "\t" $0 }' \
+      | LC_ALL=C sort | cut -f 2-
+  } >"$MOD_BASELINE.new" || ! mv "$MOD_BASELINE.new" "$MOD_BASELINE"; then
+    echo "Could not write $MOD_BASELINE." >&2
+    return 1
+  fi
+  echo "Recorded in $MOD_BASELINE_NAME as tested: ${recorded#, }."
+  [ -z "$updated" ] || echo "  These are new there or recorded at another version: ${updated#, }."
+}
+if [ -n "$record_mods" ]; then
+  if [ "$failed" -eq 0 ]; then
+    record_tested_mods || failed=1
+  else
+    summary="${summary}--record-mods: nothing recorded, as the run didn't pass\n"
+  fi
 fi
 echo "=== summary (logs in $RESULTS)"
 printf '%b' "$summary" | sed 's/^/  /'
