@@ -33,7 +33,8 @@ last line"; // qqone after the verbatim string
             }"; // qqthirteen after a line break in a hole
             string t = $"{n,4:D2}{'"'}{"// zzsixteen"}"; // qqfourteen
             string u = $"{n /* zzseventeen */}"; // qqfifteen
-            return a + b + c + m + e + f + g + h + i + j + k + l + o + q + r + s + t + u;
+            string v = "‘zzeighteen’ “in a string”"; // qqsixteen after curly quotes in a string
+            return a + b + c + m + e + f + g + h + i + j + k + l + o + q + r + s + t + u + v;
         }
     }
 }

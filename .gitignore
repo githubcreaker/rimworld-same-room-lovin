@@ -8,3 +8,5 @@ bin/
 .idea/
 # Visual Studio user files
 *.user
+# Files kept between sessions for work in progress, never committed
+.scratchpad/

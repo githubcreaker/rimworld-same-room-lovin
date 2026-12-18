@@ -20,5 +20,6 @@ namespace ValeFixtures
         public static int Three(int zzx) => zzx /* qqfourteen */ + 1;
         //qqfifteen right after the slashes
         ///qqsixteen right after three slashes
+        // A “curly” quote in a comment, with qqseventeen.
     }
 }

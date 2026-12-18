@@ -4,8 +4,9 @@
 
 The fixtures are in .vale/tests/fixtures, which lint.py's default run leaves out. In a fixture, every word that starts
 with qq must be reported, at its own line and column, and no word that starts with zz may be: those sit in strings,
-char literals, code, URLs or markup that isn't prose. The C# fixtures compile (checked with the .NET 10 SDK), so
-they hold only real C# syntax.
+char literals, code, URLs or markup that isn't prose. Every curly quote must be reported too, once, as
+SameRoomLovin.StraightQuotes, whether Vale sees it (prose, a comment) or not (a string). The C# fixtures compile
+(checked with the .NET 10 SDK), so they hold only real C# syntax.
 
 The tests that run Vale are skipped when it isn't installed. Nothing is downloaded.
 """
@@ -211,18 +212,19 @@ def positions(text, pattern):
 
 
 def expected_alerts(name):
-    """The alerts a fixture must get: spelling at each qq word, plus the custom rules' hits in Prose.md."""
+    """The alerts a fixture must get: spelling at each qq word, a curly quote's at each curly quote, plus the lovin'
+    rule's hit in Prose.md."""
     text = read(name)
     expected = {
         (name, line, column, "Vale.Spelling") for line, column in positions(text, MUST)
+    }
+    expected |= {
+        (name, *p, lint.QUOTE_CHECK) for p in positions(text, lint.CURLY_QUOTE)
     }
     if name == "Prose.md":
         expected |= {
             (name, *p, "SameRoomLovin.LovinApostrophe")
             for p in positions(text, r"lovin(?= and)")
-        }
-        expected |= {
-            (name, *p, "SameRoomLovin.StraightQuotes") for p in positions(text, "[“”]")
         }
     return expected
 
@@ -303,6 +305,12 @@ class CommentExtractionTests(unittest.TestCase):
         files = lint.repository_files()
         self.assertIn("README.md", files)
         self.assertEqual([f for f in files if f.startswith(".vale/tests/")], [])
+        scanned = lint.repository_files(patterns=())
+        self.assertIn(".vale/tests/test_lint.py", scanned)
+        self.assertIn("Tests/InGame/run.sh", scanned)
+        self.assertEqual(
+            [f for f in scanned if f.startswith(".vale/tests/fixtures/")], []
+        )
 
     def test_default_run_takes_new_files_but_not_ignored_ones(self):
         with tempfile.TemporaryDirectory() as root:
@@ -327,6 +335,7 @@ class CommentExtractionTests(unittest.TestCase):
                 "obj/Generated.cs",
                 "Notes.txt",
                 ".vale/tests/fixtures/New.md",
+                ".vale/tests/test_new.py",
             ]:
                 write(name)
             git("add", "Tracked.md", "Gone.xml")
@@ -335,6 +344,65 @@ class CommentExtractionTests(unittest.TestCase):
                 lint.repository_files(root),
                 ["New file.cs", "Sub/New.xml", "Tracked.md"],
             )
+            # With no patterns, every file, for the curly quote scan.
+            self.assertEqual(
+                lint.repository_files(root, patterns=()),
+                [
+                    ".gitignore",
+                    ".vale/tests/test_new.py",
+                    "New file.cs",
+                    "Notes.txt",
+                    "Sub/New.xml",
+                    "Tracked.md",
+                ],
+            )
+
+
+class QuoteScanTests(unittest.TestCase):
+    """The scan for curly quotes, which covers what Vale doesn't read. No Vale needed."""
+
+    def test_each_curly_quote_at_its_line_and_column(self):
+        with tempfile.TemporaryDirectory() as folder:
+            files = {
+                # A byte order mark doesn't count as a column.
+                "Text.txt": "\ufeff\u201cx\u201d\nplain\n  it\u2019s \u2018a\u2019\n".encode(),
+                # Not text: a NUL byte, and bytes that aren't UTF-8 (Windows-1252's curly quotes).
+                "Binary.dll": b"\x00\xe2\x80\x9c",
+                "Latin.txt": b"caf\xe9 \x93x\x94\n",
+            }
+            for name, data in files.items():
+                with open(os.path.join(folder, name), "wb") as f:
+                    f.write(data)
+            paths = [os.path.join(folder, name) for name in files]
+            found = [
+                (os.path.basename(a[0]), *a[1:5]) for a in lint.quote_alerts(paths)
+            ]
+            check = lint.QUOTE_CHECK
+            self.assertEqual(
+                found,
+                [
+                    ("Text.txt", 1, 1, "error", check),
+                    ("Text.txt", 1, 3, "error", check),
+                    ("Text.txt", 3, 5, "error", check),
+                    ("Text.txt", 3, 8, "error", check),
+                    ("Text.txt", 3, 10, "error", check),
+                ],
+            )
+
+    def test_a_script_is_scanned_without_vale(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with open(os.path.join(folder, "run.sh"), "w", encoding="utf-8") as f:
+                f.write('#!/bin/bash\necho "\u201chi\u201d"\n')
+            done = EndToEndTests.run_lint("run.sh", cwd=folder)
+        message = "Use a straight quote or apostrophe instead of '{}'."
+        self.assertEqual(done.returncode, 1, done.stderr)
+        self.assertEqual(
+            done.stdout.splitlines(),
+            [
+                f"run.sh:2:7: error: {lint.QUOTE_CHECK}: " + message.format("\u201c"),
+                f"run.sh:2:10: error: {lint.QUOTE_CHECK}: " + message.format("\u201d"),
+            ],
+        )
 
 
 @unittest.skipUnless(shutil.which("vale"), "Vale isn't installed")
@@ -364,6 +432,8 @@ class EndToEndTests(unittest.TestCase):
         self.assertEqual(done.returncode, 1, done.stderr)
         expected = set().union(*(expected_alerts(name) for name in ALL))
         self.assertEqual(self.alerts(done.stdout), expected)
+        # Each once: a curly quote both Vale and the scan find is reported once.
+        self.assertEqual(len(done.stdout.splitlines()), len(expected))
 
     def test_clean_file(self):
         done = self.run_lint("Clean.md")
