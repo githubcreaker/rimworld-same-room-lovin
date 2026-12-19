@@ -239,6 +239,25 @@ dotnet build Source/rimworld-same-room-lovin -c Release -p:DeployToRimWorld=true
 
 A plain build doesn't deploy. Settings are stored per mod folder, so this copy has its own, separate from a Workshop copy's.
 
+### Shared development tools
+
+[`rimworld-common`](https://github.com/githubcreaker/rimworld-common) supplies
+shared checks and a game test runner. Players can use the mod without these
+tools. With Git and Python 3.11 or newer, run these commands from the mod's
+repository root without starting RimWorld.
+
+```bash
+python3 Tests/run.py validate
+python3 Tests/run.py xml
+```
+
+The first run gets the commit in `Tests/Release/common.sha256`
+from a neighboring `rimworld-common` checkout or GitHub. The launcher checks
+the revision and checksums and shares the cached copy across mods. Later
+runs can use it offline. To try local framework edits, use
+`python3 Tests/run.py --dev validate` with `../rimworld-common` checked out.
+Release checks still follow the selected mod revision's pin.
+
 ### In-game tests
 
 `Tests/InGame/run.sh` builds and deploys the mod, then starts RimWorld once per test scenario, unattended, and reports each check. It runs on macOS and puts your `Mods` folder and the game's logs back as they were afterward. See [Tests/InGame/README.md](Tests/InGame/README.md).
