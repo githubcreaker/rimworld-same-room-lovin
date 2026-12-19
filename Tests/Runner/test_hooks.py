@@ -47,6 +47,46 @@ def problems(name, messages, *, dlcs=(), count=0, early=0, result=True, late=())
 
 
 class ExpectedErrors(unittest.TestCase):
+    def test_stand_in_reports_both_removal_errors(self):
+        for name in ("removal-load", "removal-prep-load"):
+            messages = [[s] for s in HOOKS["FAKE_ERRORS"][name]]
+            self.assertEqual(problems(name, messages), [])
+            self.assertEqual(problems(name, messages, result=False), [])
+
+    def test_duplicate_and_late_removal_errors_cannot_replace_a_missing_one(self):
+        errors = problems("removal-load", REMOVAL[:1] * 2, late=REMOVAL[1:])
+        self.assertEqual(errors[:2], ["Unexpected error: " + m[0] for m in REMOVAL])
+        self.assertEqual(len(errors), 3)
+        self.assertTrue(
+            errors[-1].startswith("Missing expected error: SaveableFromNode exception")
+        )
+
+    def test_early_patch_error_cannot_satisfy_the_expected_error(self):
+        errors = problems("polyamory", [POLYAMORY], early=1)
+        self.assertEqual(
+            [e.partition(":")[0] for e in errors],
+            ["Unexpected error", "Missing expected error"],
+        )
+
+    def test_stand_in_patch_depends_on_beds_and_ideology(self):
+        # allmods shares the reload harness, but only allmods loads the patch.
+        self.assertEqual(
+            HOOKS["FAKE_ERROR_RULES"],
+            [
+                {
+                    "requires": ["Meltup.PolyamoryBeds.Vanilla"],
+                    "excludes": ["ludeon.rimworld.ideology"],
+                    "message": POLYAMORY[0],
+                }
+            ],
+        )
+
+    def test_cleanup_rejects_a_different_exception(self):
+        bad = [CLEANUP[0], "System.ArgumentException: wrong", *CLEANUP[2:]]
+        self.assertEqual(
+            problems("reservations", [bad]), ["Unexpected error: " + bad[0]]
+        )
+
     def test_each_removal_load_needs_both_messages_once(self):
         for name in ("removal-load", "removal-prep-load"):
             with self.subTest(name=name):
