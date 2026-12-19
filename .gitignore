@@ -8,5 +8,7 @@ bin/
 .idea/
 # Visual Studio user files
 *.user
+# Python bytecode, as from running Tests/Runner
+__pycache__/
 # Files kept between sessions for work in progress, never committed
 .scratchpad/
