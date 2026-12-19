@@ -75,6 +75,9 @@ class GameProfile(unittest.TestCase):
             for name in self.tests["scenarios"]
         }
 
+    def test_default_launch_timeout(self):
+        self.assertEqual(self.profile["timeout"], 600)
+
     def test_release_runs_the_whole_group_with_all_expansions(self):
         self.assertEqual(
             self.tests["runner"], ["{python}", "-I", "{common}/run.py", "game"]
