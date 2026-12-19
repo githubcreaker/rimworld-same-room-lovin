@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
     The in-game test harness: a small mod (packageId srltest.harness) that does nothing unless RimWorld is started with
-    -srltest=<scenario>. Tests/InGame/run.sh builds it and installs it; see Tests/InGame/README.md.
+    -srltest=<scenario>. The shared runner builds it and installs it; see Tests/InGame/README.md.
     It isn't part of the mod's solution, and it is never shipped.
   -->
   <PropertyGroup>

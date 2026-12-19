@@ -247,20 +247,44 @@ tools. With Git and Python 3.11 or newer, run these commands from the mod's
 repository root without starting RimWorld.
 
 ```bash
-python3 Tests/run.py validate
-python3 Tests/run.py xml
+python3 -I Tests/run.py validate
+python3 -I Tests/run.py xml
 ```
 
 The first run gets the commit in `Tests/Release/common.sha256`
 from a neighboring `rimworld-common` checkout or GitHub. The launcher checks
 the revision and checksums and shares the cached copy across mods. Later
 runs can use it offline. To try local framework edits, use
-`python3 Tests/run.py --dev validate` with `../rimworld-common` checked out.
+`python3 -I Tests/run.py --dev validate` with `../rimworld-common` checked out.
 Release checks still follow the selected mod revision's pin.
 
 ### In-game tests
 
-`Tests/InGame/run.sh` builds and deploys the mod, then starts RimWorld once per test scenario, unattended, and reports each check. It runs on macOS and puts your `Mods` folder and the game's logs back as they were afterward. See [Tests/InGame/README.md](Tests/InGame/README.md).
+To check this mod's scenarios without starting the game, run the local tests.
+On a development machine with the game and build tools installed, you can
+also rehearse the release group with a stand-in for RimWorld and test the
+shared deployment targets in temporary folders.
+
+```bash
+python3 -I -m unittest discover -s Tests/Runner
+python3 -I Tests/run.py test-runner --all
+python3 -I Tests/run.py test-deploy
+```
+
+The mod's own build and deployment settings stay in its project file.
+For the real tests on macOS, close RimWorld first. The runner builds and
+stages the mod and harness, starts the game for each scenario, reports each
+check and restores the local mods and player logs. The first command below
+uses all five expansions. The second runs without expansions and lists the
+scenarios and checks that need them.
+
+```bash
+python3 -I Tests/run.py game --config all
+python3 -I Tests/run.py game --config core
+```
+
+See the [in-game tests](Tests/InGame/README.md) for Workshop subscriptions,
+individual scenarios and the expected skips.
 
 ### Checking the prose
 
@@ -295,7 +319,7 @@ Once you subscribe to the Workshop item, the game sees two copies with the same 
 
 ## Releasing a new version
 
-A release has a changelog entry, a git tag, a GitHub release with the mod as a zip, and an upload to the Steam Workshop. `Tests/Release/release.py` builds the zip from a commit and runs the in-game tests on exactly its files, so the files players get are the ones that were tested. [Tests/Release/RELEASE.md](Tests/Release/RELEASE.md) describes it, and [Tests/Release/README.md](Tests/Release/README.md) this mod's settings for it. For version 1.6.0, the steps are:
+A release has a changelog entry, a git tag, a GitHub release with the mod as a zip, and an upload to the Steam Workshop. `python3 -I Tests/run.py release` builds the zip from a commit and runs the in-game tests on exactly its files, so the files players get are the ones that were tested. See the [shared release guide](https://github.com/githubcreaker/rimworld-common/blob/main/Tests/Release/RELEASE.md) and [this mod's release settings](Tests/Release/README.md). For version 1.6.0, the steps are:
 
 1. Set the new version in three places: `<modVersion>1.6.0</modVersion>` in `Same Room Lovin/About/About.xml`, `<Version>1.6.0</Version>` in `Source/rimworld-same-room-lovin/rimworld-same-room-lovin.csproj`, and the "Version" line near the top of this README.
 
@@ -304,13 +328,13 @@ A release has a changelog entry, a git tag, a GitHub release with the mod as a z
 3. Build the mod (see [Building](#building)), so the DLL in `Same Room Lovin/1.7/Assemblies` carries the new version, then check the whole release as it stands, prose included, and fix what it reports:
 
    ```bash
-   python3 Tests/Release/release.py check --worktree
+   python3 -I Tests/run.py release check --worktree
    ```
 
    Check whether Steam has updated the game, or a mod the in-game tests load, since they were last tested:
 
    ```bash
-   Tests/InGame/run.sh --check-mods
+   python3 -I Tests/run.py game --check-mods
    ```
 
    If any differ, run every scenario with `--record-mods`, with RimWorld closed, which takes about 20 minutes, and fix what fails. Once it passes, `Tests/InGame/tested-mods.tsv` lists the new versions; it goes in the commit.
@@ -320,7 +344,7 @@ A release has a changelog entry, a git tag, a GitHub release with the mod as a z
 4. With RimWorld closed, and no other test run going, make and test the release candidate from that commit, in a new folder outside the repository:
 
    ```bash
-   python3 Tests/Release/release.py qualify --out ~/Releases/SameRoomLovin-Continued-1.6.0
+   python3 -I Tests/run.py release qualify --out ~/Releases/SameRoomLovin-Continued-1.6.0
    ```
 
    It builds the DLL again and checks that it matches the committed one, makes the zip (`SameRoomLovin-Continued-1.6.0.zip`, with its `.sha256` file), and runs every in-game test scenario on the zip's files with all five DLCs, which takes about 20 minutes. It needs a subscription to each Workshop mod the scenarios load (see [Tests/InGame/README.md](Tests/InGame/README.md)). The versions of the game and the mods it tested with are in `tests/baseline/results/mods.tsv` in that folder. Go on only if it says the candidate is eligible.
@@ -329,7 +353,7 @@ A release has a changelog entry, a git tag, a GitHub release with the mod as a z
 
    ```bash
    git tag -a v1.6.0 -m "Same Room Lovin' (Continued) 1.6.0"
-   python3 Tests/Release/release.py verify --report ~/Releases/SameRoomLovin-Continued-1.6.0/release-report.json
+   python3 -I Tests/run.py release verify --report ~/Releases/SameRoomLovin-Continued-1.6.0/release-report.json
    ```
 
 6. Replace the copy in RimWorld's `Mods` folder with the tested files, and add the Workshop ID, which the zip leaves out, so the upload updates this mod's item:
@@ -340,7 +364,7 @@ A release has a changelog entry, a git tag, a GitHub release with the mod as a z
    rm -rf "${mods:?}/SameRoomLovin-Continued"
    cp -R "$out/extracted/SameRoomLovin-Continued" "$mods/"
    cp "Same Room Lovin/About/PublishedFileId.txt" "$mods/SameRoomLovin-Continued/About/"
-   python3 Tests/Release/release.py verify --report "$out/release-report.json" --staging "$mods/SameRoomLovin-Continued"
+   python3 -I Tests/run.py release verify --report "$out/release-report.json" --staging "$mods/SameRoomLovin-Continued"
    ```
 
 7. Upload that folder to the Workshop (see [Publishing to the Steam Workshop](#publishing-to-the-steam-workshop)). If the description in `Same Room Lovin/About/About.xml` changed, paste it into the Workshop page too.

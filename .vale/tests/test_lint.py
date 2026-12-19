@@ -307,7 +307,8 @@ class CommentExtractionTests(unittest.TestCase):
         self.assertEqual([f for f in files if f.startswith(".vale/tests/")], [])
         scanned = lint.repository_files(patterns=())
         self.assertIn(".vale/tests/test_lint.py", scanned)
-        self.assertIn("Tests/InGame/run.sh", scanned)
+        self.assertIn("Tests/InGame/hooks.py", scanned)
+        self.assertIn("Tests/InGame/runner.toml", scanned)
         self.assertEqual(
             [f for f in scanned if f.startswith(".vale/tests/fixtures/")], []
         )

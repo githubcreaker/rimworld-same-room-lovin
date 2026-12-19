@@ -32,7 +32,7 @@ namespace SRLTest
     //     other four.
     // Needs diagnostic logging on in the scratch settings, and Harmony and Polyamory Beds loaded. Without Ideology,
     // Polyamory Beds' own patch for its slab beds fails at startup (the game doesn't read MayRequire on a patch
-    // operation); startup-no-errors sets that one error aside then, as run.sh does.
+    // operation); startup-no-errors sets that one error aside then, as the runner does.
     public class SRLPolyamoryTestComponent : GameComponent
     {
         private const string P = "[SRLTEST] ";

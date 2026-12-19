@@ -810,7 +810,7 @@ namespace SRLTest
                 bool inGame = PrepareCanTurnOn(ProgramState.Playing), atTitle = PrepareCanTurnOn(ProgramState.Entry);
                 string note = "SRL_PrepareRemoval_LoadGameFirst".Translate().Resolve().StripTags(), label = "SRL_PrepareRemoval".Translate().Resolve().StripTags();
                 // The pages drawn: the same rows, except that the last is the checkbox in a game and the load-first line,
-                // with no clickable control, at the title screen. run.sh draws this scenario in a window even with
+                // with no clickable control, at the title screen. The runner draws this scenario offscreen even with
                 // --headless: a headless game draws no UI.
                 DrawnPage game = titleDialog.InGame, title = titleDialog.AtTitle;
                 bool sameAbove = game.Regions.Count == title.Regions.Count + 1 && title.Regions.SequenceEqual(game.Regions.Take(title.Regions.Count))

@@ -82,7 +82,7 @@ namespace SRLTest
     //     as a pair.
     //   no-errors: no error logged during the run, counted as the game logs them (ErrorWatch), but the game's own as
     //     it clears a lovin' job the test's callback ended, accepted only in the stages that do so. The scenario then
-    //     logs how many it accepted, and run.sh excuses that many such records in the game's log, and no other.
+    //     logs how many it accepted, and the runner excuses that many such records in the game's log, and no other.
     // Active only with `-srltest=reservations`. Diagnostic logging is on. State that must survive the save-and-reload
     // step is static.
     public class SRLReservationsTestComponent : GameComponent
@@ -1319,7 +1319,7 @@ namespace SRLTest
                     Outcome("no-errors", unexpected == 0, ErrorWatch.Errors + " error(s) logged during the run, counted as the game logged them; " + ErrorWatch.Accepted
                         + " of them the game's own as it cleared a lovin' job that the test's callback ended, in the stages that do so; " + unexpected + " other(s) (0 expected)"
                         + (unexpected > 0 ? ": " + ErrorWatch.Unexpected(3) : ""));
-                    // run.sh excuses this many of the game's records of those errors in its log, and no other error record.
+                    // The runner excuses this many of the game's records of those errors in its log, and no other error record.
                     Log.Message(P + "expected error records: " + ErrorWatch.Accepted);
                     Finish("all stages ran");
                     return;

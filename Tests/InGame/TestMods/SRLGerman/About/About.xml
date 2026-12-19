@@ -4,5 +4,5 @@
   <author>test</author>
   <packageId>srltest.german</packageId>
   <supportedVersions><li>1.7</li></supportedVersions>
-  <description>Test mod for the in-game tests of Same Room Lovin' (Tests/InGame in its repository): a German translation of one of its keys, as a translation mod would give. The translation is in Tests/InGame/Languages, and run.sh adds it to its copy of this mod.</description>
+  <description>Test mod for the in-game tests of Same Room Lovin' (Tests/InGame in its repository): a German translation of one of its keys, as a translation mod would give. The translation is in Tests/InGame/Languages, and the runner adds it to its copy of this mod.</description>
 </ModMetaData>

@@ -215,7 +215,7 @@ namespace SRLTest
             foreach (LogMessage e in errors.Take(5))
                 Log.Message(P + "error seen: " + e.text.Split('\n')[0]);
             if (pass && errors.Count > 0) { pass = false; reason += ", but " + errors.Count + " error(s) were logged"; }
-            // The result's checks, each on its own line, as the other scenarios log theirs, so that run.sh counts them.
+            // The result's checks, each on its own line, as the other scenarios log theirs, so that the runner counts them.
             // None before the setup has finished, as then nothing was tried.
             if (setupTick > 0)
             {

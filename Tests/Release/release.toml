@@ -1,5 +1,4 @@
-# Same Room Lovin' (Continued)'s release settings, which release.py reads from the commit it checks.
-# RELEASE.md here describes each one.
+# Same Room Lovin' (Continued)'s release settings. See README.md in this folder.
 
 [mod]
 folder = "Same Room Lovin"
@@ -65,9 +64,8 @@ command = [
 # mod's class names and saved settings start with SRL_, as its keys do. The XML check still checks the language files.
 
 [tests]
-# Tests/InGame/run.sh keeps RELEASE.md's contract for a test runner: see "Testing a release's download" in
-# Tests/InGame/README.md.
-runner = ["bash", "Tests/InGame/run.sh"]
+# The pinned runner reads this mod's scenario settings from Tests/InGame/runner.toml.
+runner = ["{python}", "-I", "{common}/run.py", "game"]
 scenarios = [
     "single", "group", "fixes", "departures", "scale", "chance", "settings", "german", "compat", "reservations",
     "ideology", "brokentree", "tagtree", "subtree", "wraptree", "api", "rotr", "intimacy", "wbr", "brokensetup",
@@ -87,7 +85,7 @@ runner_mods = [
 ]
 
 # A release is tested with every expansion. Without one, the scenarios that need it are skipped whole, and a release
-# needs each scenario to pass, so "core" is for runs by hand (Tests/InGame/run.sh --config core).
+# needs each scenario to pass, so "core" is for runs by hand (python3 -I Tests/run.py game --config core).
 [tests.configs]
 all = ["Royalty", "Ideology", "Biotech", "Anomaly", "Odyssey"]
 core = []

@@ -8,7 +8,7 @@ using Verse.AI;
 
 namespace SRLTest
 {
-    // Saving and loading during lovin', with diagnostic logging on and whichever other lovin' mods run.sh loaded: none,
+    // Saving and loading during lovin', with diagnostic logging on and whichever other lovin' mods the runner loaded: none,
     // Romance On The Rim, Intimacy, Way Better Romance, or VE Highmate (with the Vanilla Expanded Framework). Lovers
     // sharing a bed, a pair in separate beds and a group of three are in lovin' when the game is saved. After loading,
     // the same jobs carry on with the same partners and end with the full outcome, and a second round started after

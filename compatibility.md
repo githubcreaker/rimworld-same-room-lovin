@@ -62,7 +62,7 @@ Two scenarios, 44 checks, all passed with no errors logged:
 - Group lovin' (24 checks), with two saves and reloads during it: the jobs resume after each load; one partner leaving and another losing consciousness don't end the group; only the partners who stayed get the need refill, memories and bond.
 - Diagnostic logging stays on through the reloads, names Highmate's patch in its startup report, and writes one outcome message per remaining member, with no warnings.
 
-Since 2026-12-08 the in-game tests repeat part of this (`Tests/InGame/run.sh highmate`, skipped without Harmony, Highmate, the framework or Biotech): a save and reload during lovin' in a shared bed, in separate beds and in a group, after which every lover's Lovin' need refills, for the lovin' saved and loaded and for lovin' started after loading. It passed with Highmate at the same commit, e210aa4.
+Since 2026-12-08 the in-game tests repeat part of this (`python3 -I Tests/run.py game highmate`, skipped without Harmony, Highmate, the framework or Biotech): a save and reload during lovin' in a shared bed, in separate beds and in a group, after which every lover's Lovin' need refills, for the lovin' saved and loaded and for lovin' started after loading. It passed with Highmate at the same commit, e210aa4.
 
 Tested again on 2026-12-08 with the Workshop copy, using Same Room Lovin' at commit dfae899 (released in v1.4.0), Highmate from its Workshop update of 2026-10-14 (the same DLL, defs and patches as commit e210aa4), the Vanilla Expanded Framework from its Workshop update of 2026-12-05 and Harmony mod 3.0.4.0 (library 3.0.0.0-rc.7). Three scenarios, all checks passed with no errors logged:
 

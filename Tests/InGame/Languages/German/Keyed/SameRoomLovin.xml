@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Test-only, never shipped: run.sh copies this Languages folder into its copy of the test mod TestMods/SRLGerman,
+  Test-only, never shipped: the runner copies this Languages folder into its copy of the test mod TestMods/SRLGerman,
   which it loads with this mod in the german scenario, as a translation mod would be. It translates one key, so the
   settings scenario can check a translated label and, for every other key, the fallback to English. It is kept out of
-  the test mod's folder here, as the XML check (Tests/Release/xmlcheck.py) checks each mod alone, and in a mod with
+  the test mod's folder here, as the XML validator checks each mod alone, and in a mod with
   no English of its own it would find a German translation with nothing to follow.
 -->
 <LanguageData>

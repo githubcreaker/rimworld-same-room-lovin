@@ -181,7 +181,7 @@ namespace SRLTest
 
     // What a scenario needs from the game, other than mods: some need a DLC. A scenario whose DLC isn't active is
     // skipped, not failed: SRLTestPrereqComponent logs `[SRLTEST] RESULT SKIP scenario=<name> : <why>` and quits, and
-    // the scenarios that need one stay inert (they check Skipped). run.sh's plan() lists the same needs, so it can skip
+    // the scenarios that need one stay inert (they check Skipped). The runner reads the same needs from runner.toml to skip
     // a scenario without starting the game when a DLC isn't installed.
     public static class SRLTestPrereq
     {
@@ -202,7 +202,7 @@ namespace SRLTest
             }
         }
 
-        // The mods run.sh asked this launch to load (-srltestmods=) that aren't active, or null. A mod can fail to load,
+        // The mods the runner asked this launch to load (-srltestmods=) that aren't active, or null. A mod can fail to load,
         // and scenarios that adapt to the mods they find would then pass without it.
         public static string NotLoaded
         {
@@ -224,7 +224,7 @@ namespace SRLTest
         private static bool modsChecked;
         private static string notLoaded;
 
-        // Whether the scenario doesn't run: it needs a DLC that isn't active (a skip), or a mod run.sh asked for isn't
+        // Whether the scenario doesn't run: it needs a DLC that isn't active (a skip), or a mod the runner asked for isn't
         // loaded (a failure).
         public static bool Skipped => Missing != null || NotLoaded != null;
 
@@ -255,7 +255,7 @@ namespace SRLTest
 
         public override void GameComponentUpdate()
         {
-            // run.sh waits for this line to know that the game reached the scenario, and reads from it where this
+            // The runner waits for this line to know that the game reached the scenario, and reads from it where this
             // mod's DLL was loaded from (none in the scenarios without it), to confirm that the game loaded the copy it
             // put in Mods.
             if (!started && GenCommandLine.TryGetCommandLineArg("srltest", out string name))
