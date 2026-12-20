@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Test-only, never shipped, as ../../German/Keyed/SameRoomLovin.xml. No translation may have this key: the german
+  scenario checks that the game shows it in English.
+-->
+<LanguageData>
+  <SRLTest_EnglishOnly>Not translated (24)</SRLTest_EnglishOnly>
+</LanguageData>

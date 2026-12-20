@@ -176,7 +176,13 @@ class GameProfile(unittest.TestCase):
             self.profile["overlays"], {"SRLTest_German/Languages": "Languages"}
         )
         self.assertEqual(self.profile["local"]["SRLTest_German"], "TestMods/SRLGerman")
-        self.assertTrue((GAME / "Languages/German/Keyed/SameRoomLovin.xml").is_file())
+        languages = GAME / "Languages"
+        for name in (
+            "English/Keyed/SRLTest.xml",
+            "German/Keyed/SameRoomLovin.xml",
+            "German/DefInjected/JobDef/SameRoomLovin.xml",
+        ):
+            self.assertTrue((languages / name).is_file(), name)
 
     def test_diagnostics_only_when_requested(self):
         self.assertEqual(self.profile["settings"], "SRL_Mod")

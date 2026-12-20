@@ -208,6 +208,11 @@ namespace SameRoomLovin
             return others;
         }
 
+        protected override string ReportStringProcessed(string str)
+        {
+            return base.ReportStringProcessed(SRL_LovinUtility.ReportString(str));
+        }
+
         protected override IEnumerable<Toil> MakeNewToils()
         {
             this.FailOnDespawnedOrNull(BedInd);

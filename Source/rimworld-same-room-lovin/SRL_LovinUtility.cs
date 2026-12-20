@@ -18,6 +18,9 @@ namespace SameRoomLovin
 
         private const float PregnancyChance = 0.05f;
 
+        /// <summary>The status text that Jobs_SRL.xml gives this mod's three lovin' jobs.</summary>
+        private const string DefaultReport = "lovin'.";
+
         private static readonly SimpleCurve LovinIntervalHoursFromAgeCurve = new SimpleCurve
         {
             new CurvePoint(16f, 1.5f),
@@ -35,6 +38,21 @@ namespace SameRoomLovin
         public static int RandomLovinDurationTicks()
         {
             return (int)(2500f * Mathf.Clamp(Rand.Range(0.1f, 1.1f), 0.1f, 2f));
+        }
+
+        /// <summary>
+        /// The status text to show for one of this mod's lovin' jobs whose def has <paramref name="report"/>: vanilla's own
+        /// for lovin', which the game translates, unless a translation of this mod or another mod's patch gives the job its
+        /// own. Read each time it is shown rather than copied into the defs at startup: changing the language at the title
+        /// screen loads the defs again but doesn't run startup code again. A vanilla text that names the job's targets
+        /// (TargetA, or anything in braces, such as {0}), as only another mod's could, isn't used, as these jobs don't all
+        /// have the partner as their first.
+        /// </summary>
+        internal static string ReportString(string report)
+        {
+            string vanilla = JobDefOf.Lovin.reportString;
+            bool usable = !vanilla.NullOrEmpty() && !vanilla.Contains('{') && vanilla.IndexOf("Target", StringComparison.OrdinalIgnoreCase) < 0;
+            return usable && report == DefaultReport ? vanilla : report;
         }
 
         public static void TryCreatePsychicBond(Pawn pawn, Pawn partner)

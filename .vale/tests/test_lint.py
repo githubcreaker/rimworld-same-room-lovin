@@ -12,6 +12,7 @@ The tests that run Vale are skipped when it isn't installed. Nothing is download
 """
 
 import importlib.util
+import json
 import os
 import re
 import shutil
@@ -335,6 +336,9 @@ class CommentExtractionTests(unittest.TestCase):
                 "Sub/New.xml",
                 "obj/Generated.cs",
                 "Notes.txt",
+                "Languages/English/Keyed/Text.xml",
+                "Languages/German (Deutsch)/Keyed/Text.xml",
+                "Mod/Languages/French/Strings/Names.txt",
                 ".vale/tests/fixtures/New.md",
                 ".vale/tests/test_new.py",
             ]:
@@ -343,7 +347,12 @@ class CommentExtractionTests(unittest.TestCase):
             os.remove(os.path.join(root, "Gone.xml"))
             self.assertEqual(
                 lint.repository_files(root),
-                ["New file.cs", "Sub/New.xml", "Tracked.md"],
+                [
+                    "Languages/English/Keyed/Text.xml",
+                    "New file.cs",
+                    "Sub/New.xml",
+                    "Tracked.md",
+                ],
             )
             # With no patterns, every file, for the curly quote scan.
             self.assertEqual(
@@ -351,6 +360,7 @@ class CommentExtractionTests(unittest.TestCase):
                 [
                     ".gitignore",
                     ".vale/tests/test_new.py",
+                    "Languages/English/Keyed/Text.xml",
                     "New file.cs",
                     "Notes.txt",
                     "Sub/New.xml",
@@ -463,6 +473,37 @@ class EndToEndTests(unittest.TestCase):
             self.assertEqual(
                 len(elsewhere.stdout.splitlines()), len(expected_alerts("Strings.cs"))
             )
+
+    def test_only_english_language_files_are_checked(self):
+        with tempfile.TemporaryDirectory() as folder:
+            names = [f"Languages/{n}/Keyed/Keyed.xml" for n in ("English", "French")]
+            for name in names:
+                os.makedirs(os.path.dirname(os.path.join(folder, name)))
+                shutil.copy(
+                    os.path.join(FIXTURES, "Keyed.xml"), os.path.join(folder, name)
+                )
+            english, french = names
+            note = f"{french}: not checked, as the rules are for English\n"
+            both = self.run_lint(*names, cwd=folder)
+            self.assertEqual((both.returncode, both.stderr), (1, note))
+            self.assertEqual(
+                self.alerts(both.stdout),
+                {(english, *alert[1:]) for alert in expected_alerts("Keyed.xml")},
+            )
+            # Alone, it must not turn into a run over the whole repository.
+            alone = self.run_lint(french, cwd=folder)
+            self.assertEqual(
+                (alone.returncode, alone.stdout, alone.stderr), (0, "", note)
+            )
+            # Plain vale, as an editor runs it, goes by .vale.ini.
+            plain = subprocess.run(
+                ["vale", f"--config={lint.CONFIG}", "--output=JSON", *names],
+                capture_output=True,
+                text=True,
+                check=False,
+                cwd=folder,
+            )
+            self.assertEqual(list(json.loads(plain.stdout)), [english], plain.stderr)
 
     def test_missing_file(self):
         done = self.run_lint("Nope.cs")

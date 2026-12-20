@@ -59,8 +59,8 @@ namespace SameRoomLovin
         public static IdeoligionMode ideoligions = IdeoligionMode.Ignore;
 
         /// <summary>
-        /// Whether this mod's lovin' records no "got lovin'" history events, so that ideoligions give no penalty for it
-        /// (see <see cref="SRL_Ideoligions.SkipLovinEvents"/>).
+        /// Whether this mod's lovin' records no "got some lovin'" history events, so that ideoligions give no penalty for
+        /// it (see <see cref="SRL_Ideoligions.SkipLovinEvents"/>).
         /// </summary>
         public static bool noPreceptPenalties;
 
@@ -257,13 +257,12 @@ namespace SameRoomLovin
         }
 
         /// <summary>
-        /// Override SettingsCategory to show up in the list of settings.
-        /// Using .Translate() is optional, but does allow for localization.
+        /// The mod's name in the game's list of mod settings, and the title of its settings page. The file the settings are
+        /// saved in is named after the mod's folder and this class, not after this.
         /// </summary>
-        /// <returns>The (translated) mod name.</returns>
         public override string SettingsCategory()
         {
-            return "SameRoomLovin";//.Translate();
+            return "SRL_SettingsCategory".Translate();
         }
     }
 }

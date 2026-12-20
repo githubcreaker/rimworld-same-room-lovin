@@ -178,6 +178,55 @@ namespace SRLTest
             Outcome("outdoor-distance-message", ok, string.Join("; ", reasons));
         }
 
+        // job-reports: the status text of this mod's three lovin' jobs, as the game shows it for a pawn doing them. It is
+        // vanilla's own for lovin', in the game's language, unless a translation (the test-only German file's, for a
+        // group's partner) or another mod's patch gives the job its own. It is read as it is shown, so it follows
+        // vanilla's when that changes, as it does when the player changes the language at the title screen. A vanilla
+        // text that names the job's target isn't used: a group's starter has its bed there. This mod may ship a German
+        // translation that gives the jobs their own texts, so the two jobs checked against vanilla's are put back to the
+        // text in this mod's defs first; the test-only file loads later, so the partner's job keeps that one's.
+        private void CheckJobReports(bool english)
+        {
+            const string unset = "lovin'.", changed = "SRLTest vanilla text.", own = "SRLTest own text.";
+            Pawn pawn = Find.CurrentMap.mapPawns.FreeColonistsSpawned.First();
+            JobDef[] defs = new[] { "SRL_Lovin_Standard", "SRL_Lovin_Group_Primary", "SRL_Lovin_Group_Secondary" }.Select(n => DefDatabase<JobDef>.GetNamed(n)).ToArray();
+            const string german = "hat Lovin' in der Gruppe.";
+            string vanilla = JobDefOf.Lovin.reportString;
+            string[] loaded = defs.Select(def => def.reportString).ToArray();
+            bool ok = english ? vanilla == unset && loaded.All(text => text == unset) : vanilla != unset && loaded[2] == german;
+            List<string> details = new List<string> { "vanilla's text '" + vanilla + "', the jobs' own '" + string.Join("', '", loaded) + "'" };
+            void Check(string when, string first, string second, string third)
+            {
+                string[] expected = { first, second, third };
+                string[] shown = defs.Select(def => JobMaker.MakeJob(def, pawn, pawn).GetReport(pawn)).ToArray();
+                bool same = shown.SequenceEqual(expected);
+                ok &= same;
+                details.Add(when + ": '" + string.Join("', '", shown) + "'" + (same ? "" : " (expected '" + string.Join("', '", expected) + "')"));
+            }
+            string Partner(string text) => english ? text : german;
+            try
+            {
+                defs[0].reportString = defs[1].reportString = unset;
+                Check("with no text of their own", vanilla, vanilla, Partner(vanilla));
+                JobDefOf.Lovin.reportString = changed;
+                Check("with vanilla's text changed", changed, changed, Partner(changed));
+                defs[0].reportString = own;
+                Check("with the pair job's own text", own, changed, Partner(changed));
+                defs[0].reportString = unset;
+                foreach (string target in new[] { "TargetA", "{TARGETA_labelShort}", "{0}", "{0_labelShort}" })
+                {
+                    JobDefOf.Lovin.reportString = "SRLTest lovin' " + target + ".";
+                    Check("with " + target + " in vanilla's text", unset, unset, Partner(unset));
+                }
+            }
+            finally
+            {
+                JobDefOf.Lovin.reportString = vanilla;
+                for (int i = 0; i < defs.Length; i++) defs[i].reportString = loaded[i];
+            }
+            Outcome("job-reports", ok, string.Join("; ", details));
+        }
+
         private List<Building_Bed> MakeRoom(Map map, int beds)
         {
             CellRect rect = FindClearRect(map, beds * 2 + 3, 6, outdoors: false);
@@ -288,16 +337,28 @@ namespace SRLTest
                 "with no saved settings, groupOutcomes=" + groupDefault + " outdoorBeds=" + outdoorDefault + " diagnosticLogging=" + diagDefault + " ideoligions=" + ideoDefault
                 + " noPreceptPenalties=" + penaltiesDefault + " groupChance=" + chanceDefault + " (expected Everyone, AnyDistance, False, Ignore, False, 5)");
             // The settings page's text comes from Languages/<language>/Keyed. A German run uses a test-only German file
-            // that translates only SRL_GroupChance, so the other keys must fall back to English.
+            // that translates three keys, loaded after this mod, so that it wins over a translation this mod may ship.
+            // One of the keys picks its words by the number of cells, as the English file's comment suggests to
+            // translators. A key of the test mod's own, in English only, must fall back to English. Which language is
+            // expected goes by that test mod: the game falls back to English without a word if it can't find the one
+            // it was started in.
             List<string> srlKeys = LanguageDatabase.defaultLanguage.keyedReplacements.Keys.Where(k => k.StartsWith("SRL_")).ToList();
             string chance = "SRL_GroupChance".Translate(5);
             string longLabel = "SRL_OutdoorBeds_WithinLongDistance".Translate("24");
-            bool english = LanguageDatabase.activeLanguage == LanguageDatabase.defaultLanguage;
+            string distances = string.Join(" ", new[] { "24", "12", "6" }.Select(cells => "SRL_OutdoorBeds_WithinDistance_Desc".Translate(cells).ToString()));
+            bool english = ModLister.GetActiveModWithIdentifier("srltest.german", ignorePostfix: true) == null;
+            string language = LanguageDatabase.activeLanguage.folderName, expectedLanguage = english ? "English" : "German (Deutsch)";
+            string fallback = english ? "(not loaded)" : "SRLTest_EnglishOnly".Translate().ToString();
             bool textOk = english
                 ? chance == "Group Lovin' Chance: 5%" && longLabel == "Outdoors within a long distance (24 cells)"
-                : chance == "Gruppen-Lovin'-Chance: 5 %" && !"SRL_OutdoorBeds_WithinLongDistance".CanTranslate() && longLabel.Contains("24") && !longLabel.Contains("SRL_");
-            Outcome("translations", srlKeys.Count == 32 && textOk,
-                "language " + LanguageDatabase.activeLanguage.folderName + "; " + srlKeys.Count + " SRL_ keys in English (expected 32); group chance label '" + chance + "'; long-distance label '" + longLabel + "'");
+                : chance == "Gruppen-Lovin'-Chance: 5 %" && !"SRLTest_EnglishOnly".CanTranslate() && fallback.Contains("24") && longLabel.Contains("24") && !longLabel.Contains("SRL_")
+                  && distances == "Betten im Freien mit 24 Feldern Abstand. Betten im Freien mit 12 Feldern Abstand. Betten im Freien mit nur 6 Feldern Abstand.";
+            Outcome("translations", language == expectedLanguage && srlKeys.Count == 33 && textOk,
+                "language " + language + " (expected " + expectedLanguage + "); key in English only '" + fallback + "'; " + srlKeys.Count + " SRL_ keys in English (expected 33); group chance label '" + chance + "'; long-distance label '" + longLabel
+                + "'; distance tooltips '" + distances + "'");
+            string name = SrlMod().SettingsCategory(), expectedName = english ? "Same Room Lovin'" : "Lovin' im selben Raum";
+            Outcome("settings-name", name == expectedName, "the mod is listed in the mod settings as '" + name + "' (expected '" + expectedName + "')");
+            CheckJobReports(english);
             stage = Stage.Ui;
         }
 

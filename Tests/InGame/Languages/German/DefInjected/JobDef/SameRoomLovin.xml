@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Test-only, never shipped, as ../../Keyed/SameRoomLovin.xml. It gives one of this mod's three lovin' jobs its own status
+  text, which the settings scenario expects to be kept; the other two must show the game's German text for lovin'.
+-->
+<LanguageData>
+  <SRL_Lovin_Group_Secondary.reportString>hat Lovin' in der Gruppe.</SRL_Lovin_Group_Secondary.reportString>
+</LanguageData>

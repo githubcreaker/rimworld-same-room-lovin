@@ -17,8 +17,8 @@ namespace SameRoomLovin
         internal static IdeoligionMode Mode => ModsConfig.IdeologyActive ? SRL_Settings.ideoligions : IdeoligionMode.Ignore;
 
         /// <summary>
-        /// Whether this mod's lovin' records no "got lovin'" history events, so that no precept reacts to it, penalties
-        /// included (the no precept penalties setting).
+        /// Whether this mod's lovin' records no "got some lovin'" history events, so that no precept reacts to it,
+        /// penalties included (the no precept penalties setting).
         /// </summary>
         internal static bool SkipLovinEvents => SRL_Settings.noPreceptPenalties && ModsConfig.IdeologyActive;
 

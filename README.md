@@ -55,7 +55,7 @@ A save made in the middle of this mod's lovin' with neither Harmony nor the sett
 
 ## Settings
 
-In Options > Mod settings > SameRoomLovin:
+In Options > Mod settings > Same Room Lovin':
 
 - **Group Lovin' Chance** (default 5%): how often lovin' starts with every lover in the room at once instead of one. When only one of them can join, the two have lovin' as a pair, as when the roll fails. Group lovin' needs a pawn with two or more love partners (lovers, fiancés or spouses) in the room. If a new romance would take a pawn past the number of relationships its ideoligion allows, the game ends only as many as needed, its least-liked lovers first, then fiancés, and never a marriage, so a married pawn who has an affair has two partners, even without DLCs. With Ideology, an ideoligion can allow more partners, and other mods can too.
 - **In group lovin', what members get from each other** (default: all participants receive everything, as before): the lovin' mood thought, the lovin' history events, a pregnancy chance and a psychic bond chance. Choose between everyone getting everything with everyone, mood thoughts for all but the rest only between lovers, or only lovers getting anything from each other. When ideoligions follow bed sharing (see below), members who get the history events from each other must be allowed by their ideoligions to share a bed, so two spouses of the same pawn whose ideoligion allows lovin' only between spouses can be in the same group only when the rest happens only between lovers. A group keeps the choice it started with to its end, so a change applies to groups that start after it.
@@ -64,7 +64,7 @@ In Options > Mod settings > SameRoomLovin:
   - ignoring ideoligions: lovin' with any lover in the room, with their precepts' penalties afterward, as in earlier versions;
   - only lovers whose ideoligions would let them share a bed: no lovin' with a lover who isn't a spouse when either ideoligion allows physical love only between spouses, and none at all when either prohibits it. In group lovin', members who get the history events from each other must be allowed to share a bed too. Spouses whose ideoligion holds physical love horrible can still have lovin', as in a shared bed, with its penalty;
   - also no lovin' that either pawn's ideoligion penalizes, such as between those spouses. A lover sharing the bed whose lovin' is penalized is left out of group lovin', which only this mod gives. Only the two pawns' own ideoligions count: those who follow another can still disapprove when they learn of it.
-- **No ideoligion penalties for this mod's lovin'** (shown only with Ideology; default off): this mod's lovin' records no "got lovin'" history events, so ideoligions give no mood or opinion penalty for it, to the pawns or to those who know of it. Anything else that reacts to those events, such as another mod's precept, doesn't see this mod's lovin' either. It covers lovin' in separate beds and groups, and, while Intimacy is active, in shared beds too.
+- **No ideoligion penalties for this mod's lovin'** (shown only with Ideology; default off): this mod's lovin' records no "got some lovin'" history events, so ideoligions give no mood or opinion penalty for it, to the pawns or to those who know of it. Anything else that reacts to those events, such as another mod's precept, doesn't see this mod's lovin' either. It covers lovin' in separate beds and groups, and, while Intimacy is active, in shared beds too.
 - **Diagnostic logging** (default off): writes what the mod decides to the game's log, for reporting problems (see [Reporting a problem](#reporting-a-problem)).
 - **Prepare to remove this mod** (shown only without Harmony or if its Harmony patch for saving failed; the checkbox appears only while a game is loaded, and at the title screen a line says to load the game first; off whenever a game is loaded or started): ends this mod's lovin' and starts none, so that a save made while it is on loads without the mod (see [Adding or removing it mid-game](#adding-or-removing-it-mid-game)).
 
@@ -177,7 +177,7 @@ Things to know:
 
 If lovin' doesn't happen when it should, or another mod's lovin' doesn't work with this one, a log written with diagnostic logging on shows why:
 
-1. In Options > Mod settings > SameRoomLovin, turn on **Diagnostic logging**. It stays on, across restarts, until you turn it off.
+1. In Options > Mod settings > Same Room Lovin', turn on **Diagnostic logging**. It stays on, across restarts, until you turn it off.
 2. Play until the problem happens. For lovin' that never starts, let the lovers spend a few in-game hours in bed.
 3. Share the game's log file, `Player.log`, for example through a paste site, and say what you expected to happen. In the game's Options, **Log file folder** (Windows) or **Log file location** (Mac and Linux) shows where it is. The game starts a new log each time it launches and keeps the last one as `Player-prev.log`, so share the log before restarting the game, or share `Player-prev.log`.
 4. Turn diagnostic logging off again.
@@ -196,9 +196,25 @@ The game stops writing to its log after 10,000 messages, so leave the setting of
 The settings page's text is in `Same Room Lovin/Languages/English/Keyed/SameRoomLovin.xml`. To translate it:
 
 1. Copy that file to `Same Room Lovin/Languages/<Language>/Keyed/SameRoomLovin.xml`. The folder can have the game's full language name, such as `German (Deutsch)`, or just the part before the bracket, such as `German`.
-2. Translate the text between the tags, and keep each `{0}`: the mod fills in a number there.
+2. Translate the text between the tags, and keep each `{0}`: the mod fills in a number there. The comments in the file say where a text is shown and which words are the game's own.
 
-Text missing from a translation shows in English. The status text of the mod's lovin' jobs ("lovin'.") can be translated in `Same Room Lovin/Languages/<Language>/DefInjected/JobDef/`, for the jobs `SRL_Lovin_Standard`, `SRL_Lovin_Group_Primary` and `SRL_Lovin_Group_Secondary`. Translations are welcome as pull requests, or as separate translation mods.
+Text missing from a translation shows in English. With Development mode on, the game writes that text with accented letters (`Iƞ ğṟòùṗ`), so that it stands out. The file isn't damaged.
+
+The status text of the mod's lovin' jobs ("lovin'.") needs no translation: the jobs show the game's own text for lovin', in the game's language. To word it differently, add it in `Same Room Lovin/Languages/<Language>/DefInjected/JobDef/SameRoomLovin.xml`, with only the jobs you want to change:
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <!-- Lovin' between two pawns. -->
+  <SRL_Lovin_Standard.reportString>lovin'.</SRL_Lovin_Standard.reportString>
+  <!-- The pawn that starts group lovin'. -->
+  <SRL_Lovin_Group_Primary.reportString>lovin'.</SRL_Lovin_Group_Primary.reportString>
+  <!-- Each partner who joins it. -->
+  <SRL_Lovin_Group_Secondary.reportString>lovin'.</SRL_Lovin_Group_Secondary.reportString>
+</LanguageData>
+```
+
+Translations are welcome as pull requests, or as separate translation mods.
 
 ## Credits
 
@@ -288,13 +304,13 @@ individual scenarios and the expected skips.
 
 ### Checking the prose
 
-[Vale](https://vale.sh) checks the spelling and wording of the Markdown docs, the mod's name and description in `Same Room Lovin/About/About.xml`, the strings in `Same Room Lovin/Languages`, the text players see in `Defs` (such as a job's report string) and the comments in the C# code. Install it (`brew install vale` on macOS), then run, from the repository root:
+[Vale](https://vale.sh) checks the spelling and wording of the Markdown docs, the mod's name and description in `Same Room Lovin/About/About.xml`, the English strings in `Same Room Lovin/Languages`, the text players see in `Defs` (such as a job's report string) and the comments in the C# code. Install it (`brew install vale` on macOS), then run, from the repository root:
 
 ```bash
 python3 .vale/lint.py
 ```
 
-With no arguments it checks every Markdown, XML and C# file in the repository, new ones not yet added to git included, except what git ignores and the script's test fixtures; name files to check only those. From a subfolder, give the script's path instead (`python3 ../../.vale/lint.py`); file names are relative to the folder you run it from. It prints one line per alert, `file:line:column: level: rule: message`, and exits 1 if any alert is an error. Vale reads only prose, so the script also scans every text file in the repository, or each file named, for curly quotes, and reports them as errors, including those in code, strings, scripts and XML comments. It needs Python 3 and no packages. The script reads the C# comments itself, because Vale on its own skips the rest of a line after a `<see/>` or `<paramref/>` tag and all of `<param>` and `<returns>`. On Markdown and XML files plain `vale` (`vale README.md`) works the same. For XML, Vale runs `xsltproc`, which macOS includes; on Linux, install it from your distribution's packages.
+With no arguments it checks every Markdown, XML and C# file in the repository, new ones not yet added to git included, except what git ignores and the script's test fixtures; name files to check only those. From a subfolder, give the script's path instead (`python3 ../../.vale/lint.py`); file names are relative to the folder you run it from. It prints one line per alert, `file:line:column: level: rule: message`, and exits 1 if any alert is an error. Vale reads only prose, so the script also scans every text file in the repository, or each file named, for curly quotes, and reports them as errors, including those in code, strings, scripts and XML comments. The rules are for English, so language files in other languages, such as `Languages/German`, are never checked, even when named. It needs Python 3 and no packages. The script reads the C# comments itself, because Vale on its own skips the rest of a line after a `<see/>` or `<paramref/>` tag and all of `<param>` and `<returns>`. On Markdown and XML files plain `vale` (`vale README.md`) works the same. For XML, Vale runs `xsltproc`, which macOS includes; on Linux, install it from your distribution's packages.
 
 The settings are in `.vale.ini`. They use Vale's built-in rules and three of this repository's own, in `.vale/styles/SameRoomLovin`: lovin' keeps its apostrophe, quotes are straight, and spelling is American. A curly quote or a British spelling is an error, a lovin' without its apostrophe a warning. Vale's own dictionary accepts British spellings such as `colour` and `organise` too, so the third rule flags the common ones and names the American spelling to use. Nothing is downloaded, so don't run `vale sync`. Add words Vale doesn't know to `.vale/styles/config/vocabularies/SameRoomLovin/accept.txt`, one per line. Vale then also holds the text to the case written there, so `GitHub` in that list flags `github` in the docs. Mark code names as code instead: backticks in Markdown and `//` comments, `<c>` in `///` doc comments.
 
@@ -304,7 +320,7 @@ The script has its own tests, in `.vale/tests`. Run them after changing it, from
 python3 .vale/tests/test_lint.py
 ```
 
-They check that each misspelling in the fixtures (`.vale/tests/fixtures`) is reported at its own line and column, and that nothing in a string, char literal or code is. They check that every curly quote is reported once, in a string or a script too, and that files that aren't text are skipped. They also check that the American spelling rule names the right word for a British spelling of each of its patterns, and leaves American words alone. The tests that run Vale are skipped if it isn't installed.
+They check that each misspelling in the fixtures (`.vale/tests/fixtures`) is reported at its own line and column, and that nothing in a string, char literal or code is. They check that every curly quote is reported once, in a string or a script too, that files that aren't text are skipped, and that only English language files are checked. They also check that the American spelling rule names the right word for a British spelling of each of its patterns, and leaves American words alone. The tests that run Vale are skipped if it isn't installed.
 
 ## Publishing to the Steam Workshop
 
