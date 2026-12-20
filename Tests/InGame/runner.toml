@@ -12,6 +12,9 @@ use_mod_flag = true
 # RimWorld applies loadAfter to -mod= and may reorder extra mods.
 check_mod_order = false
 
+[[batch]]
+scenarios = ["single", "group"]
+
 [local]
 SRLTest_Harness = "Harness"
 SRLTest_BreakTree = "TestMods/SRLBreakTree"

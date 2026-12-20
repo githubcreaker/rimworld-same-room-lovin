@@ -246,6 +246,9 @@ namespace SRLTest
         // Whether this launch has logged its start line. Static: a scenario that loads a save makes a new game, with a
         // new component, and the line is logged once per launch.
         private static bool started;
+
+        internal static void ResetStart() => started = false;
+
         private bool logged;
         private int quitFrame;
 
@@ -258,10 +261,10 @@ namespace SRLTest
             // The runner waits for this line to know that the game reached the scenario, and reads from it where this
             // mod's DLL was loaded from (none in the scenarios without it), to confirm that the game loaded the copy it
             // put in Mods.
-            if (!started && GenCommandLine.TryGetCommandLineArg("srltest", out string name))
+            if (!started && RimWorldTests.TestBatch.Scenario("srltest", out string name))
             {
                 started = true;
-                GenCommandLine.TryGetCommandLineArg("srltestrun", out string run);
+                string run = RimWorldTests.TestBatch.RunId("srltest");
                 List<string> dll = AppDomain.CurrentDomain.GetAssemblies().Where(a => a.GetName().Name == "SameRoomLovin").Select(a => a.Location).ToList();
                 Log.Message("[SRLTEST] start scenario=" + name + " run=" + run + " srl=" + (dll.Count == 0 ? "none" : string.Join("|", dll)));
             }

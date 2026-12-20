@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using RimWorld;
+using RimWorldTests;
 using Verse;
 using Verse.AI;
 
@@ -17,6 +18,8 @@ namespace SRLTest
 
         private string scenario;
         private bool active, setupDone, finished, quitRequested;
+        private FieldInfo chanceField;
+        private object oldChance;
         private int setupTick, passTick = -1, quitFrame;
         private readonly List<Pawn> pawns = new List<Pawn>();
         private readonly Dictionary<Pawn, Building_Bed> bedOf = new Dictionary<Pawn, Building_Bed>();
@@ -26,7 +29,7 @@ namespace SRLTest
 
         public SRLTestComponent(Game game)
         {
-            active = GenCommandLine.TryGetCommandLineArg("srltest", out scenario) && (scenario == "single" || scenario == "group") && !SRLTestPrereq.Skipped;
+            active = TestBatch.Scenario("srltest", out scenario) && (scenario == "single" || scenario == "group") && !SRLTestPrereq.Skipped;
         }
 
         public override void GameComponentUpdate()
@@ -34,7 +37,7 @@ namespace SRLTest
             if (!active) return;
             if (quitRequested)
             {
-                if (++quitFrame == 30) Root.Shutdown();
+                if (++quitFrame == 30) TestBatch.ExitOrContinue("srltest", "single", "group", StartGroup);
                 return;
             }
             if (finished) return;
@@ -47,6 +50,16 @@ namespace SRLTest
                 return;
             }
             SRLTestSpeed.RunFast();
+        }
+
+        private static void StartGroup()
+        {
+            SRLTestPrereqComponent.ResetStart();
+            LongEventHandler.QueueLongEvent(() =>
+            {
+                Root_Play.SetupForQuickTestPlay();
+                PageUtility.InitGameStart();
+            }, "GeneratingMap", true, GameAndMapInitExceptionHandlers.ErrorWhileGeneratingMap);
         }
 
         private void Setup()
@@ -66,6 +79,8 @@ namespace SRLTest
             Type settings = GenTypes.GetTypeInAnyAssembly("SameRoomLovin.SRL_Settings");
             if (settings == null) { Finish(false, "type SameRoomLovin.SRL_Settings not found"); return; }
             FieldInfo groupChance = settings.GetField("groupChance", BindingFlags.Public | BindingFlags.Static);
+            chanceField = groupChance;
+            oldChance = groupChance.GetValue(null);
             groupChance.SetValue(null, group ? 100 : 0);
 
             foreach (string d in new[] { "SRL_Lovin_Standard", "SRL_Lovin_Group_Primary", "SRL_Lovin_Group_Secondary" })
@@ -227,7 +242,8 @@ namespace SRLTest
                 Log.Message(P + "TEST no-errors " + (errors.Count == 0 ? "PASS" : "FAIL") + ": " + errors.Count
                     + " error(s) logged during the run");
             }
-            Log.Message(P + "RESULT " + (pass ? "PASS" : "FAIL") + " scenario=" + scenario + " ticks=" + t + " errors=" + errors.Count + " : " + reason);
+            Log.Message(P + "RESULT " + (pass ? "PASS" : "FAIL") + " scenario=" + scenario + TestBatch.ResultId("srltest", pass) + " ticks=" + t + " errors=" + errors.Count + " : " + reason);
+            if (GenCommandLine.TryGetCommandLineArg("srltestnext", out _)) chanceField?.SetValue(null, oldChance);
             quitRequested = true;
         }
     }

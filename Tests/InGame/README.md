@@ -1,6 +1,6 @@
 # In-game tests
 
-These tests run the mod in RimWorld 1.7 itself. A small test mod, the harness (`Harness/`, `packageId` `srltest.harness`), starts a new colony with `-quicktest`, builds a test room with lovers in their beds, starts lovin' and checks what happens. It logs each check to the game's log and then quits the game. The [shared runner](https://github.com/githubcreaker/rimworld-common/blob/main/Tests/InGame/README.md) reads the scenario list in [release.toml](../Release/release.toml) and this mod's [game profile](runner.toml). [hooks.py](hooks.py) checks the errors that specific scenarios provoke.
+These tests run the mod in RimWorld 1.7 itself. A small test mod, the harness (`Harness/`, `packageId` `srltest.harness`), starts a new colony with `-quicktest`, builds a test room with lovers in their beds, starts lovin' and checks what happens. It logs each check to the game's log and quits after the last scenario in that process. The [shared runner](https://github.com/githubcreaker/rimworld-common/blob/main/Tests/InGame/README.md) reads the scenario list in [release.toml](../Release/release.toml) and this mod's [game profile](runner.toml). [hooks.py](hooks.py) checks the errors that specific scenarios provoke.
 
 ## Running them
 
@@ -17,6 +17,10 @@ Close RimWorld before running the tests on macOS. From the repository root, prev
 python3 -I Tests/run.py game
 ```
 
+The local command above starts one process per scenario. Add `--batch` to run `single` and `group` in one process. The harness restores the original group chance, returns to the menu and starts a fresh colony for `group`. The full run takes 36 launches for 37 results. All other scenarios start separately, including the timing, settings, translation and removal tests.
+
+Preview the process boundaries with `python3 -I Tests/run.py game --batch --plan-json single group`. Omit `--plan-json` to run that selection. Each scenario keeps its log, standard output and result row. The complete process logs and timing index are in `results/batch-*`. For a pair, each scenario has its own timeout and the game has 15 seconds to quit after `BATCH END`.
+
 To run only selected scenarios, name them on the command line.
 
 ```bash
@@ -27,7 +31,7 @@ Each scenario takes about 15 to 30 seconds, most of it loading the game. The run
 
 The runner rejects unexpected error records, including errors before the harness starts. The two removal loads each require the game's two errors about this mod's missing world component, once each. In `reservations`, ending jobs as they finish can provoke a specific error in `Toil.Cleanup`. The count must match what the harness accepted. The Polyamory Beds exception above applies only without Ideology. These exceptions apply only before the result.
 
-The runner stops a launch early if the game's mod list lacks a requested mod or the harness fails to start within `SRL_TEST_START_TIMEOUT` (120 seconds). If the first launch never reaches the harness, the whole run stops. `SRL_TEST_TIMEOUT` limits each launch to 600 seconds by default. The game has up to 15 seconds after `RESULT` to quit within that limit.
+The runner stops a launch early if the game's mod list lacks a requested mod or the harness fails to start within `SRL_TEST_START_TIMEOUT` (120 seconds). If the first launch never reaches the harness, the whole run stops. `SRL_TEST_TIMEOUT` limits each launch to 600 seconds by default. In a separate process, the game has up to 15 seconds after `RESULT` to quit within that limit.
 
 A local run lists a scenario as `SKIPPED` if a required Workshop item or expansion is missing. A skipped scenario can accompany a passing local run. A failed launch or a run in which no scenario passes gives a nonzero exit code. Release qualification requires every launch in `baseline` to pass.
 

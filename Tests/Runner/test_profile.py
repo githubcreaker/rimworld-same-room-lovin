@@ -76,6 +76,11 @@ class GameProfile(unittest.TestCase):
             for name in self.tests["scenarios"]
         }
 
+    def test_only_single_and_group_share_a_process(self):
+        self.assertEqual(self.profile["batch"], [{"scenarios": ["single", "group"]}])
+        start = self.tests["scenarios"].index("single")
+        self.assertEqual(self.tests["scenarios"][start + 1], "group")
+
     def test_default_launch_timeout(self):
         self.assertEqual(self.profile["timeout"], 600)
 
