@@ -24,7 +24,7 @@ This is an update of Same Room Lovin' for RimWorld 1.7. The previous version, "S
 - **Group lovin'** carries on when one partner leaves or loses consciousness, a partner who leaves early gets nothing from the group and counts for no one, it holds its partners and beds as vanilla's lovin' does, and lovin' jobs are no longer paused and resumed later.
 - **New settings:** what group members get from each other, how beds outdoors count, and, when needed, one to prepare for removing the mod (see [Settings](#settings)).
 - **No log spam:** the debug message written on every lovin' attempt is gone. In its place, diagnostic logging, off by default, explains what the mod decides when you report a problem (see [Reporting a problem](#reporting-a-problem)).
-- **Translatable:** the settings page's text can now be translated (see [Translations](#translations)).
+- **Translatable:** the settings page's text can now be translated (see [Translating](#translating)).
 - **For mod authors:** an API, callable by reflection with no dependency, to keep pawns from lovin', add to its outcome, take over its pregnancy roll and see who is in lovin' (see [For mod authors](#for-mod-authors)).
 
 The full list is in [changelog.md](changelog.md).
@@ -191,30 +191,9 @@ What it logs, on lines starting with `[Same Room Lovin']`:
 
 The game stops writing to its log after 10,000 messages, so leave the setting off when you aren't troubleshooting.
 
-## Translations
+## Translating
 
-The settings page's text is in `Same Room Lovin/Languages/English/Keyed/SameRoomLovin.xml`. To translate it:
-
-1. Copy that file to `Same Room Lovin/Languages/<Language>/Keyed/SameRoomLovin.xml`. The folder can have the game's full language name, such as `German (Deutsch)`, or just the part before the bracket, such as `German`.
-2. Translate the text between the tags, and keep each `{0}`: the mod fills in a number there. The comments in the file say where a text is shown and which words are the game's own.
-
-Text missing from a translation shows in English. With Development mode on, the game writes that text with accented letters (`Iƞ ğṟòùṗ`), so that it stands out. The file isn't damaged.
-
-The status text of the mod's lovin' jobs ("lovin'.") needs no translation: the jobs show the game's own text for lovin', in the game's language. To word it differently, add it in `Same Room Lovin/Languages/<Language>/DefInjected/JobDef/SameRoomLovin.xml`, with only the jobs you want to change:
-
-```xml
-<?xml version="1.0" encoding="utf-8"?>
-<LanguageData>
-  <!-- Lovin' between two pawns. -->
-  <SRL_Lovin_Standard.reportString>lovin'.</SRL_Lovin_Standard.reportString>
-  <!-- The pawn that starts group lovin'. -->
-  <SRL_Lovin_Group_Primary.reportString>lovin'.</SRL_Lovin_Group_Primary.reportString>
-  <!-- Each partner who joins it. -->
-  <SRL_Lovin_Group_Secondary.reportString>lovin'.</SRL_Lovin_Group_Secondary.reportString>
-</LanguageData>
-```
-
-Translations are welcome as pull requests, or as separate translation mods.
+The settings page and its title can be translated. The jobs normally use the game's own wording for lovin'. [TRANSLATING.md](TRANSLATING.md) shows how to translate the settings, give a job its own status text and check the result.
 
 ## Credits
 

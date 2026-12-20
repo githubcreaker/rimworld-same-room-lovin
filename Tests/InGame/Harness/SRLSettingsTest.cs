@@ -342,7 +342,9 @@ namespace SRLTest
             // translators. A key of the test mod's own, in English only, must fall back to English. Which language is
             // expected goes by that test mod: the game falls back to English without a word if it can't find the one
             // it was started in.
-            List<string> srlKeys = LanguageDatabase.defaultLanguage.keyedReplacements.Keys.Where(k => k.StartsWith("SRL_")).ToList();
+            LoadedLanguage defaultLanguage = LanguageDatabase.defaultLanguage;
+            string[] missing = TranslationKeys.All.Where(k => !defaultLanguage.HaveTextForKey(k)).ToArray();
+            string[] unlisted = defaultLanguage.keyedReplacements.Keys.Where(k => k.StartsWith("SRL_", StringComparison.Ordinal) && !TranslationKeys.All.Contains(k)).ToArray();
             string chance = "SRL_GroupChance".Translate(5);
             string longLabel = "SRL_OutdoorBeds_WithinLongDistance".Translate("24");
             string distances = string.Join(" ", new[] { "24", "12", "6" }.Select(cells => "SRL_OutdoorBeds_WithinDistance_Desc".Translate(cells).ToString()));
@@ -353,8 +355,9 @@ namespace SRLTest
                 ? chance == "Group Lovin' Chance: 5%" && longLabel == "Outdoors within a long distance (24 cells)"
                 : chance == "Gruppen-Lovin'-Chance: 5 %" && !"SRLTest_EnglishOnly".CanTranslate() && fallback.Contains("24") && longLabel.Contains("24") && !longLabel.Contains("SRL_")
                   && distances == "Betten im Freien mit 24 Feldern Abstand. Betten im Freien mit 12 Feldern Abstand. Betten im Freien mit nur 6 Feldern Abstand.";
-            Outcome("translations", language == expectedLanguage && srlKeys.Count == 33 && textOk,
-                "language " + language + " (expected " + expectedLanguage + "); key in English only '" + fallback + "'; " + srlKeys.Count + " SRL_ keys in English (expected 33); group chance label '" + chance + "'; long-distance label '" + longLabel
+            Outcome("translations", language == expectedLanguage && missing.Length == 0 && unlisted.Length == 0 && textOk,
+                "language " + language + " (expected " + expectedLanguage + "); key in English only '" + fallback + "'; missing in English: "
+                + string.Join(", ", missing) + "; missing in the tests' list: " + string.Join(", ", unlisted) + "; group chance label '" + chance + "'; long-distance label '" + longLabel
                 + "'; distance tooltips '" + distances + "'");
             string name = SrlMod().SettingsCategory(), expectedName = english ? "Same Room Lovin'" : "Lovin' im selben Raum";
             Outcome("settings-name", name == expectedName, "the mod is listed in the mod settings as '" + name + "' (expected '" + expectedName + "')");

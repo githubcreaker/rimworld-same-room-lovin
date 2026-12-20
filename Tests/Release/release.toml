@@ -60,8 +60,13 @@ command = [
     "-p:HarmonyAssembly={harmony}/1.7/Assemblies/0Harmony.dll",
 ]
 
-# No [translations]: its check takes every string in the code that starts with the key prefix for a key, and this
-# mod's class names and saved settings start with SRL_, as its keys do. The XML check still checks the language files.
+[translations]
+key_prefix = "SRL_"
+code = ["Source", "Tests/InGame/Harness/Translations"]
+test_languages = "Tests/InGame/Languages"
+
+[translations.def_fields]
+JobDef = ["reportString"]
 
 [tests]
 # The pinned runner reads this mod's scenario settings from Tests/InGame/runner.toml.
