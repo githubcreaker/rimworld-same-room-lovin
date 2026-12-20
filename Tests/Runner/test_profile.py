@@ -1,6 +1,7 @@
 """The launches and fixtures required by Same Room Lovin's harness."""
 
 import csv
+import re
 import tomllib
 import unittest
 import xml.etree.ElementTree as ET
@@ -183,6 +184,33 @@ class GameProfile(unittest.TestCase):
             "German/DefInjected/JobDef/SameRoomLovin.xml",
         ):
             self.assertTrue((languages / name).is_file(), name)
+
+    def test_job_reports_match_the_fallback(self):
+        # Only jobs with this exact report borrow the game's translated wording.
+        root = TESTS.parent
+        source = root / "Source/rimworld-same-room-lovin"
+        code = (source / "SRL_LovinUtility.cs").read_text(encoding="utf-8")
+        match = re.search(
+            r'(?m)^\s*private const string DefaultReport\s*=\s*"([^"]+)";', code
+        )
+        if match is None:
+            self.fail("Missing DefaultReport in SRL_LovinUtility.cs")
+        expected = [
+            "SRL_Lovin_Standard",
+            "SRL_Lovin_Group_Primary",
+            "SRL_Lovin_Group_Secondary",
+        ]
+        for base in (source, root / "Same Room Lovin/1.7"):
+            path = base / "Defs/JobDefs/Jobs_SRL.xml"
+            jobs = ET.parse(path).findall("JobDef")
+            with self.subTest(path=path):
+                self.assertCountEqual(
+                    [job.findtext("defName") for job in jobs], expected
+                )
+                for job in jobs:
+                    self.assertEqual(
+                        job.findtext("reportString"), match[1], job.findtext("defName")
+                    )
 
     def test_diagnostics_only_when_requested(self):
         self.assertEqual(self.profile["settings"], "SRL_Mod")

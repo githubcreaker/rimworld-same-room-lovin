@@ -31,6 +31,14 @@ The three [jobs](Same%20Room%20Lovin/1.7/Defs/JobDefs/Jobs_SRL.xml) normally use
 </LanguageData>
 ```
 
+## What changes with the language
+
+The settings and job reports follow the game's language. RimWorld and Biotech supply the messages about pregnancy and psychic bonds. Where the game has no translation, its English text can appear. You can still give a job its own wording as described above.
+
+Changing languages leaves existing saves, pawn names and past letters alone. Keep the job names in the XML tags and the names of saved settings unchanged.
+
+The mod's diagnostic messages in `Player.log` stay in English so players and mod authors can compare reports. The Mods screen reads the name and description from `About/About.xml` and shows a fixed preview image. Language files do not change them.
+
 ## Checking it
 
 From the repository root, with Git and Python 3.11 or later, run the XML check.
