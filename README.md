@@ -409,7 +409,7 @@ A release has a changelog entry, a git tag, a GitHub release with the mod as a z
 
 7. Upload that folder to the Workshop (see [Publishing to the Steam Workshop](#publishing-to-the-steam-workshop)). If the description in `Same Room Lovin/About/About.xml` changed, paste it into the Workshop page too.
 
-8. The upload adds a change note that reads only `[Auto-generated text]: Update on` and the time. Edit it on the Workshop item's Change Notes page and paste in the changelog entry. Steam shows a change note inside one paragraph, and a block tag such as `[list]`, `[h1]`, `[hr]`, `[quote]`, `[code]` or `[table]` ends that paragraph, so everything after it shows outside the note's box. Use only inline tags (`[b]`, `[i]`, `[u]`, `[url]`), and start each item with "• " instead of making a list.
+8. The upload adds a change note that reads only `[Auto-generated text]: Update on` and the time. Edit it on the Workshop item's Change Notes page and paste in the changelog entry. Put the version before the entry's first line and make that line bold, as in `[b]v1.6.0 - Works with Some Mod.[/b]`, then leave an empty line before the items, as in the earlier notes. Steam shows a change note inside one paragraph, and a block tag such as `[list]`, `[h1]`, `[hr]`, `[quote]`, `[code]` or `[table]` ends that paragraph, so everything after it shows outside the note's box. Use only inline tags (`[b]`, `[i]`, `[u]`, `[url]`), and start each item with "• " instead of making a list.
 
 9. Push the tag, then write the release notes. They're the changelog entry without its heading, then a line with the Workshop link and one on installing by hand. This copies the entry:
 
