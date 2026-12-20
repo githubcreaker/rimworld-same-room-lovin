@@ -16,7 +16,7 @@
       the shared release tool checks. The build writes it into the DLL as its assembly, file and informational
       version, without the commit, so that the same source always builds the same DLL.
     -->
-    <Version>1.5.3</Version>
+    <Version>1.5.4</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Deterministic>true</Deterministic>
     <DebugType>none</DebugType>

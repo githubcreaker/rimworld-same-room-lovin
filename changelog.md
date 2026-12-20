@@ -2,7 +2,7 @@
 
 Changes for players, newest first. The changes under `Unreleased` are waiting for the next release. The newest numbered heading matches the version in `Same Room Lovin/About/About.xml`.
 
-## Unreleased
+## 1.5.4
 
 This mod's lovin' shows the game's own status text, in the game's language.
 
