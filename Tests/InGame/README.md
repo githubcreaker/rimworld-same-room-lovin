@@ -17,9 +17,11 @@ Close RimWorld before running the tests on macOS. From the repository root, prev
 python3 -I Tests/run.py game
 ```
 
-The local command above starts one process per scenario. Add `--batch` to run `single` and `group` in one process. The harness restores the original group chance, returns to the menu and starts a fresh colony for `group`. The full run takes 36 launches for 37 results. All other scenarios start separately, including the timing, settings, translation and removal tests.
+By default, `single` and `group` share one process. The harness restores the original group chance, returns to the menu and starts a fresh colony for `group`. The full run takes 36 launches for 37 results. All other scenarios start separately, including the timing, settings, translation and removal tests.
 
-Preview the process boundaries with `python3 -I Tests/run.py game --batch --plan-json single group`. Omit `--plan-json` to run that selection. Each scenario keeps its log, standard output and result row. The complete process logs and timing index are in `results/batch-*`. For a pair, each scenario has its own timeout and the game has 15 seconds to quit after `BATCH END`.
+Use `python3 -I Tests/run.py game --standalone` for a fresh process per scenario (37 launches for the full run). Explicit `--batch` still selects the default behavior.
+
+Preview the process boundaries with `python3 -I Tests/run.py game --plan-json single group`. Omit `--plan-json` to run that selection. Each scenario keeps its log, standard output and result row. The complete process logs and timing index are in `results/batch-*`. For a pair, each scenario has its own timeout and the game has 15 seconds to quit after `BATCH END`.
 
 To run only selected scenarios, name them on the command line.
 
