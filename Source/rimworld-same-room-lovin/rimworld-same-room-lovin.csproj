@@ -12,7 +12,7 @@
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <!--
-      The mod's version, the same as About.xml's <modVersion> and the changelog's newest heading, which
+      The mod's version, the same as About.xml's <modVersion> and the changelog's newest numbered heading, which
       the shared release tool checks. The build writes it into the DLL as its assembly, file and informational
       version, without the commit, so that the same source always builds the same DLL.
     -->

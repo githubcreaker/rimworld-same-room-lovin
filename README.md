@@ -274,6 +274,30 @@ runs can use it offline. To try local framework edits, use
 `python3 -I Tests/run.py --dev validate` with `../rimworld-common` checked out.
 Release checks still follow the selected mod revision's pin.
 
+### Between releases
+
+Keep the published version in `About.xml`, the project and this README
+while fixes accumulate. Rebuild the DLL when the code changes and run
+the relevant [in-game tests](#in-game-tests). Commit and push as usual.
+The release tag, GitHub download and Workshop item stay as published.
+
+Add changes that players or translators need to know about under
+`## Unreleased` at the top of [changelog.md](changelog.md). Add the
+heading with the first note. Changes to the test tools alone can go
+straight into the commit message.
+
+Run the development check on the working tree to include uncommitted changes.
+
+```bash
+python3 -I Tests/run.py release check --development --worktree
+```
+
+This checks the mod files, version, XML and prose while allowing the
+draft and the earlier release tag. Omit `--worktree` to check the latest
+commit. See [the check's rules](Tests/Release/README.md#running-the-checks).
+When the changes are ready to ship, [prepare one release](#releasing-a-new-version)
+for the whole set.
+
 ### In-game tests
 
 To check this mod's scenarios without starting the game, run the local tests.
@@ -339,9 +363,9 @@ A release has a changelog entry, a git tag, a GitHub release with the mod as a z
 
 1. Set the new version in three places: `<modVersion>1.6.0</modVersion>` in `Same Room Lovin/About/About.xml`, `<Version>1.6.0</Version>` in `Source/rimworld-same-room-lovin/rimworld-same-room-lovin.csproj`, and the "Version" line near the top of this README.
 
-2. Add the version's entry at the top of `changelog.md`, under the heading `## 1.6.0`. Its first line says in a few words what's new, as a sentence, such as `Works with Some Mod.`
+2. Rename `## Unreleased` in `changelog.md` to `## 1.6.0`, or add the entry at the top if there is no draft. Its first line says in a few words what's new, as a sentence, such as `Works with Some Mod.`
 
-3. Build the mod (see [Building](#building)), so the DLL in `Same Room Lovin/1.7/Assemblies` carries the new version, then check the whole release as it stands, prose included, and fix what it reports:
+3. Build the mod (see [Building](#building)), so the DLL in `Same Room Lovin/1.7/Assemblies` carries the new version. Run the full release check without `--development` and fix what it reports.
 
    ```bash
    python3 -I Tests/run.py release check --worktree

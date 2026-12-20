@@ -15,19 +15,37 @@ From the repository root, use Git and Python 3.11 or newer.
 python3 -I Tests/run.py validate
 python3 -I Tests/run.py xml
 python3 -I -m unittest discover -s Tests/Runner
-python3 -I Tests/run.py release check --worktree
+python3 -I Tests/run.py release check --development --worktree
 ```
 
 [GitHub Actions](../../.github/workflows/xml.yml) checks the pin, the XML,
 the game profile and the local scenario tests. The last command above checks
 the working tree, including the version, changelog, files, prose and tag.
-Omit `--worktree` to check the last commit. A working copy of a version
-that already has a tag cannot qualify for release.
+Omit `--worktree` to check the last commit and its pin.
+
+[Between releases](../../README.md#between-releases), `--development`
+allows one nonempty `## Unreleased` section above the numbered entries.
+An existing version tag must be annotated and point to the selected commit
+or one of its ancestors. For a working tree the comparison uses HEAD.
+The launcher's `--dev` flag selects local tools and serves a different purpose.
+
+When preparing a release, give the draft its version number, update the
+version in the mod, project and README, and rebuild the DLL. Run the
+release check on those changes before committing.
+
+```bash
+python3 -I Tests/run.py release check --worktree
+```
+
+This requires the version's own heading first. A working copy of a version
+that already has a tag fails this check. Only `check` accepts
+`--development`. Follow the [release steps](../../README.md#releasing-a-new-version)
+to qualify a commit and verify the tagged download.
 
 ## This mod's settings
 
 - **The mod.** The `Same Room Lovin` folder ships as `SameRoomLovin-Continued`, the folder name a deploy gives it in `Mods`. `files` lists each file it ships. `LICENSE` there is a copy of the repository's, which the check compares. `About/PublishedFileId.txt` names this mod's Workshop item, 3852634194, and stays out of the download.
-- **The version** is in three places the check compares: About.xml's `<modVersion>`, the project's `<Version>`, which the build writes into the DLL, and the newest heading in the changelog. The README's "Version" line isn't checked.
+- **The version** is in three places the check compares: About.xml's `<modVersion>`, the project's `<Version>`, which the build writes into the DLL, and the newest numbered heading in the changelog. The README's "Version" line isn't checked.
 - **The prose.** `check` runs `rumdl check .` and the Vale wrapper, as in [Checking the prose](../../README.md#checking-the-prose).
 - **The build** is the one in [Building](../../README.md#building), against the game's DLLs and Harmony from the paths the shared runner supplies, and never deploys.
 - **No translation key check.** It takes every string in the code that starts with the key prefix for a key, and this mod's class names and saved settings start with `SRL_`, as its keys do, so it would report each of them. The XML check still checks the language files.
