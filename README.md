@@ -238,13 +238,18 @@ A plain build doesn't deploy. Settings are stored per mod folder, so this copy h
 
 [`rimworld-common`](https://github.com/githubcreaker/rimworld-common) supplies
 shared checks and a game test runner. Players can use the mod without these
-tools. With Git and Python 3.11 or newer, run these commands from the mod's
+tools. With Git and Python 3.14 or newer, run these commands from the mod's
 repository root without starting RimWorld.
 
 ```bash
 python3 -I Tests/run.py validate
 python3 -I Tests/run.py xml
 ```
+
+[GitHub Actions](.github/workflows/xml.yml) checks the pin, XML, game profile
+and scenario tests on Python 3.14 and the latest stable Python 3 release
+(`3.x`). If `python3 --version` shows an older version, use `python3.14`
+in the commands above.
 
 The first run gets the commit in `Tests/Release/common.sha256`
 from a neighboring `rimworld-common` checkout or GitHub. The launcher checks
@@ -313,7 +318,7 @@ individual scenarios and the expected skips.
 python3 .vale/lint.py
 ```
 
-With no arguments it checks every Markdown, XML and C# file in the repository, new ones not yet added to git included, except what git ignores and the script's test fixtures; name files to check only those. From a subfolder, give the script's path instead (`python3 ../../.vale/lint.py`); file names are relative to the folder you run it from. It prints one line per alert, `file:line:column: level: rule: message`, and exits 1 if any alert is an error. Vale reads only prose, so the script also scans every text file in the repository, or each file named, for curly quotes, and reports them as errors, including those in code, strings, scripts and XML comments. The rules are for English, so language files in other languages, such as `Languages/German`, are never checked, even when named. It needs Python 3 and no packages. The script reads the C# comments itself, because Vale on its own skips the rest of a line after a `<see/>` or `<paramref/>` tag and all of `<param>` and `<returns>`. On Markdown and XML files plain `vale` (`vale README.md`) works the same. For XML, Vale runs `xsltproc`, which macOS includes; on Linux, install it from your distribution's packages.
+With no arguments it checks every Markdown, XML and C# file in the repository, new ones not yet added to git included, except what git ignores and the script's test fixtures; name files to check only those. From a subfolder, give the script's path instead (`python3 ../../.vale/lint.py`); file names are relative to the folder you run it from. It prints one line per alert, `file:line:column: level: rule: message`, and exits 1 if any alert is an error. Vale reads only prose, so the script also scans every text file in the repository, or each file named, for curly quotes, and reports them as errors, including those in code, strings, scripts and XML comments. The rules are for English, so language files in other languages, such as `Languages/German`, are never checked, even when named. It needs Python 3.14 or newer and no extra packages. The script reads the C# comments itself, because Vale on its own skips the rest of a line after a `<see/>` or `<paramref/>` tag and all of `<param>` and `<returns>`. On Markdown and XML files plain `vale` (`vale README.md`) works the same. For XML, Vale runs `xsltproc`, which macOS includes; on Linux, install it from your distribution's packages.
 
 The settings are in `.vale.ini`. They use Vale's built-in rules and three of this repository's own, in `.vale/styles/SameRoomLovin`: lovin' keeps its apostrophe, quotes are straight, and spelling is American. A curly quote or a British spelling is an error, a lovin' without its apostrophe a warning. Vale's own dictionary accepts British spellings such as `colour` and `organise` too, so the third rule flags the common ones and names the American spelling to use. Nothing is downloaded, so don't run `vale sync`. Add words Vale doesn't know to `.vale/styles/config/vocabularies/SameRoomLovin/accept.txt`, one per line. Vale then also holds the text to the case written there, so `GitHub` in that list flags `github` in the docs. Mark code names as code instead: backticks in Markdown and `//` comments, `<c>` in `///` doc comments.
 

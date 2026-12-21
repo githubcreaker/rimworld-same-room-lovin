@@ -4,7 +4,7 @@ These tests run the mod in RimWorld 1.7 itself. A small test mod, the harness (`
 
 ## Running them
 
-- Git and Python 3.11 or newer for the [pinned tools](../../README.md#shared-development-tools).
+- Git and Python 3.14 or newer for the [pinned tools](../../README.md#shared-development-tools).
 - macOS, with RimWorld 1.7.5031 or later from Steam in its default place (or set `RIMWORLD_DIR` to the game's folder). From 1.7.5031 the game keeps its `Data` folder and its local `Mods` folder inside `RimWorld.app`, and reads no `Mods` folder next to it, so the runner uses `RimWorld.app/Mods`.
 - The .NET 10 SDK, as for building the mod.
 - A Steam subscription to [Harmony](https://steamcommunity.com/sharedfiles/filedetails/?id=2009463077): the mod and the harness are built against its `0Harmony.dll`. The mod uses Harmony only when it is loaded, and doesn't ship it.

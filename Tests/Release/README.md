@@ -9,7 +9,7 @@ and [XML checks](https://github.com/githubcreaker/rimworld-common/blob/main/Test
 
 ## Running the checks
 
-From the repository root, use Git and Python 3.11 or newer.
+From the repository root, use Git and Python 3.14 or newer.
 
 ```bash
 python3 -I Tests/run.py validate
