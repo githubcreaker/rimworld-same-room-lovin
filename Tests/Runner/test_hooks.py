@@ -69,7 +69,7 @@ class ExpectedErrors(unittest.TestCase):
         )
 
     def test_stand_in_patch_depends_on_beds_and_ideology(self):
-        # allmods shares the reload harness, but only allmods loads the patch.
+        # Only `allmods` loads the patch when using the shared reload harness.
         self.assertEqual(
             HOOKS["FAKE_ERROR_RULES"],
             [

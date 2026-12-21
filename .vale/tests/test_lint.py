@@ -3,7 +3,7 @@
     python3 .vale/tests/test_lint.py
 
 The fixtures are in .vale/tests/fixtures, which lint.py's default run leaves out. In a fixture, every word that starts
-with qq must be reported, at its own line and column, and no word that starts with zz may be: those sit in strings,
+with `qq` must be reported at its own line and column. Words starting with `zz` must be ignored. They sit in strings,
 char literals, code, URLs or markup that isn't prose. Every curly quote must be reported too, once, as
 SameRoomLovin.StraightQuotes, whether Vale sees it (prose, a comment) or not (a string). The C# fixtures compile
 (checked with the .NET 10 SDK), so they hold only real C# syntax.
@@ -25,7 +25,7 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 FIXTURES = os.path.join(HERE, "fixtures")
 SCRIPT = os.path.join(os.path.dirname(HERE), "lint.py")
 
-# lint.py isn't a package; load it by path, without leaving a __pycache__ folder in .vale.
+# Load `lint.py` by path without leaving a `__pycache__` folder in `.vale`.
 sys.dont_write_bytecode = True
 _spec = importlib.util.spec_from_file_location("lint", SCRIPT)
 assert _spec is not None and _spec.loader is not None
@@ -213,8 +213,7 @@ def positions(text, pattern):
 
 
 def expected_alerts(name):
-    """The alerts a fixture must get: spelling at each qq word, a curly quote's at each curly quote, plus the lovin'
-    rule's hit in Prose.md."""
+    """Expect alerts for each `qq` word and curly quote, plus the `LovinApostrophe` alert in `Prose.md`."""
     text = read(name)
     expected = {
         (name, line, column, "Vale.Spelling") for line, column in positions(text, MUST)
