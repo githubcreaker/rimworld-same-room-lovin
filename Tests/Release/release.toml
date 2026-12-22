@@ -17,13 +17,15 @@ files = [
     "1.7/Defs/JobDefs/Jobs_SRL.xml",
     "1.7/Patches/ThinkTree_Lovin.xml",
     "About/About.xml",
+    "About/ModIcon.png",
     "About/Preview.png",
     "Languages/English/Keyed/SameRoomLovin.xml",
     "LICENSE",
 ]
 
-# The repository's LICENSE, copied into the mod's folder so that the download holds it.
+# Each shipped copy must match the file at the given path in the repository.
 [mod.copies]
+"About/ModIcon.png" = "Assets/Icons/ModIcon-PinkHearts.png"
 "LICENSE" = "LICENSE"
 
 # What the game reads from About.xml about the game and other mods, for every
@@ -45,6 +47,7 @@ lint = [
 # What a release needs that no tool checks, listed for whoever publishes it.
 manual_checks = [
     "The preview image, About/Preview.png, reads well at the size the Workshop and the game's mod list show it.",
+    "The icon, About/ModIcon.png, is clear at its display size in the loading screen's mod list and in Options > Mod options.",
     "The changelog's entry for this version says what changes for players, whether existing saves need attention, and any new requirement or incompatibility.",
     "The Steam Workshop description matches About.xml's: an upload doesn't change it, so paste it by hand when About.xml's has changed.",
 ]

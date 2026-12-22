@@ -7,6 +7,30 @@ See the [release steps](../../README.md#releasing-a-new-version),
 [shared release guide](https://github.com/githubcreaker/rimworld-common/blob/main/Tests/Release/RELEASE.md)
 and [XML checks](https://github.com/githubcreaker/rimworld-common/blob/main/Tests/Release/XML.md).
 
+## Workshop images and descriptions
+
+Run `python3 -I Tests/run.py --dev xml` to test the Workshop checks in the
+neighboring `rimworld-common` checkout before updating the pin. CI and
+release commands use the pinned revision.
+
+Keep `About/Preview.png` below 1 MiB (1,048,576 bytes). RimWorld uses it
+on the Mods page and uploads it to the Workshop.
+
+Copy `Assets/Icons/ModIcon-PinkHearts.png` to `About/ModIcon.png`
+when updating the icon. The release check uses `[mod.copies]` to compare
+the two files byte for byte. Only the copy under `About/` ships.
+Check that the icon is clear in the loading screen's mod list and in
+**Options > Mod options**.
+
+To use a texture instead, set `<modIconPath>`
+to its key under `Textures/`, without the extension. Include each image
+in `mod.files`. The checker verifies PNG structure and checks that each
+supported game version loads the named texture.
+
+Keep each Workshop description within 8,000 UTF-8 bytes, including spaces.
+The checker counts each line break as two bytes (`CRLF`), even when the
+XML file uses `LF`. RimWorld sends the description only on the first upload.
+
 ## Running the checks
 
 From the repository root, use Git and Python 3.14 or newer.
