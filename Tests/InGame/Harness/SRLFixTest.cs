@@ -20,7 +20,8 @@ namespace SRLTest
         private enum Stage { Start, Eligibility, SuspendSetup, SuspendRunning, SuspendAfter, GroupSetup, GroupRunning, GroupSaving, GroupLoading, GroupAfterLoad, GroupAfterLeave, Done }
 
         private static Stage stage = Stage.Start;
-        private static int stageTick, quitFrame, runErrorBaseline, loadErrorBaseline, suspendErrorBaseline;
+        private static int stageTick, quitFrame, runErrorBaseline, suspendErrorBaseline;
+        private static SRLLogMark beforeSave;
         private static bool anyFail, quitRequested, finished;
         private static readonly List<string> outcomes = new List<string>();
         private static readonly List<Pawn> stagePawns = new List<Pawn>();
@@ -193,14 +194,14 @@ namespace SRLTest
                 else if (stage == Stage.GroupSaving)
                 {
                     // Save now, load on a later frame: LoadGame disposes the current game at once, so a queued save would see it torn down.
+                    beforeSave = new SRLLogMark();
                     GameDataSaveLoader.SaveGame(SaveName);
                     NextStage(Stage.GroupLoading);
                     return;
                 }
                 else if (stage == Stage.GroupLoading)
                 {
-                    loadErrorBaseline = ErrorCount();
-                    Log.Message(P + "saved '" + SaveName + "' mid-group-lovin'; reloading it (errors so far: " + loadErrorBaseline + ")");
+                    Log.Message(P + "saved '" + SaveName + "' mid-group-lovin'; reloading it (errors so far: " + ErrorCount() + ")");
                     gameBeforeReload = Current.Game;
                     stage = Stage.GroupAfterLoad;
                     GameDataSaveLoader.LoadGame(SaveName);
@@ -361,6 +362,10 @@ namespace SRLTest
             (Pawn father, Pawn mother) = MakeFertilePair(map);
             (Pawn father2, Pawn mother2) = MakeFertilePair(map);
             if (father == null || father2 == null) { Outcome("bug5-pregnancy", false, "test setup: no fertile pair of baseliners in 10 tries"); return; }
+            // Other colonists can remember these outcomes. Clear bed bans now, before the shared-bed check can
+            // remove a precept that their memories still reference when the group is saved.
+            string cleared = SRLTestIdeo.ClearBedSharingBans(map.mapPawns.FreeColonistsSpawned);
+            if (cleared.Length > 0) Log.Message(P + "before pregnancy checks: " + cleared);
             List<GeneDef> costly = new List<GeneDef>();
             int sum = 0;
             foreach (GeneDef g in DefDatabase<GeneDef>.AllDefs.Where(g => g.biostatMet > 0 && g.biostatArc <= 0 && g.prerequisite == null && g.endogeneCategory == EndogeneCategory.None && !g.sterilize
@@ -537,14 +542,16 @@ namespace SRLTest
                     {
                         Pawn g = FindPawn(groupStarterId);
                         List<Pawn> partners = groupPartnerIds.Select(FindPawn).ToList();
-                        int loadErrors = ErrorCount() - loadErrorBaseline;
+                        int loadErrors = beforeSave.Count(m => m.type == LogMessageType.Error);
+                        int preceptWarnings = beforeSave.Count(m => m.type == LogMessageType.Warning
+                            && (m.text.Contains("xml node name: sourcePrecept") || m.text.Contains("Could not resolve reference to object with loadID Precept_")));
                         if (g == null || partners.Any(p => p == null)) { Finish("test pawns not found after reload"); return; }
                         bool starterOk = g.CurJobDef?.defName == "SRL_Lovin_Group_Primary" && g.CurJob.targetQueueA?.Count == 3;
                         bool partnersOk = partners.All(p => p.CurJobDef?.defName == "SRL_Lovin_Group_Secondary" && p.CurJob.targetA.Pawn == g && p.CurJob.targetQueueA?.Count == 4);
-                        Outcome("bug1-reload", starterOk && partnersOk && loadErrors == 0,
+                        Outcome("bug1-reload", starterOk && partnersOk && loadErrors == 0 && preceptWarnings == 0,
                             "after reload: " + g.LabelShort + "=" + g.CurJobDef?.defName + " (partners listed " + g.CurJob?.targetQueueA?.Count + "), "
                             + string.Join(", ", partners.Select(p => p.LabelShort + "=" + p.CurJobDef?.defName + " (group listed " + p.CurJob?.targetQueueA?.Count + ")"))
-                            + "; errors during save and reload=" + loadErrors);
+                            + "; errors during save and reload=" + loadErrors + "; unresolved precept warnings=" + preceptWarnings);
                         Pawn leaver = FindPawn(leaverId);
                         leaver.jobs.EndCurrentJob(JobCondition.InterruptForced);
                         Log.Message(P + leaver.LabelShort + " leaves the group early");
