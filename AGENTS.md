@@ -59,13 +59,14 @@ rg -F 'JobDriver_Lovin' ~/Developer/rimworld-decompiled/names/Assembly-CSharp.tx
 rg -l '<defName>Lovin</defName>' ~/Developer/rimworld-decompiled/data
 ```
 
-- To read a lambda's body, decompile its type to IL from the DLL archived for that version, `dlls/<tag>/`, as the
-  decompiled C# doesn't show it under its own name:
+- To read a lambda's body, decompile its type to IL from the archived DLL, as the decompiled C# doesn't show it under
+  its own name. Replace `<tag>` with the newest folder in `~/Developer/rimworld-decompiled/dlls`, the version that the
+  check above compared with the installed game:
 
   ```bash
   ~/.dotnet/tools/ilspycmd --disable-updatecheck -il -t RimWorld.JobDriver_Lovin \
     -r ~/Library/Application\ Support/Steam/steamapps/common/RimWorld/RimWorld.app/Contents/MacOS \
-    ~/Developer/rimworld-decompiled/dlls/1.7.5028-rev893/Assembly-CSharp.dll
+    ~/Developer/rimworld-decompiled/dlls/<tag>/Assembly-CSharp.dll
   ```
 
 - To see what a game update changed, list the versions with `git -C ~/Developer/rimworld-decompiled tag`, then diff

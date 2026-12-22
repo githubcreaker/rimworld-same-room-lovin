@@ -57,6 +57,15 @@ namespace SameRoomLovin
 
         private const string RomanceOnTheRimNeedDefName = "RomanceOnTheRim_Need_Romance";
 
+        /// <summary>
+        /// For the warnings that the Romance On The Rim hook can't be used: which lovin' then doesn't raise its Romance
+        /// need. While Intimacy is active, lovers sharing a bed get this mod's lovin' job too, not vanilla's, which
+        /// Romance On The Rim patches.
+        /// </summary>
+        private static string RomanceNeedNotRaised => IntimacyActive
+            ? "no lovin' will raise its Romance need, as with Intimacy lovers sharing a bed get this mod's lovin' too."
+            : "lovin' between separate beds and group lovin' won't raise its Romance need. Lovers sharing a bed still get it from Romance On The Rim itself.";
+
         public const string IntimacyPackageId = "LovelyDovey.Sex.WithEuterpe";
 
         /// <summary>
@@ -109,6 +118,20 @@ namespace SameRoomLovin
 
         /// <summary>Whether Way Better Romance is active.</summary>
         public static readonly bool WayBetterRomanceActive = IsModActive(WayBetterRomancePackageId);
+
+        /// <summary>
+        /// For the warnings and the report, what follows when Way Better Romance's asexual check can't be used. Lovers
+        /// sharing a bed get vanilla's job, which it patches itself. While Intimacy is active they get this mod's too, but
+        /// Intimacy's own rules leave out every pawn with one of Way Better Romance's asexual traits.
+        /// </summary>
+        private static string AsexualPawnsCanStart => IntimacyActive
+            ? "only Intimacy's own rules keep asexual pawns from starting lovin'"
+            : "asexual pawns can start lovin' in separate beds and groups";
+
+        /// <summary>The same for its sex repulsion check, on partners: sex-repulsed pawns are asexual ones.</summary>
+        private static string SexRepulsedCanBeChosen => IntimacyActive
+            ? "only Intimacy's own rules leave sex-repulsed partners out"
+            : "sex-repulsed partners can be chosen in separate beds and groups";
 
         /// <summary>
         /// Way Better Romance's SexualityUtility.IsAsexual(Pawn). Its prefix on vanilla's JobGiver_DoLovin.TryGiveJob
@@ -235,12 +258,9 @@ namespace SameRoomLovin
             // While Intimacy is active, lovers sharing a bed get this mod's lovin' job too, not vanilla's, which Romance On
             // The Rim patches, so this mod gives them the need as well.
             string whose = IntimacyActive ? "all lovers (with Intimacy, lovers sharing a bed get this mod's lovin' too)" : "lovers in separate beds and groups";
-            string notRaised = IntimacyActive
-                ? "no lovin' will raise its Romance need, as with Intimacy lovers sharing a bed get this mod's lovin' too."
-                : "lovin' between separate beds and group lovin' won't raise its Romance need. Lovers sharing a bed still get it from Romance On The Rim itself.";
             if (method == null)
             {
-                Log.Warning("[Same Room Lovin'] Romance On The Rim is active, but its RomanceUtility.TryAffectRomanceNeedLevelForPawn(Pawn, float) wasn't found, so " + notRaised);
+                Log.Warning("[Same Room Lovin'] Romance On The Rim is active, but its RomanceUtility.TryAffectRomanceNeedLevelForPawn(Pawn, float) wasn't found, so " + RomanceNeedNotRaised);
                 return "active, but its RomanceUtility.TryAffectRomanceNeedLevelForPawn(Pawn, float) wasn't found, so " + whose + " don't get its Romance need from lovin'";
             }
             try
@@ -250,7 +270,7 @@ namespace SameRoomLovin
             }
             catch (Exception e)
             {
-                Log.Warning("[Same Room Lovin'] Couldn't use Romance On The Rim's " + type.Name + "." + method.Name + ", so " + notRaised + " " + e);
+                Log.Warning("[Same Room Lovin'] Couldn't use Romance On The Rim's " + type.Name + "." + method.Name + ", so " + RomanceNeedNotRaised + " " + e);
                 return "active, but its " + type.Name + "." + method.Name + " couldn't be used (see the warning earlier in the log)";
             }
         }
@@ -307,8 +327,8 @@ namespace SameRoomLovin
             }
             Type sexuality = GenTypes.GetTypeInAnyAssembly("BetterRomance.SexualityUtility");
             List<string> missing = new List<string>();
-            wayBetterRomanceIsAsexual = Bind<Func<Pawn, bool>>(sexuality, "SexualityUtility", "IsAsexual", missing, "asexual pawns can still start lovin' in separate beds and groups", typeof(Pawn));
-            wayBetterRomanceSexRepulsed = Bind<Func<Pawn, Pawn, bool>>(sexuality, "SexualityUtility", "SexRepulsed", missing, "sex-repulsed partners can still be chosen in separate beds and groups", typeof(Pawn), typeof(Pawn));
+            wayBetterRomanceIsAsexual = Bind<Func<Pawn, bool>>(sexuality, "SexualityUtility", "IsAsexual", missing, AsexualPawnsCanStart, typeof(Pawn));
+            wayBetterRomanceSexRepulsed = Bind<Func<Pawn, Pawn, bool>>(sexuality, "SexualityUtility", "SexRepulsed", missing, SexRepulsedCanBeChosen, typeof(Pawn), typeof(Pawn));
             wayBetterRomanceLeavesLovinAlone = AddToWayBetterRomanceCantInterruptJobs();
             if (!wayBetterRomanceLeavesLovinAlone)
             {
@@ -627,7 +647,7 @@ namespace SameRoomLovin
             {
                 wayBetterRomanceIsAsexual = null;
                 wayBetterRomanceStatus += ". Its asexual check failed and was turned off (see the warning earlier in the log)";
-                Log.Warning("[Same Room Lovin'] Way Better Romance's SexualityUtility.IsAsexual failed and is turned off; asexual pawns can start this mod's lovin' from now on. " + e);
+                Log.Warning("[Same Room Lovin'] Way Better Romance's SexualityUtility.IsAsexual failed and is turned off, so from now on " + AsexualPawnsCanStart + ". " + e);
                 return null;
             }
             return SRL_Diagnostics.Enabled
@@ -655,7 +675,7 @@ namespace SameRoomLovin
             {
                 wayBetterRomanceSexRepulsed = null;
                 wayBetterRomanceStatus += ". Its sex repulsion check failed and was turned off (see the warning earlier in the log)";
-                Log.Warning("[Same Room Lovin'] Way Better Romance's SexualityUtility.SexRepulsed failed and is turned off; sex-repulsed partners can be chosen for this mod's lovin' from now on. " + e);
+                Log.Warning("[Same Room Lovin'] Way Better Romance's SexualityUtility.SexRepulsed failed and is turned off, so from now on " + SexRepulsedCanBeChosen + ". " + e);
                 return null;
             }
             return SRL_Diagnostics.Enabled
@@ -685,7 +705,7 @@ namespace SameRoomLovin
                 // Romance On The Rim changed so this no longer works; don't try it again.
                 romanceOnTheRimGain = null;
                 romanceOnTheRimStatus = "active, but its Romance need hook failed and was turned off (see the warning earlier in the log)";
-                Log.Warning("[Same Room Lovin'] Romance On The Rim's Romance need hook failed and is turned off; lovin' between separate beds and group lovin' won't raise the need from now on. " + e);
+                Log.Warning("[Same Room Lovin'] Romance On The Rim's Romance need hook failed and is turned off, so from now on " + RomanceNeedNotRaised + " " + e);
                 return SRL_Diagnostics.Enabled ? "Romance On The Rim's Romance need: the hook failed" : null;
             }
             return SRL_Diagnostics.Enabled ? DescribeNeedChange("Romance On The Rim's Romance need", need, before) : null;

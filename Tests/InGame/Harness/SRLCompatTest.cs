@@ -561,6 +561,50 @@ namespace SRLTest
                             + overlapStarter.LabelShort + " gets " + (overlapJobs == null ? "nothing (not reached)" : Tally(overlapJobs)) + " (the pair job with " + overlapLover.LabelShort
                             + " expected); " + overlapErrors + " error(s) logged");
 
+                        // The same with a bed that is passed over: the double bed, a hospital bed for this check only, also
+                        // lists the lover lying in its own bed. The room check says the lover could have lovin', and doesn't
+                        // list it as ruled out too, while a lover who does lie in the hospital bed is ruled out for it. The
+                        // field is set directly, as the game's own setter would take the bed from its owners.
+                        FieldInfo medical = typeof(Building_Bed).GetField("medicalInt", BindingFlags.NonPublic | BindingFlags.Instance) ?? throw new Exception("Building_Bed.medicalInt not found");
+                        MethodInfo findPartners = ModType("SameRoomLovin.SRL_LovePartnerRelationUtility").GetMethod("FindPartnersInMyRoom", BindingFlags.NonPublic | BindingFlags.Static)
+                            ?? throw new Exception("FindPartnersInMyRoom not found");
+                        Dictionary<Pawn, string> hospitalRuledOut = new Dictionary<Pawn, string>(), patientRuledOut = new Dictionary<Pawn, string>();
+                        Dictionary<Pawn, Building_Bed> hospitalFound = null;
+                        bool hospitalListed = false;
+                        string hospitalLine = "(none)", hospitalProblem = null;
+                        CompatPatches.PatchBeds();
+                        try
+                        {
+                            medical.SetValue(doubleBed, true);
+                            CompatPatches.alsoLists[doubleBed] = overlapLover;
+                            hospitalListed = doubleBed.Medical && doubleBed.CurOccupants.Contains(overlapLover);
+                            findPartners.Invoke(null, new object[] { a, patientRuledOut, null });
+                            hospitalFound = (Dictionary<Pawn, Building_Bed>)findPartners.Invoke(null, new object[] { overlapStarter, hospitalRuledOut, null });
+                            SRLLogMark hospitalMark = new SRLLogMark();
+                            // An interval unlike any real one: the room check is logged only when its text or its chance changes.
+                            ModType("SameRoomLovin.SRL_Diagnostics").GetMethod("RoomCheck", BindingFlags.Public | BindingFlags.Static)
+                                .Invoke(null, new object[] { overlapStarter, hospitalFound, hospitalRuledOut, null, 100000f });
+                            hospitalLine = hospitalMark.Last(D, "Room check: " + overlapStarter.LabelShort + " lies in ");
+                        }
+                        catch (Exception ex)
+                        {
+                            Exception inner = ex is TargetInvocationException && ex.InnerException != null ? ex.InnerException : ex;
+                            hospitalProblem = inner.GetType().Name + ": " + inner.Message;
+                        }
+                        finally
+                        {
+                            medical.SetValue(doubleBed, false);
+                            CompatPatches.UnpatchBeds();
+                        }
+                        bool patientOk = patientRuledOut.Count == 1 && patientRuledOut.TryGetValue(b, out string patientReason) && patientReason == "in a hospital bed";
+                        Outcome("overlapping-hospital-bed", hospitalProblem == null && hospitalListed && patientOk && hospitalRuledOut.Count == 0
+                                                            && hospitalFound != null && hospitalFound.Count == 1 && hospitalFound.TryGetValue(overlapLover, out Building_Bed hospitalLoverBed) && hospitalLoverBed == loverBed
+                                                            && hospitalLine.Contains("Lovers here who could have lovin' with them: " + overlapLover.LabelShort + " (another bed)") && !hospitalLine.Contains("Ruled out"),
+                            (hospitalProblem != null ? "threw " + hospitalProblem + "; " : "") + "a hospital bed also listed " + overlapLover.LabelShort + "=" + hospitalListed + "; found for " + overlapStarter.LabelShort + ": "
+                            + Found(hospitalFound) + "; ruled out: " + (hospitalRuledOut.Count == 0 ? "no one" : string.Join(", ", hospitalRuledOut.Select(kv => kv.Key.LabelShort + " (" + kv.Value + ")")))
+                            + " (no one expected); for " + a.LabelShort + ", in that bed: " + (patientRuledOut.Count == 0 ? "no one" : string.Join(", ", patientRuledOut.Select(kv => kv.Key.LabelShort + " (" + kv.Value + ")")))
+                            + " (" + b.LabelShort + " expected); " + hospitalLine);
+
                         // A saved job whose def didn't load (removed with its mod) has none until the game ends it. The
                         // diagnostic lines that say what a pawn is doing must still describe it rather than throw.
                         Job jobBefore = b.jobs.curJob;

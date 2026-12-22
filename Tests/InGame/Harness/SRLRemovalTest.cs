@@ -724,8 +724,6 @@ namespace SRLTest
             stage = Stage.TitleScreen; // GameComponentUpdate opens the settings page, drawn as at the title screen
         }
 
-        // The settings page as drawn at the title screen: the program state is Entry while its contents are drawn, and
-        // Playing again right after.
         // What the page drew, read from the game itself after each repaint. Checkboxes and radio buttons register a
         // mouseover region (MouseoverSounds.frameCalls) and labels don't; and every row measures its text with
         // Text.CalcHeight, which keeps the last text in Text.tmpTextGUIContent. Nothing in the window measures text

@@ -9,9 +9,11 @@ using Verse.AI;
 
 namespace SRLTest
 {
-    // Checks the settings added since the previous version (group outcomes, beds outdoors, ideoligions, no precept
-    // penalties; the ideology scenario checks what the last two do) and the settings page. Active only with
-    // `-srltest=settings`.
+    // Checks the settings: their defaults, the settings page (it fits its window, and scrolls in a shorter one), saving
+    // them, and what the group-outcome and beds-outdoors settings do. The ideology scenario checks what the two Ideology
+    // settings do, and removal-prep the "Prepare to remove this mod" setting. Also checks the translations, the mod's
+    // name in the list of mod settings, the status text of the three lovin' jobs, and diagnostic logging with its
+    // report. Active only with `-srltest=settings`, which the german scenario runs too.
     public class SRLSettingsTestComponent : GameComponent
     {
         private const string P = "[SRLTEST] ";

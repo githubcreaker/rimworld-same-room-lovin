@@ -2,6 +2,14 @@
 
 Changes for players, newest first. The changes under `Unreleased` are waiting for the next release. The newest numbered heading matches the version in `Same Room Lovin/About/About.xml`.
 
+## Unreleased
+
+- the mod has an icon of its own, which the game shows in its loading screen's list of mods and in the mod options.
+- the mod's description now says that with Intimacy, Charmweavers' thralls get the usual lovin' memory from lovin' in a shared bed too, not their own, stronger one.
+- when this mod's hook into Romance On The Rim or Way Better Romance stops working, as after an update of that mod, the warning in the log now also fits a game with Intimacy. There, no lovin' raises the Romance need, as lovers sharing a bed get this mod's lovin' too, and Intimacy's own rules still leave asexual pawns out. Before, the warning named only separate beds and groups.
+- diagnostic logging's room check no longer lists a lover both as free for lovin' and as ruled out, when another mod's beds overlap and only one of them is ruled out.
+- for mod authors: the README now says that partner checks are never asked about two partners in the same group, only about the starter with each of them.
+
 ## 1.5.4
 
 This mod's lovin' shows the game's own status text, in the game's language.

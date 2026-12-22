@@ -54,7 +54,7 @@ namespace SRLTest
         // libido) and g; charmweaver c and d share a double bed and charmweaver c2 and d2 are lovers in separate beds,
         // both pairs set to lovin' for hemogen; charmweaver e2 is the lover of f2 (set to lovin' for hemogen) and g2 (not
         // set), in separate beds; s3 is the lover of charmweaver e3 and of f3, who are lovers set to lovin' for hemogen,
-        // in separate beds. After the no-libido checks, e and g (lovers in separate beds) are set to the failing approach.
+        // in separate beds. e and g (lovers in separate beds) are set to the failing approach.
         // Charmweaver e4 is the lover of f4 (set to the second failing approach) and g4 (lovin' for hemogen), in separate
         // beds; her group lists f4 first.
         private Pawn a, b, h, i, e, f, g, c, d, c2, d2, e2, f2, g2, s3, e3, f3, e4, f4, g4;

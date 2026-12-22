@@ -2,12 +2,94 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using HarmonyLib;
 using RimWorld;
 using Verse;
 using Verse.AI;
 
 namespace SRLTest
 {
+    // Breaks this mod's hooks into Romance On The Rim and Way Better Romance as an update of either mod might, and
+    // returns the warnings this logs: first with the other mod's type not found while the hooks are set up, then with its
+    // methods throwing during lovin'. The hooks are put back afterward. Both mods need Harmony, so it is loaded wherever
+    // this is called; nothing here names a Harmony type outside a method's body.
+    public static class SRLBrokenHooks
+    {
+        private const string D = "[Same Room Lovin'] ";
+        private const string HarmonyId = "srltest.brokenhooks";
+        public const string Thrown = "srltest: the other mod's method throws";
+        private static string hiddenType;
+
+        private static Type Hooks => GenTypes.GetTypeInAnyAssembly("SameRoomLovin.SRL_ModHooks") ?? throw new Exception("SRL_ModHooks not found");
+        private static FieldInfo Field(string name) => Hooks.GetField(name, BindingFlags.NonPublic | BindingFlags.Static) ?? throw new Exception("SRL_ModHooks." + name + " not found");
+        private static MethodInfo Method(string name) => Hooks.GetMethod(name, BindingFlags.NonPublic | BindingFlags.Static) ?? throw new Exception("SRL_ModHooks." + name + " not found");
+
+        public static void HideType(string typeName, ref Type __result)
+        {
+            if (typeName == hiddenType) __result = null;
+        }
+
+        // The warning starting with `start` that calling a method of SRL_ModHooks logs, or "(none)".
+        private static string WarningFrom(string start, string method, params object[] args)
+        {
+            SRLLogMark mark = new SRLLogMark();
+            Method(method).Invoke(null, args);
+            return mark.Last(D, start);
+        }
+
+        private static string WarningWithout(string type, string start, string setUp)
+        {
+            MethodInfo find = AccessTools.Method(typeof(GenTypes), nameof(GenTypes.GetTypeInAnyAssembly), new[] { typeof(string), typeof(string) });
+            new Harmony(HarmonyId).Patch(find, postfix: new HarmonyMethod(typeof(SRLBrokenHooks), nameof(HideType)));
+            hiddenType = type;
+            try
+            {
+                return WarningFrom(start, setUp);
+            }
+            finally
+            {
+                hiddenType = null;
+                new Harmony(HarmonyId).Unpatch(find, HarmonyPatchType.All, HarmonyId);
+            }
+        }
+
+        private static List<string> PuttingBack(string[] names, Func<List<string>> breakHooks)
+        {
+            object[] before = names.Select(n => Field(n).GetValue(null)).ToArray();
+            try
+            {
+                return breakHooks();
+            }
+            finally
+            {
+                for (int k = 0; k < names.Length; k++) Field(names[k]).SetValue(null, before[k]);
+            }
+        }
+
+        // Not found, then throwing.
+        public static List<string> RomanceOnTheRim(Pawn pawn) => PuttingBack(new[] { "romanceOnTheRimGain", "romanceOnTheRimStatus" }, () =>
+        {
+            string missing = WarningWithout("RomanceOnTheRim.RomanceUtility", "Romance On The Rim is active, but ", "FindRomanceOnTheRimHooks");
+            Field("romanceOnTheRimGain").SetValue(null, new Action<Pawn, float>((p, amount) => throw new InvalidOperationException(Thrown)));
+            return new List<string> { missing, WarningFrom("Romance On The Rim's ", "GiveRomanceOnTheRimOutcome", pawn) };
+        });
+
+        // Not found, then the asexual check throwing, then the sex repulsion check.
+        public static List<string> WayBetterRomance(Pawn pawn) =>
+            PuttingBack(new[] { "wayBetterRomanceIsAsexual", "wayBetterRomanceSexRepulsed", "wayBetterRomanceLeavesLovinAlone", "wayBetterRomanceStatus" }, () =>
+            {
+                string missing = WarningWithout("BetterRomance.SexualityUtility", "Way Better Romance is active, but ", "FindWayBetterRomanceHooks");
+                Field("wayBetterRomanceIsAsexual").SetValue(null, new Func<Pawn, bool>(p => throw new InvalidOperationException(Thrown)));
+                Field("wayBetterRomanceSexRepulsed").SetValue(null, new Func<Pawn, Pawn, bool>((p, other) => throw new InvalidOperationException(Thrown)));
+                return new List<string>
+                {
+                    missing,
+                    WarningFrom("Way Better Romance's SexualityUtility.IsAsexual ", "WhyWayBetterRomanceRulesOutStarting", pawn),
+                    WarningFrom("Way Better Romance's SexualityUtility.SexRepulsed ", "WhyWayBetterRomanceRulesOutPartner", pawn),
+                };
+            });
+    }
+
     // Saving and loading during lovin', with diagnostic logging on and whichever other lovin' mods the runner loaded: none,
     // Romance On The Rim, Intimacy, Way Better Romance, or VE Highmate (with the Vanilla Expanded Framework). Lovers
     // sharing a bed, a pair in separate beds and a group of three are in lovin' when the game is saved. After loading,
@@ -18,7 +100,9 @@ namespace SRLTest
     // report after loading says the same of the hooks as at startup, so none was turned off. The group is saved with
     // outcomes for everyone, and the setting turns to outcomes only between lovers before the save is loaded: the group
     // keeps the setting it started with, so f and g, lovers of e but not of each other, still get the full outcome with
-    // each other. `-srltest=reload`.
+    // each other. Last, with Romance On The Rim or Way Better Romance, its hooks are broken on purpose (SRLBrokenHooks),
+    // and the warnings must say which lovin' that affects: with Intimacy, that isn't only separate beds and groups.
+    // `-srltest=reload`.
     public class SRLReloadTestComponent : GameComponent
     {
         private const string P = "[SRLTEST] ";
@@ -520,12 +604,42 @@ namespace SRLTest
                         bool diagOn = (bool)ModType("SameRoomLovin.SRL_Settings").GetField("diagnosticLogging").GetValue(null);
                         Outcome("report-after-load", diagOn && hooks == startupHooks && report != null && report.type == LogMessageType.Message && hooks.Split('\n').All(l => report.text.Contains(l)),
                             "diagnosticLogging=" + diagOn + "; report logged as " + report?.type + "; hooks " + (hooks == startupHooks ? "as at startup" : "changed: " + hooks.Replace("\n", " | ")));
+                        if (rotr || wbr) CheckBrokenHookWarnings();
                         List<string> runErrors = Errors().Skip(runErrorBaseline).Select(m => m.text.Split('\n')[0]).ToList();
                         Outcome("no-errors", runErrors.Count == 0, runErrors.Count + " error(s) logged during the run" + (runErrors.Count == 0 ? "" : ": " + string.Join(" | ", runErrors.Take(5))));
                     }
                     Finish("all stages ran");
                     return;
             }
+        }
+
+        // Each warning about a broken hook names the lovin' it affects in this game.
+        private void CheckBrokenHookWarnings()
+        {
+            List<(string expected, string warning)> pairs = new List<(string, string)>();
+            if (rotr)
+            {
+                string notRaised = intimacy
+                    ? "no lovin' will raise its Romance need, as with Intimacy lovers sharing a bed get this mod's lovin' too. "
+                    : "lovin' between separate beds and group lovin' won't raise its Romance need. Lovers sharing a bed still get it from Romance On The Rim itself. ";
+                List<string> warnings = SRLBrokenHooks.RomanceOnTheRim(a);
+                pairs.Add(("wasn't found, so " + notRaised.TrimEnd(), warnings[0]));
+                pairs.Add(("failed and is turned off, so from now on " + notRaised + "System.InvalidOperationException: " + SRLBrokenHooks.Thrown, warnings[1]));
+            }
+            if (wbr)
+            {
+                string starting = intimacy ? "only Intimacy's own rules keep asexual pawns from starting lovin'" : "asexual pawns can start lovin' in separate beds and groups";
+                string partners = intimacy ? "only Intimacy's own rules leave sex-repulsed partners out" : "sex-repulsed partners can be chosen in separate beds and groups";
+                List<string> warnings = SRLBrokenHooks.WayBetterRomance(a);
+                pairs.Add(("wasn't found: SexualityUtility.IsAsexual (" + starting + "); SexualityUtility.SexRepulsed (" + partners + ").", warnings[0]));
+                pairs.Add(("IsAsexual failed and is turned off, so from now on " + starting + ". System.InvalidOperationException: " + SRLBrokenHooks.Thrown, warnings[1]));
+                pairs.Add(("SexRepulsed failed and is turned off, so from now on " + partners + ". System.InvalidOperationException: " + SRLBrokenHooks.Thrown, warnings[2]));
+            }
+            List<string> wrong = pairs.Where(x => !x.warning.Contains(x.expected)).Select(x => "expected '" + x.expected + "' in: " + x.warning.Split('\n')[0]).ToList();
+            bool putBack = Hooks() == startupHooks;
+            Outcome("broken-hook-warnings", wrong.Count == 0 && putBack,
+                (wrong.Count == 0 ? pairs.Count + " warnings name the lovin' affected " + (intimacy ? "with" : "without") + " Intimacy: " + string.Join(" | ", pairs.Select(x => x.warning.Split('\n')[0])) : string.Join(" | ", wrong))
+                + "; hooks put back=" + putBack);
         }
 
         private void Finish(string reason)

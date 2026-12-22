@@ -577,6 +577,13 @@ namespace SRLTest
                                        && e.CurJobDef?.defName == "SRL_Lovin_Group_Primary" && f.CurJobDef?.defName == "SRL_Lovin_Group_Secondary" && g.CurJobDef?.defName == "SRL_Lovin_Group_Secondary";
                         Outcome("lovin-running", running, jobs);
                         if (!running) { Finish("lovin' did not run as expected"); return; }
+                        // Group lovin' asks the partner check about its starter with each partner, once as the job giver
+                        // chooses them and again as it starts, but never about the two partners with each other, though they
+                        // get the full outcome together (lovin-finished, below). The README tells mod authors so.
+                        int AskedAbout(Pawn starter, Pawn partner) => ApiTestRegistration.partnerCalls.Count(x => x.pawn == starter && x.partner == partner);
+                        Outcome("partner-check-group-pairs", AskedAbout(e, f) >= 2 && AskedAbout(e, g) >= 2 && AskedAbout(f, g) == 0 && AskedAbout(g, f) == 0,
+                            "partner check asked about the starter with each partner " + AskedAbout(e, f) + " and " + AskedAbout(e, g) + " times (at least 2 each expected), and about the two partners with each other "
+                            + (AskedAbout(f, g) + AskedAbout(g, f)) + " times (0 expected)");
                         Pawn bystander = Find.CurrentMap.mapPawns.FreeColonistsSpawned.FirstOrDefault(p => !pawns.Contains(p) && !InLovin(p));
                         bool partnersRight = SameSet(Partners(a), b) && SameSet(Partners(b), a) && SameSet(Partners(c), d) && SameSet(Partners(d), c)
                                              && SameSet(Partners(e), f, g) && SameSet(Partners(f), e, g) && SameSet(Partners(g), e, f) && (bystander == null || Partners(bystander).Count == 0);

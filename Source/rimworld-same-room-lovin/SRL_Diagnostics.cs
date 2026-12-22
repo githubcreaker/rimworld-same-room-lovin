@@ -194,13 +194,20 @@ namespace SameRoomLovin
 
         /// <summary>
         /// Adds the love partners lying in <paramref name="bed"/> to <paramref name="ruledOut"/>, with
-        /// <paramref name="reason"/>: the bed was passed over as a whole.
+        /// <paramref name="reason"/>: the bed was passed over as a whole. Another mod's beds that overlap can each list a
+        /// pawn lying where they meet, so a lover the game says lies in another bed is left to that one, as in
+        /// <see cref="SRL_LovePartnerRelationUtility.FindPartnersInMyRoom"/>.
         /// </summary>
         public static void RuleOutBed(Pawn pawn, Building_Bed bed, Dictionary<Pawn, string> ruledOut, string reason)
         {
             foreach (Pawn occupant in bed.CurOccupants)
             {
-                if (occupant != pawn && LovePartnerRelationUtility.LovePartnerRelationExists(pawn, occupant))
+                if (occupant == pawn || !LovePartnerRelationUtility.LovePartnerRelationExists(pawn, occupant))
+                {
+                    continue;
+                }
+                Building_Bed occupantBed = occupant.CurrentBed();
+                if (occupantBed == null || occupantBed == bed)
                 {
                     ruledOut[occupant] = reason;
                 }

@@ -109,7 +109,9 @@ namespace SameRoomLovin
         /// Adds a check on whether a lover may be chosen for lovin', alone or as one of a group. Group lovin' asks it
         /// again for each partner as it starts, with the starter still lying in its bed. <paramref name="whyNot"/>
         /// gets the pawn starting lovin' and the lover, and returns null to allow it, or a short reason not to, which
-        /// diagnostic logging writes to the log. <paramref name="owner"/> is your mod's package ID.
+        /// diagnostic logging writes to the log. It is never asked about two partners who join the same group, lovers or
+        /// not, though by default they get the full outcome with each other too: the player's settings decide that.
+        /// <paramref name="owner"/> is your mod's package ID.
         /// </summary>
         public static void AddPartnerCheck(string owner, Func<Pawn, Pawn, string> whyNot)
         {
