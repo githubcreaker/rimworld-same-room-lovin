@@ -48,6 +48,9 @@ args = ["-srltestmods={mods}"]
 [scenario]
 settings = { draw = true }
 departures = { settings = "diagnostics.xml" }
+gravship = { settings = "diagnostics.xml", needs = ["Odyssey"] }
+large-save = { mods = ["brrainz.harmony", "$extras", "$mod", "srltest.harness"] }
+large-logging = { settings = "diagnostics.xml" }
 chance = { mods = ["brrainz.harmony", "$extras", "$mod", "srltest.harness"] }
 german = { harness = "settings", mods = ["$extras", "$mod", "srltest.german", "srltest.harness"], language = "German (Deutsch)", draw = true }
 compat = { mods = ["brrainz.harmony", "$extras", "$mod", "srltest.harness"], settings = "diagnostics.xml" }

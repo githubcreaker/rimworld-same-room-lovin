@@ -30,7 +30,12 @@ LAUNCHES = {
     "group": BASE,
     "fixes": BASE,
     "departures": BASE,
+    "edge-cases": BASE,
+    "gravship": BASE,
     "scale": BASE,
+    "large": BASE,
+    "large-save": [HARMONY, *BASE],
+    "large-logging": BASE,
     "chance": [HARMONY, *BASE],
     "settings": BASE,
     "german": fixture("german"),
@@ -137,7 +142,12 @@ class GameProfile(unittest.TestCase):
             "allmods",
         )
         self.assertEqual(
-            needs, {"ideology": ["Ideology"], **{key: ["Biotech"] for key in biotech}}
+            needs,
+            {
+                "ideology": ["Ideology"],
+                "gravship": ["Odyssey"],
+                **{key: ["Biotech"] for key in biotech},
+            },
         )
 
     def test_removal_loads_require_their_own_successful_save(self):
@@ -228,7 +238,10 @@ class GameProfile(unittest.TestCase):
             "single",
             "group",
             "fixes",
+            "edge-cases",
             "scale",
+            "large",
+            "large-save",
             "chance",
             "settings",
             "german",
@@ -244,9 +257,15 @@ class GameProfile(unittest.TestCase):
 
     def test_only_the_declared_checks_can_skip_without_their_expansion(self):
         # The pregnancy and cooldown checks run in fixes, the slave check
-        # in departures and the psychic bond checks in reservations.
+        # in departures, the labor and deathrest checks in edge-cases and
+        # the psychic bond checks in reservations.
         biotech = {
             "bug5-pregnancy",
+            "partner-in-labor",
+            "deathresting-partner",
+            "deathresting-starter",
+            "group-with-a-lover-in-deathrest",
+            "partner-starts-deathrest",
             "no-bond-with-non-member",
             "departed-member-no-bond",
             "pair-event-starter-left",

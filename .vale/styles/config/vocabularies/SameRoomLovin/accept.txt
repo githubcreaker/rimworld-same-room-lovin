@@ -1,6 +1,9 @@
 [A-Za-z]'s
 [Bb]aseliners?
+[Cc]utscenes?
+[Dd]eathrest(ing|s|ed)?
 [Dd]efs?
+[Gg]ravships?
 [Hh]ediffs?
 [Hh]umanlike
 [Ii]deoligions?

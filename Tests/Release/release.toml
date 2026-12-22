@@ -75,8 +75,9 @@ JobDef = ["reportString"]
 # The pinned runner reads this mod's scenario settings from Tests/InGame/runner.toml.
 runner = ["{python}", "-I", "{common}/run.py", "game"]
 scenarios = [
-    "single", "group", "fixes", "departures", "scale", "chance", "settings", "german", "compat", "reservations",
-    "ideology", "brokentree", "tagtree", "subtree", "wraptree", "api", "rotr", "intimacy", "wbr", "brokensetup",
+    "single", "group", "fixes", "departures", "edge-cases", "gravship", "scale", "large", "large-save",
+    "large-logging", "chance", "settings", "german", "compat", "reservations", "ideology", "brokentree", "tagtree",
+    "subtree", "wraptree", "api", "rotr", "intimacy", "wbr", "brokensetup",
     "reload", "reload-rotr", "reload-intimacy", "reload-wbr", "highmate", "highmate-approaches", "highmate-intimacy",
     "charmweavers", "yayo", "threeinabed", "widebed", "polyamory", "allmods", "removal", "removal-load",
     "removal-prep", "removal-prep-load",
@@ -98,11 +99,16 @@ runner_mods = [
 all = ["Royalty", "Ideology", "Biotech", "Anomaly", "Odyssey"]
 core = []
 
-# The checks skipped without an expansion, in fixes, departures and reservations.
+# The checks skipped without an expansion, in fixes, departures, edge-cases and reservations.
 [tests.skips]
 "bug5-pregnancy" = { expansion = "Biotech" }
 "bug6-cooldown" = { expansion = "Anomaly" }
 "slave-partner" = { expansion = "Ideology" }
+"partner-in-labor" = { expansion = "Biotech" }
+"deathresting-partner" = { expansion = "Biotech" }
+"deathresting-starter" = { expansion = "Biotech" }
+"group-with-a-lover-in-deathrest" = { expansion = "Biotech" }
+"partner-starts-deathrest" = { expansion = "Biotech" }
 "no-bond-with-non-member" = { expansion = "Biotech" }
 "departed-member-no-bond" = { expansion = "Biotech" }
 "pair-event-starter-left" = { expansion = "Biotech" }

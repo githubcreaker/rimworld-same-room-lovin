@@ -370,7 +370,7 @@ namespace SRLTest
             stage = Stage.Done;
             quitRequested = true;
             if (reason != "all stages ran") anyFail = true;
-            foreach (string e in Log.Messages.Where(m => m.type == LogMessageType.Error).Skip(runErrorBaseline).Take(5).Select(m => m.text.Split('\n')[0]))
+            foreach (string e in Log.Messages.ToList().Where(m => m.type == LogMessageType.Error).Skip(runErrorBaseline).Take(5).Select(m => m.text.Split('\n')[0]))
                 Log.Message(P + "error seen: " + e);
             Log.Message(P + "RESULT " + (anyFail ? "FAIL" : "PASS") + " scenario=chance tests=" + outcomes.Count + " failed=" + outcomes.Count(o => o.Contains(" FAIL: ")) + " : " + reason);
         }
