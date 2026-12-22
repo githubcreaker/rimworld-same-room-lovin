@@ -53,6 +53,8 @@ namespace SRLTest
             else if (!(bool)boost.GetValue(null)) boost.SetValue(null, true);
             // A raid or a similar event would otherwise force normal speed for a while.
             DebugViewSettings.neverForceNormalSpeed = true;
+            // A random colonist's trait can give it a mental break at any time, which ends its lovin'.
+            DebugSettings.enableRandomMentalStates = false;
             if (Find.TickManager.CurTimeSpeed != TimeSpeed.Ultrafast) Find.TickManager.CurTimeSpeed = TimeSpeed.Ultrafast;
         }
 

@@ -169,8 +169,9 @@ namespace SameRoomLovin
         /// <summary>
         /// Who is in lovin' with <paramref name="pawn"/> right now, in vanilla's lovin' job or one of this mod's: its
         /// partner, or everyone else still in its group lovin' (not all of whom need be its lovers). Empty when it
-        /// isn't in lovin', and once its partner's side has ended, even before its own job ends at its next tick. The
-        /// list is read-only and may be shared, so copy it to keep or change it.
+        /// isn't in lovin', and once its partner's side has ended, even before its own job ends at its next tick. In a
+        /// group of more than eight, whose members finish a few at a time, that can be many ticks later, the more the larger
+        /// the group. The list is read-only and may be shared, so copy it to keep or change it.
         /// </summary>
         public static IReadOnlyList<Pawn> CurrentLovinPartners(Pawn pawn)
         {
@@ -181,7 +182,8 @@ namespace SameRoomLovin
             }
             List<Pawn> partners = new List<Pawn>();
             Job job = pawn.CurJob;
-            // Only pawns still in the same lovin': when one side's job ends, the other's ends only at its next tick.
+            // Only pawns still in the same lovin': when one side's job ends, the other's ends only at its next tick or, in
+            // a large group, up to many ticks later.
             if (job.def == JobDefOf.Lovin || job.def == SRL_JobDefOf.SRL_Lovin_Standard)
             {
                 if (job.targetA.Thing is Pawn partner && partner.CurJob != null && partner.CurJob.def == job.def && partner.CurJob.targetA.Thing == pawn)

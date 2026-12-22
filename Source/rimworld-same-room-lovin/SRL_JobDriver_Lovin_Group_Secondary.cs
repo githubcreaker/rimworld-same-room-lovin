@@ -60,6 +60,14 @@ namespace SameRoomLovin
         internal bool inFinalGroup;
 
         /// <summary>
+        /// The tick this pawn finishes at, once the group has ended with it in it. The starter sets it as it sets
+        /// <see cref="inFinalGroup"/>, so that a large group's members finish over several ticks rather than all in one.
+        /// Something that ends this job before then, such as drafting the pawn, gives it its outcomes at once. Saved, and 0
+        /// when missing or when the starter didn't count this pawn, which then finishes at its next tick.
+        /// </summary>
+        internal int finishTick;
+
+        /// <summary>
         /// The group-outcome setting as the group started, which this pawn's outcomes and psychic bonds go by. The members
         /// were checked for each other under it as the group started (see
         /// <see cref="SRL_LovePartnerRelationUtility.WhyNotWithMember"/>), so a change to the setting applies to groups
@@ -144,6 +152,7 @@ namespace SameRoomLovin
             Scribe_Values.Look(ref groupStarted, "groupStarted", defaultValue: true);
             Scribe_Values.Look(ref arrived, "arrived", defaultValue: true);
             Scribe_Values.Look(ref inFinalGroup, "inFinalGroup", defaultValue: true);
+            Scribe_Values.Look(ref finishTick, "finishTick", 0);
             // Always written, as the default is the current setting, which can differ when the save is loaded.
             Scribe_Values.Look(ref groupOutcomes, "groupOutcomes", SRL_Settings.groupOutcomes, forceSave: true);
             if (Scribe.mode == LoadSaveMode.PostLoadInit && InitiatorStillLeading())
@@ -249,7 +258,7 @@ namespace SameRoomLovin
             yield return toil;
 
             Toil toil2 = Toils_LayDown.LayDown(BedInd, hasBed: true, lookForOtherJobs: false, canSleep: false, gainRestAndHealth: false);
-            toil2.FailOn(() => !InitiatorStillLeading());
+            toil2.FailOn(() => !InitiatorStillLeading() && Find.TickManager.TicksGame >= finishTick);
             toil2.AddPreTickAction(delegate
             {
                 if (!bedChecked)

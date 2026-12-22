@@ -257,11 +257,11 @@ namespace SRLTest
     // 200 colonists in one large room, then in the open. Each one's room search must find exactly its lovers, within
     // generous time bounds: with one lover each, with items all over the floor, with nine lovers each, and outdoors at each
     // kind of distance setting. Then the colony plays, indoors and outdoors, with default settings and with lovin' as
-    // often as it can be, in groups; nothing may be left over when that ends. Last, one group with 20 partners and one
-    // with 50. `-srltest=large`.
+    // often as it can be, in groups; nothing may be left over when that ends. Last, groups with 20 and 50 partners, who
+    // finish a few at a time, and one with 50 where some are disturbed while they wait for their turn. `-srltest=large`.
     public class SRLLargeTestComponent : SRLLargeTestBase
     {
-        private enum Stage { Quiet, Default, Often, Ending, Group, GroupEnding }
+        private enum Stage { Quiet, Default, Often, Ending, Group, GroupEnding, Disturb, DisturbEnding }
 
         private Stage stage;
         private bool outdoors;
@@ -272,6 +272,9 @@ namespace SRLTest
         // The big group's members in its lovin' at the last tick it went on, and those who had left before.
         private readonly HashSet<Pawn> taking = new HashSet<Pawn>();
         private readonly List<string> leftEarly = new List<string>();
+        // Who was disturbed while a group's members were finishing, how and when.
+        private readonly Dictionary<Pawn, string> disturbed = new Dictionary<Pawn, string>();
+        private int disturbedAt;
 
         public SRLLargeTestComponent(Game game) : base("large") { }
 
@@ -321,6 +324,60 @@ namespace SRLTest
             foreach ((Pawn a, Pawn b) in added) colony.Pair(a, b);
             SRLTestColony.HoldCooldown(colony.pawns, true);
             outdoors = true;
+        }
+
+        private void StartGroup()
+        {
+            colony.pawns.ForEach(SRLTestColony.KeepAsleep);
+            // The starter's other lovers sit this one out.
+            SRLTestColony.HoldCooldown(colony.pawns.Take(partners + 1), false);
+            foreach (Pawn p in colony.pawns) p.needs.mood.thoughts.memories.RemoveMemoriesOfDef(ThoughtDefOf.GotSomeLovin);
+            SRLTestColony.Outcomes().Clear();
+            starter.jobs.StartJob(give(starter), JobCondition.InterruptForced);
+            taking.Clear();
+            leftEarly.Clear();
+        }
+
+        private static string FinishedOver()
+        {
+            List<int> ticks = SRLTestColony.Outcomes().Select(o => o.tick).ToList();
+            return ticks.Count + " members finished over " + (ticks.Max() - ticks.Min() + 1) + " ticks";
+        }
+
+        // The last ones to finish, each disturbed in a way of its own.
+        private void DisturbWaiting()
+        {
+            List<Pawn> waiting = colony.pawns.Take(partners + 1).Where(SRLTestColony.InLovin).Reverse().Take(5).ToList();
+            if (waiting.Count < 5) throw new Exception("only " + waiting.Count + " members still wait to finish");
+            disturbedAt = Now;
+            void Do(int i, string how, Action<Pawn> disturb)
+            {
+                disturbed[waiting[i]] = how;
+                disturb(waiting[i]);
+            }
+            Do(0, "drafted", p => p.drafter.Drafted = true);
+            Do(1, "interrupted", p => p.jobs.EndCurrentJob(JobCondition.InterruptForced));
+            Do(2, "anesthetized", p => p.health.AddHediff(HediffDefOf.Anesthetic));
+            Do(3, "bed destroyed", p => p.CurrentBed().Destroy());
+            Do(4, "killed", p => p.Kill(null));
+            colony.pawns.Remove(waiting[4]);
+        }
+
+        // Each one disturbed stayed to the end of the group, so gets its outcome at once, and only once. The rest finish as
+        // they would have.
+        private void CheckDisturbed()
+        {
+            List<(int tick, int pawn, int[] with)> got = SRLTestColony.Outcomes();
+            HashSet<int> group = got.Select(o => o.pawn).ToHashSet();
+            List<string> wrong = new List<string>();
+            foreach (KeyValuePair<Pawn, string> d in disturbed)
+            {
+                List<int> at = got.Where(o => o.pawn == d.Key.thingIDNumber).Select(o => o.tick - disturbedAt).ToList();
+                if (at.Count != 1 || at[0] > 1) wrong.Add(d.Value + ": " + (at.Count == 0 ? "no outcome" : at.Count + " outcomes, after " + string.Join("/", at) + " ticks"));
+            }
+            int rest = got.Count(o => !disturbed.Keys.Any(p => p.thingIDNumber == o.pawn)), wrongPartners = got.Count(o => !SRLTestColony.WithEveryoneElse(o, group));
+            Outcome("disturbed-while-finishing", wrong.Count == 0 && rest == partners + 1 - disturbed.Count && group.Count == partners + 1 && wrongPartners == 0,
+                string.Join(", ", disturbed.Values) + " while waiting to finish; without one outcome at once: " + (wrong.Count == 0 ? "none" : string.Join("; ", wrong)) + "; " + FinishedOver() + "; outcomes not with everyone else, each once: " + wrongPartners);
         }
 
         private void WatchGroup()
@@ -394,15 +451,11 @@ namespace SRLTest
                     return;
                 case Stage.Group:
                     partners = partners == 0 ? 20 : 50;
-                    starter = colony.pawns[0];
-                    for (int i = 1; i <= partners; i++) colony.Pair(starter, colony.pawns[i]);
-                    colony.pawns.ForEach(SRLTestColony.KeepAsleep);
-                    // Its other lovers sit this one out.
-                    SRLTestColony.HoldCooldown(colony.pawns.Take(partners + 1), false);
-                    foreach (Pawn p in colony.pawns) p.needs.mood.thoughts.memories.RemoveMemoriesOfDef(ThoughtDefOf.GotSomeLovin);
-                    starter.jobs.StartJob(give(starter), JobCondition.InterruptForced);
-                    taking.Clear();
-                    leftEarly.Clear();
+                    // Pawns take their turns in a tick in the order they were made. The first group's starter comes before
+                    // its partners and the second's after them, so its partners see the group's end only a tick later.
+                    starter = colony.pawns[partners == 20 ? 0 : partners];
+                    foreach (Pawn p in colony.pawns.Take(partners + 1)) colony.Pair(starter, p);
+                    StartGroup();
                     Next(Stage.GroupEnding);
                     return;
                 case Stage.GroupEnding:
@@ -411,11 +464,26 @@ namespace SRLTest
                     List<Pawn> remember = colony.pawns.Where(p => SRLTestColony.Memories(p) > 0).ToList();
                     Outcome("group-with-" + partners + "-partners", mostAtOnce == partners + 1 && taking.SetEquals(remember) && leftEarly.Count == 0,
                         mostAtOnce + " colonists in it, " + remember.Count + " with a lovin' memory from it; left early: " + (leftEarly.Count == 0 ? "none" : string.Join(", ", leftEarly)) + "; " + Ticks());
-                    if (partners < 50)
+                    string wrong = SRLTestColony.FinishedWrong(colony.pawns.Take(partners + 1).ToList(), starter);
+                    Outcome("group-with-" + partners + "-partners-finishes-a-few-at-a-time", wrong == null, wrong ?? FinishedOver() + ", each once, with everyone else");
+                    Next(partners < 50 ? Stage.Group : Stage.Disturb);
+                    return;
+                case Stage.Disturb:
+                    // Everyone back in bed first.
+                    if (Elapsed == 0 || (colony.NotInBed > 0 && Elapsed < 900)) return;
+                    StartGroup();
+                    SRLTestColony.EndSoon(starter);
+                    Next(Stage.DisturbEnding);
+                    return;
+                case Stage.DisturbEnding:
+                    if (disturbed.Count == 0)
                     {
-                        Next(Stage.Group);
+                        if (SRLTestColony.InLovin(starter)) return;
+                        DisturbWaiting();
                         return;
                     }
+                    if (!Ended("disturbed-group-ends-clean")) return;
+                    CheckDisturbed();
                     Outcome("no-errors", log.ErrorCount == 0, log.FirstErrors);
                     Finish("all stages ran");
                     return;
@@ -507,17 +575,20 @@ namespace SRLTest
         }
     }
 
-    // 200 colonists saved and loaded during lovin', 60 couples and 20 groups of four, with Harmony loaded: this mod then
-    // saves its jobs as the game's own Wait jobs and puts them back. Saving must leave the lovin' running, and after loading
-    // every colonist must be in the same lovin' job with the same partners and get its lovin' memory when it ends.
-    // `-srltest=large-save`.
+    // 200 colonists saved and loaded during lovin', 60 couples, 10 groups of four and one of 40, with Harmony loaded: this
+    // mod then saves its jobs as the game's own Wait jobs and puts them back. Saving must leave the lovin' running, and
+    // after loading every colonist must be in the same lovin' job with the same partners and get its lovin' memory when it
+    // ends. The large group is saved after it has ended, with some of its members still waiting to finish: they must finish
+    // after loading, a few at a time, and nobody twice. `-srltest=large-save`.
     public class SRLLargeSaveTestComponent : GameComponent
     {
         private const string P = "[SRLTEST] ";
         private const string SaveName = "srltest-large-save";
-        private const int Couples = 60;
+        private const int Couples = 60, LargeGroup = 40;
+        // The first colonist in the large group, who starts it.
+        private const int LargeStarter = SRLLargeColony.Count - LargeGroup;
 
-        private enum Stage { Start, ToBed, Running, Save, Load, Loaded, Ending }
+        private enum Stage { Start, ToBed, Running, Finishing, Save, Load, Loaded, Ending }
 
         // Static, as loading the saved game makes the component anew.
         private static Stage stage = Stage.Start;
@@ -527,6 +598,8 @@ namespace SRLTest
         private static SRLLargeColony colony;
         private static Game gameBefore;
         private static readonly Dictionary<int, string> before = new Dictionary<int, string>();
+        private static readonly HashSet<int> largeGroup = new HashSet<int>();
+        private static int starterId, finishedBefore;
         private static readonly Stopwatch loading = new Stopwatch();
 
         private readonly bool active;
@@ -557,7 +630,7 @@ namespace SRLTest
         private static string JobOf(Pawn p) => p.CurJobDef?.defName + " with " + string.Join("/", SRLTestColony.CurrentPartners(p).Select(x => x.thingIDNumber).OrderBy(x => x));
 
         // Which colonists aren't in the lovin' they were in before saving.
-        private static List<string> Changed() => Colonists().Where(p => JobOf(p) != before[p.thingIDNumber])
+        private static List<string> Changed(ICollection<int> except = null) => Colonists().Where(p => except?.Contains(p.thingIDNumber) != true && JobOf(p) != before[p.thingIDNumber])
             .Select(p => p.LabelShort + " was in " + before[p.thingIDNumber] + ", now " + JobOf(p)).ToList();
 
         private static string Few(List<string> all) => all.Count == 0 ? "none" : all.Count + " (" + string.Join(" | ", all.Take(4)) + ")";
@@ -588,7 +661,8 @@ namespace SRLTest
                         if (Current.Game == gameBefore) return;
                         loading.Stop();
                         Next(Stage.Loaded);
-                        List<string> changed = Changed();
+                        // A tick or two has passed, so the large group's members are finishing again: they have a check of their own.
+                        List<string> changed = Changed(largeGroup);
                         Outcome("same-lovin-after-loading", Colonists().Count == SRLLargeColony.Count && changed.Count == 0,
                             Colonists().Count + " colonists, loaded in " + (loading.ElapsedMilliseconds / 1000.0).ToString("0.0") + " s; in other lovin' than when saved: " + Few(changed));
                         break;
@@ -622,18 +696,25 @@ namespace SRLTest
                 case Stage.Running:
                     // Lovin' lasts at least 250 ticks.
                     if (elapsed < 100) return;
-                    foreach (Pawn p in colony.pawns) before[p.thingIDNumber] = JobOf(p);
                     int pairs = colony.pawns.Count(p => p.CurJobDef?.defName == "SRL_Lovin_Standard"), starters = colony.pawns.Count(p => p.CurJobDef?.defName == "SRL_Lovin_Group_Primary"),
                         joined = colony.pawns.Count(p => p.CurJobDef?.defName == "SRL_Lovin_Group_Secondary");
-                    int groups = (SRLLargeColony.Count - 2 * Couples) / 4;
-                    Outcome("everyone-in-lovin", pairs == 2 * Couples && starters == groups && joined == 3 * groups, pairs + " colonists in lovin' as couples, " + starters + " groups with " + joined + " partners");
+                    int groups = (LargeStarter - 2 * Couples) / 4;
+                    Outcome("everyone-in-lovin", pairs == 2 * Couples && starters == groups + 1 && joined == 3 * groups + LargeGroup - 1, pairs + " colonists in lovin' as couples, " + starters + " groups with " + joined + " partners");
+                    SRLTestColony.EndSoon(colony.pawns[LargeStarter]);
+                    Next(Stage.Finishing);
+                    return;
+                case Stage.Finishing:
+                    finishedBefore = SRLTestColony.Outcomes().Count(o => largeGroup.Contains(o.pawn));
+                    if (finishedBefore < 10 && elapsed < 100) return;
+                    foreach (Pawn p in colony.pawns) before[p.thingIDNumber] = JobOf(p);
                     Next(Stage.Save);
                     SRLTestSpeed.Hold();
                     return;
                 case Stage.Loaded:
                     // A few ticks on, every job still runs: a job that loaded wrong ends at its first tick.
                     if (elapsed < 5) return;
-                    Outcome("lovin-goes-on-after-loading", Changed().Count == 0, "in other lovin' than when saved, 5 ticks after loading: " + Few(Changed()));
+                    List<string> changed = Changed(largeGroup);
+                    Outcome("lovin-goes-on-after-loading", changed.Count == 0, "in other lovin' than when saved, 5 ticks after loading: " + Few(changed));
                     Next(Stage.Ending);
                     return;
                 case Stage.Ending:
@@ -644,6 +725,9 @@ namespace SRLTest
                     int without = all.Count(p => SRLTestColony.Memories(p) == 0), held = SRLTestColony.PawnReservations(Find.CurrentMap).Count;
                     Outcome("lovin-ends-with-its-outcome", busy == 0 && without == 0 && held == 0,
                         busy + " colonists still in lovin' after " + elapsed + " ticks, " + without + " without a lovin' memory, " + held + " reservations left on pawns");
+                    string wrong = SRLTestColony.FinishedWrong(all.Where(p => largeGroup.Contains(p.thingIDNumber)).ToList(), all.First(p => p.thingIDNumber == starterId));
+                    Outcome("large-group-finishes-after-loading", finishedBefore >= 10 && finishedBefore < LargeGroup && wrong == null,
+                        finishedBefore + " of " + LargeGroup + " members had finished when saved; " + (wrong ?? "the rest finished after loading, each once, with everyone else"));
                     Outcome("no-errors", log.ErrorCount == 0, log.FirstErrors);
                     Finish("all stages ran");
                     return;
@@ -658,11 +742,16 @@ namespace SRLTest
                 colony.Pair(colony.pawns[i], colony.pawns[i + 1]);
                 starters.Add(colony.pawns[i]);
             }
-            for (int i = 2 * Couples; i < SRLLargeColony.Count; i += 4)
+            for (int i = 2 * Couples; i < LargeStarter; i += 4)
             {
                 for (int k = 1; k < 4; k++) colony.Pair(colony.pawns[i], colony.pawns[i + k]);
                 starters.Add(colony.pawns[i]);
             }
+            for (int i = LargeStarter + 1; i < SRLLargeColony.Count; i++) colony.Pair(colony.pawns[LargeStarter], colony.pawns[i]);
+            starters.Add(colony.pawns[LargeStarter]);
+            starterId = colony.pawns[LargeStarter].thingIDNumber;
+            largeGroup.UnionWith(colony.pawns.Skip(LargeStarter).Select(p => p.thingIDNumber));
+            SRLTestColony.Outcomes().Clear();
             SRLTestColony.HoldCooldown(colony.pawns, false);
             SRLTestColony.Set("groupChance", 100);
             Func<Pawn, Job> give = SRLTestColony.JobGiver();

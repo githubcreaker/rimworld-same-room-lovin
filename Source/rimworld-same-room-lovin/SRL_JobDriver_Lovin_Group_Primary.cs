@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.Linq;
 using RimWorld;
 using Verse;
@@ -12,6 +13,14 @@ namespace SameRoomLovin
     /// </summary>
     public class JobDriver_Lovin_Group_Primary : JobDriver
     {
+        /// <summary>
+        /// About how many outcomes a group's members get in one tick as the group ends. Each member gets one with every
+        /// other, so they grow with the square of the group's size, and the game goes through every pawn on the map for the
+        /// history events of each: 50 partners finishing in one tick froze a colony of 200 for a quarter of a second.
+        /// Groups of up to eight still finish together.
+        /// </summary>
+        private const int OutcomesPerTick = 60;
+
         private int ticksLeft;
 
         /// <summary>
@@ -577,10 +586,17 @@ namespace SameRoomLovin
                 {
                     finalGroup.Add(partner);
                 }
-                foreach (Pawn partner in active)
+                // The partners finish a few at a time, each with an outcome for every other member (see OutcomesPerTick).
+                int finishingPerTick = active.Count == 0 ? 1 : Math.Max(1, OutcomesPerTick / active.Count);
+                // Partners whose turn in this tick is already over can't finish before the next one. When not all finish
+                // together, the first ones are due then too, or they would finish along with the second ones.
+                int firstTick = Find.TickManager.TicksGame + (active.Count > finishingPerTick ? 1 : 0);
+                for (int i = 0; i < active.Count; i++)
                 {
-                    partner.CurJob.targetQueueA = new List<LocalTargetInfo>(finalGroup);
-                    ((JobDriver_Lovin_Group_Secondary)partner.jobs.curDriver).inFinalGroup = true;
+                    active[i].CurJob.targetQueueA = new List<LocalTargetInfo>(finalGroup);
+                    JobDriver_Lovin_Group_Secondary partnerDriver = (JobDriver_Lovin_Group_Secondary)active[i].jobs.curDriver;
+                    partnerDriver.inFinalGroup = true;
+                    partnerDriver.finishTick = firstTick + i / finishingPerTick;
                 }
                 // The starter gets the full outcome with each partner, whatever the setting.
                 SRL_LovinUtility.ApplyGroupLovinOutcomes(pawn, active, groupOutcomes: null);

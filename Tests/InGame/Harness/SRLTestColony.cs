@@ -96,17 +96,51 @@ namespace SRLTest
 
         public static int Memories(Pawn p) => p.needs?.mood?.thoughts.memories.Memories.Count(m => m.def == ThoughtDefOf.GotSomeLovin) ?? 0;
 
+        // Every outcome of this mod's lovin' from the first call on, as its API reports them: when, whose and with whom, by
+        // ID, as loading a save makes the pawns anew.
+        public static List<(int tick, int pawn, int[] with)> Outcomes()
+        {
+            if (outcomes != null) return outcomes;
+            outcomes = new List<(int, int, int[])>();
+            ModType("SameRoomLovinAPI").GetMethod("AddLovinFinished").Invoke(null, new object[]
+                { "srltest.harness", new Action<Pawn, IReadOnlyList<Pawn>>((p, others) => outcomes.Add((Now, p.thingIDNumber, others.Select(o => o.thingIDNumber).ToArray()))) });
+            return outcomes;
+        }
+
+        private static List<(int, int, int[])> outcomes;
+
+        // Whether an outcome is with everyone else in the group, each once, and with no one from outside it.
+        public static bool WithEveryoneElse((int tick, int pawn, int[] with) outcome, ICollection<int> group) =>
+            outcome.with.Length == group.Count - 1 && outcome.with.Append(outcome.pawn).ToHashSet().SetEquals(group);
+
+        // What is wrong with how a group's members finished, or null. Everyone in it gets one outcome, with everyone else.
+        // About 60 outcomes at most come in a tick: a large group's partners finish a few at a time, a small one's together.
+        public static string FinishedWrong(ICollection<Pawn> group, Pawn starter)
+        {
+            int others = group.Count - 1, perTick = Math.Max(1, 60 / others);
+            HashSet<int> ids = group.Select(p => p.thingIDNumber).ToHashSet();
+            List<(int tick, int pawn, int[] with)> got = Outcomes().Where(o => ids.Contains(o.pawn)).ToList();
+            if (got.Count != group.Count || got.Select(o => o.pawn).Distinct().Count() != group.Count) return got.Count + " outcomes for " + got.Select(o => o.pawn).Distinct().Count() + " of " + group.Count + " members";
+            int wrong = got.Count(o => !WithEveryoneElse(o, ids));
+            if (wrong > 0) return wrong + " members' outcomes aren't with each of the " + others + " others once";
+            int most = got.Where(o => o.pawn != starter.thingIDNumber).GroupBy(o => o.tick).Max(g => g.Count());
+            return most > perTick ? most + " partners finished in one tick, more than " + perTick : null;
+        }
+
+        // Ends a group's lovin' a few ticks from now, as its time running out does.
+        public static void EndSoon(Pawn starter) =>
+            ModType("JobDriver_Lovin_Group_Primary").GetField("ticksLeft", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(starter.jobs.curDriver, 5);
+
         // Reservations of pawns, which only lovin' makes here.
         public static List<ReservationManager.Reservation> PawnReservations(Map map) =>
             map.reservationManager.ReservationsReadOnly.Where(r => r.Target.Thing is Pawn).ToList();
 
-        // Raids, diseases and mental breaks would disturb hundreds of sleeping colonists at random.
+        // Raids and diseases would disturb hundreds of sleeping colonists at random. SRLTestSpeed.RunFast stops mental breaks.
         public static void StopRandomEvents()
         {
             DebugSettings.alwaysDoLovin = false;
             DebugSettings.enableStoryteller = false;
             DebugSettings.enableRandomDiseases = false;
-            DebugSettings.enableRandomMentalStates = false;
             // A predator hunting a colonist makes the others flee their beds. This also removes animals that come later.
             DebugSettings.noAnimals = true;
         }

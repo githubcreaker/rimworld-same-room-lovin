@@ -4,10 +4,11 @@ Changes for players, newest first. The changes under `Unreleased` are waiting fo
 
 ## Unreleased
 
-Same Room Lovin' has a new icon and clearer diagnostic messages.
+Same Room Lovin' no longer freezes the game for a moment when a large group finishes, and has a new icon and clearer diagnostic messages.
 
-Nothing changes in play. You can continue existing saves as usual.
+Lovin' works as before, with the same outcomes. You can continue existing saves as usual.
 
+- Large groups no longer freeze the game for a moment when their lovin' runs its course. In groups of more than eight, the members now finish a few at a time instead of all at once. With 50 partners in a colony of 200, the longest pause drops from about a quarter of a second to about a hundredth. Everyone still gets the same outcomes. Interrupting many of them at once as they finish, such as by drafting them all, can still cause a pause.
 - The new pink hearts icon appears in the loading screen's mod list and in Options > Mod options.
 - When beds overlap, the room check in the diagnostic log now uses the bed the lover is lying in. A nearby hospital bed that also lists the lover no longer makes them appear both available and ruled out.
 - If the Romance On The Rim hook fails, the warning now explains that lovin' in separate beds and groups no longer raises the Romance need. With Intimacy active, this also applies to lovers sharing a bed.
