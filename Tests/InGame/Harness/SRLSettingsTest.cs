@@ -499,6 +499,10 @@ namespace SRLTest
         private void SetupOutdoor()
         {
             Map map = Find.CurrentMap;
+            // No walls keep the colony's own colonists away from these beds: one coming to tend a lover would reserve them,
+            // and the job giver would give no job. So the colonists do no work from here on.
+            foreach (Pawn p in map.mapPawns.FreeColonistsSpawned)
+                if (p.workSettings.Initialized) p.workSettings.DisableAll();
             CellRect strip = FindClearRect(map, PartnerOffsets.Last() + 2, 3, outdoors: true);
             IntVec3 origin = new IntVec3(strip.minX, 0, strip.minZ);
             outdoorBeds.Clear();

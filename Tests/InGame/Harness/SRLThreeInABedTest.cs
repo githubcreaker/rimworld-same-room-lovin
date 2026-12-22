@@ -239,11 +239,16 @@ namespace SRLTest
             }
             foreach (IntVec3 cell in rect.ContractedBy(1))
                 map.roofGrid.SetRoof(cell, RoofDefOf.RoofConstructed);
-            Building_Bed SpawnBed(int x)
+            Building_Bed SpawnBed(int minX)
             {
-                Building_Bed bed = (Building_Bed)ThingMaker.MakeThing(DefDatabase<ThingDef>.GetNamed(wide ? "SRLTest_TripleBed" : "DoubleBed"), ThingDefOf.WoodLog);
+                ThingDef def = DefDatabase<ThingDef>.GetNamed(wide ? "SRLTest_TripleBed" : "DoubleBed");
+                Building_Bed bed = (Building_Bed)ThingMaker.MakeThing(def, ThingDefOf.WoodLog);
                 bed.SetFaction(Faction.OfPlayer);
-                GenSpawn.Spawn(bed, new IntVec3(rect.minX + x, 0, rect.minZ + 1), map, Rot4.North, WipeMode.Vanish);
+                // A bed's position is its middle cell across, rounded down. A bed over a wall replaces it, and a colonist
+                // could then come in to tend one of the lovers, reserving them.
+                GenSpawn.Spawn(bed, new IntVec3(minX + (def.size.x - 1) / 2, 0, rect.minZ + 1), map, Rot4.North, WipeMode.Vanish);
+                if (!bed.OccupiedRect().Cells.All(rect.ContractedBy(1).Contains))
+                    throw new Exception(def.defName + " at " + bed.OccupiedRect() + " is not inside the room's walls " + rect);
                 if (!wide)
                 {
                     // Three in a Bed's own "extra sleeper" toggle.
@@ -253,8 +258,8 @@ namespace SRLTest
                 }
                 return bed;
             }
-            bed1 = SpawnBed(1);
-            bed2 = SpawnBed(5);
+            bed1 = SpawnBed(rect.minX + 1);
+            bed2 = SpawnBed(rect.minX + 5);
             a = MakePawn(map, bed1.GetSleepingSlotPos(0), Gender.Male);
             b = MakePawn(map, bed1.GetSleepingSlotPos(1), Gender.Female);
             c = MakePawn(map, bed1.GetSleepingSlotPos(2), Gender.Female);

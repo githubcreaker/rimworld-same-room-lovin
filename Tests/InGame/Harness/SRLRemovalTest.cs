@@ -847,7 +847,9 @@ namespace SRLTest
                     if (t < 60 || (pawns.Any(p => p.CurrentBed() == null) && t < 600)) return;
                     {
                         if (pawns.Any(p => p.CurrentBed() == null)) { Finish("pawns not in bed: " + string.Join(", ", pawns.Select(p => p.LabelShort + "=" + (p.CurrentBed() != null)))); return; }
-                        foreach (Pawn p in pawns) p.mindState.canLovinTick = -1;
+                        // a and b stay on cooldown until the setting is on (Ending): their lovin' isn't started here, so
+                        // they could start it themselves, and would then get no job when asked there.
+                        foreach (Pawn p in ModLovers) p.mindState.canLovinTick = -1;
                         Job separate = Enumerable.Range(0, Calls).Select(_ => GiveLovinJob(d, 0)).FirstOrDefault(x => x != null);
                         Job group = Enumerable.Range(0, Calls).Select(_ => GiveLovinJob(e, 100)).FirstOrDefault(x => x != null);
                         SetGroupChance(5);
