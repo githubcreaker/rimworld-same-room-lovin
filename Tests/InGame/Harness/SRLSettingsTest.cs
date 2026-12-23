@@ -339,28 +339,37 @@ namespace SRLTest
                 "with no saved settings, groupOutcomes=" + groupDefault + " outdoorBeds=" + outdoorDefault + " diagnosticLogging=" + diagDefault + " ideoligions=" + ideoDefault
                 + " noPreceptPenalties=" + penaltiesDefault + " groupChance=" + chanceDefault + " (expected Everyone, AnyDistance, False, Ignore, False, 5)");
             // The settings page's text comes from Languages/<language>/Keyed. A German run uses a test-only German file
-            // that translates three keys, loaded after this mod, so that it wins over a translation this mod may ship.
-            // One of the keys picks its words by the number of cells, as the English file's comment suggests to
-            // translators. A key of the test mod's own, in English only, must fall back to English. Which language is
+            // loaded after this mod, so that it wins over a translation this mod may ship. Its labels keep a lower-case
+            // word after a colon, both outside and inside a replacement. The tooltip picks its words by the number of cells.
+            // A key of the test mod's own, in English only, must fall back to English. Which language is
             // expected goes by that test mod: the game falls back to English without a word if it can't find the one
             // it was started in.
             LoadedLanguage defaultLanguage = LanguageDatabase.defaultLanguage;
             string[] missing = TranslationKeys.All.Where(k => !defaultLanguage.HaveTextForKey(k)).ToArray();
             string[] unlisted = defaultLanguage.keyedReplacements.Keys.Where(k => k.StartsWith("SRL_", StringComparison.Ordinal) && !TranslationKeys.All.Contains(k)).ToArray();
             string chance = "SRL_GroupChance".Translate(5);
-            string longLabel = "SRL_OutdoorBeds_WithinLongDistance".Translate("24");
-            string distances = string.Join(" ", new[] { "24", "12", "6" }.Select(cells => "SRL_OutdoorBeds_WithinDistance_Desc".Translate(cells).ToString()));
+            // Use the same text as the settings page. Older builds passed every option to Translate with an argument.
+            var outdoorText = ModType("SameRoomLovin.SRL_Settings").GetMethod("OutdoorText", BindingFlags.NonPublic | BindingFlags.Static)
+                ?.CreateDelegate<Func<string, string, TaggedString>>();
+            string Outdoor(string key, string cells) => outdoorText != null ? outdoorText(key, cells) : key.Translate(cells ?? "");
+            string anyLabel = Outdoor("SRL_OutdoorBeds_AnyDistance", null);
+            string longLabel = Outdoor("SRL_OutdoorBeds_WithinLongDistance", "24");
+            string mediumLabel = Outdoor("SRL_OutdoorBeds_WithinMediumDistance", "12");
+            string shortLabel = Outdoor("SRL_OutdoorBeds_WithinShortDistance", "6");
+            string distances = string.Join(" ", new[] { "24", "12", "6" }.Select(cells => Outdoor("SRL_OutdoorBeds_WithinDistance_Desc", cells)));
             bool english = ModLister.GetActiveModWithIdentifier("srltest.german", ignorePostfix: true) == null;
             string language = LanguageDatabase.activeLanguage.folderName, expectedLanguage = english ? "English" : "German (Deutsch)";
             string fallback = english ? "(not loaded)" : "SRLTest_EnglishOnly".Translate().ToString();
             bool textOk = english
                 ? chance == "Group Lovin' Chance: 5%" && longLabel == "Outdoors within a long distance (24 cells)"
-                : chance == "Gruppen-Lovin'-Chance: 5 %" && !"SRLTest_EnglishOnly".CanTranslate() && fallback.Contains("24") && longLabel.Contains("24") && !longLabel.Contains("SRL_")
+                : chance == "Gruppen-Lovin'-Chance: 5 %" && !"SRLTest_EnglishOnly".CanTranslate() && fallback.Contains("24")
+                  && anyLabel == "Im Freien: ohne Begrenzung" && longLabel == "Im Freien: bis zu vierundzwanzig Felder"
+                  && mediumLabel == "Im Freien: bis zu zwölf Felder" && shortLabel == "Im Freien: bis zu 6 Felder"
                   && distances == "Betten im Freien mit 24 Feldern Abstand. Betten im Freien mit 12 Feldern Abstand. Betten im Freien mit nur 6 Feldern Abstand.";
             Outcome("translations", language == expectedLanguage && missing.Length == 0 && unlisted.Length == 0 && textOk,
                 "language " + language + " (expected " + expectedLanguage + "); key in English only '" + fallback + "'; missing in English: "
-                + string.Join(", ", missing) + "; missing in the tests' list: " + string.Join(", ", unlisted) + "; group chance label '" + chance + "'; long-distance label '" + longLabel
-                + "'; distance tooltips '" + distances + "'");
+                + string.Join(", ", missing) + "; missing in the tests' list: " + string.Join(", ", unlisted) + "; group chance label '" + chance
+                + "'; outdoor labels '" + anyLabel + "', '" + longLabel + "', '" + mediumLabel + "', '" + shortLabel + "'; distance tooltips '" + distances + "'");
             string name = SrlMod().SettingsCategory(), expectedName = english ? "Same Room Lovin'" : "Lovin' im selben Raum";
             Outcome("settings-name", name == expectedName, "the mod is listed in the mod settings as '" + name + "' (expected '" + expectedName + "')");
             CheckJobReports(english);

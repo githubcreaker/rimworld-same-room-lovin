@@ -15,6 +15,7 @@ Lovin' works as before, with the same outcomes. You can continue existing saves 
 - If either Way Better Romance check fails while Intimacy is active, the warning now explains that Intimacy's own rules still keep asexual pawns from starting lovin' and leave sex-repulsed partners out.
 - The mod description now explains when Charmweavers' thralls get the stronger lovin' memory with their master. They get it only as a pair sharing a bed without Intimacy. In separate beds, in groups or with Intimacy active, they get the usual memory. This was already the case in 1.5.4.
 - The new [translation guide](TRANSLATING.md) explains how to translate settings and job status text. The XML check now verifies settings keys and makes sure each job translation names a valid job and field.
+- The labels and tooltips for beds outdoors now keep a lowercase word after a colon when the translator writes it that way.
 - The README and API documentation now explain which pairs a mod sees through `AddPartnerCheck`. In group lovin', the mod sees the starter with each partner. It never sees two joining partners paired with each other, even when they get the full outcome together.
 
 ## 1.5.4

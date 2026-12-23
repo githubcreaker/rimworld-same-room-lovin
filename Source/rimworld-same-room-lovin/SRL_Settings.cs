@@ -1,4 +1,5 @@
-﻿using UnityEngine;
+﻿using System.Text.RegularExpressions;
+using UnityEngine;
 using Verse;
 
 namespace SameRoomLovin
@@ -201,12 +202,28 @@ namespace SameRoomLovin
         /// </summary>
         private static void OutdoorBedsOption(Listing_Standard listing, OutdoorBedsMode mode, string labelKey, string tooltipKey)
         {
-            string cells = OutdoorRange(mode).ToString("0");
-            string tooltip = "SRL_OutdoorBeds_Explained".Translate() + "\n\n" + tooltipKey.Translate(cells);
-            if (listing.RadioButton(labelKey.Translate(cells), outdoorBeds == mode, 12f, tooltip))
+            string cells = mode is OutdoorBedsMode.AnyDistance or OutdoorBedsMode.EnclosedRoomsOnly ? null : OutdoorRange(mode).ToString("0");
+            string tooltip = "SRL_OutdoorBeds_Explained".Translate() + "\n\n" + OutdoorText(tooltipKey, cells);
+            if (listing.RadioButton(OutdoorText(labelKey, cells), outdoorBeds == mode, 12f, tooltip))
             {
                 outdoorBeds = mode;
             }
+        }
+
+        // RimWorld's full formatter capitalizes words after colons, even inside the text picked by {replace: ...}.
+        // For the distance and its word forms, call the game's replacement function without that last step.
+        private static TaggedString OutdoorText(string key, string cells)
+        {
+            TaggedString text = key.Translate();
+            if (cells == null) return text;
+
+            string words = text.RawText.Replace("{0}", cells);
+            if (!words.Contains('{')) return words;
+            words = Regex.Replace(words, @"\{replace:([^{}]*)\}", static match =>
+                GrammarResolverSimple.ResolveFunction("replace", match.Groups[1].Value, match.Value));
+            // Other grammar, including nested functions, still needs the original template and the game's parser.
+            if (words.Contains('{')) return text.Formatted(cells);
+            return words;
         }
 
         /// <summary>

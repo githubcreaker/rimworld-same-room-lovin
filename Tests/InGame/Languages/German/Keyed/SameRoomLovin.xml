@@ -1,14 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Test-only, never shipped: the runner copies this Languages folder into its copy of the test mod TestMods/SRLGerman,
-  which it loads with this mod in the german scenario, as a translation mod would be. It translates three keys, so that
-  the settings scenario can check translated texts. ../../English/Keyed/SRLTest.xml has a key that no translation has,
+  which it loads with this mod in the german scenario, as a translation mod would be.
+  ../../English/Keyed/SRLTest.xml has a key that no translation has,
   for the fallback to English. The XML check compares this folder with the mod's English texts
   separately from any German translation the mod ships.
 -->
 <LanguageData>
   <SRL_SettingsCategory>Lovin' im selben Raum</SRL_SettingsCategory>
   <SRL_GroupChance>Gruppen-Lovin'-Chance: {0} %</SRL_GroupChance>
+  <!-- Keep the lower case after the colon, with no number, a number in words and a number in digits. -->
+  <SRL_OutdoorBeds_AnyDistance>Im Freien: ohne Begrenzung</SRL_OutdoorBeds_AnyDistance>
+  <SRL_OutdoorBeds_WithinLongDistance>Im Freien: bis zu {replace: {0}; "24"-"vierundzwanzig"} Felder</SRL_OutdoorBeds_WithinLongDistance>
+  <SRL_OutdoorBeds_WithinMediumDistance>{replace: {0}; "12"-"Im Freien: bis zu zwölf Felder"}</SRL_OutdoorBeds_WithinMediumDistance>
+  <SRL_OutdoorBeds_WithinShortDistance>Im Freien: bis zu {0} Felder</SRL_OutdoorBeds_WithinShortDistance>
   <!-- Picks its words by the number, as the comment in the English file suggests to translators. -->
   <SRL_OutdoorBeds_WithinDistance_Desc>Betten im Freien mit {replace: {0}; "24"-"24 Feldern"; "12"-"12 Feldern"; "6"-"nur 6 Feldern"} Abstand.</SRL_OutdoorBeds_WithinDistance_Desc>
 </LanguageData>
