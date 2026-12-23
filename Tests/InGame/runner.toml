@@ -11,6 +11,7 @@ installed_dlcs = true
 use_mod_flag = true
 # RimWorld applies loadAfter to -mod= and may reorder extra mods.
 check_mod_order = false
+check_language = true
 
 [[batch]]
 scenarios = ["single", "group"]
@@ -53,6 +54,7 @@ large-save = { mods = ["brrainz.harmony", "$extras", "$mod", "srltest.harness"] 
 large-logging = { settings = "diagnostics.xml" }
 chance = { mods = ["brrainz.harmony", "$extras", "$mod", "srltest.harness"] }
 german = { harness = "settings", mods = ["$extras", "$mod", "srltest.german", "srltest.harness"], language = "German (Deutsch)", draw = true }
+language = { quick = false, mods = ["$extras", "$mod", "srltest.german", "srltest.harness"], switch_language = "German (Deutsch)", draw = true }
 compat = { mods = ["brrainz.harmony", "$extras", "$mod", "srltest.harness"], settings = "diagnostics.xml" }
 reservations = { mods = ["brrainz.harmony", "$extras", "$mod", "srltest.harness"], settings = "diagnostics.xml" }
 ideology = { settings = "diagnostics.xml", needs = ["Ideology"] }

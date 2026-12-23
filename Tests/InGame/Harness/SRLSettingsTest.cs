@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using RimWorld;
+using RimWorldTests;
 using Verse;
 using Verse.AI;
 
@@ -13,7 +14,7 @@ namespace SRLTest
     // them, and what the group-outcome and beds-outdoors settings do. The ideology scenario checks what the two Ideology
     // settings do, and removal-prep the "Prepare to remove this mod" setting. Also checks the translations, the mod's
     // name in the list of mod settings, the status text of the three lovin' jobs, and diagnostic logging with its
-    // report. Active only with `-srltest=settings`, which the german scenario runs too.
+    // report. The language scenario runs the same checks after switching at the menu.
     public class SRLSettingsTestComponent : GameComponent
     {
         private const string P = "[SRLTEST] ";
@@ -32,6 +33,7 @@ namespace SRLTest
         };
 
         private readonly bool active;
+        private readonly string scenario;
         private Stage stage = Stage.Start;
         private int stageTick, uiFrames, uiErrorBaseline, runErrorBaseline, groupModeIndex, lovinBefore, nonSpouseBefore, quitFrame;
         private bool anyFail, finished, quitRequested;
@@ -52,7 +54,7 @@ namespace SRLTest
 
         public SRLSettingsTestComponent(Game game)
         {
-            active = GenCommandLine.TryGetCommandLineArg("srltest", out string scenario) && scenario == "settings" && !SRLTestPrereq.Skipped;
+            active = GenCommandLine.TryGetCommandLineArg("srltest", out scenario) && (scenario == "settings" || scenario == "language") && !SRLTestPrereq.Skipped;
         }
 
         // ---------- reflection into the mod ----------
@@ -180,6 +182,68 @@ namespace SRLTest
             Outcome("outdoor-distance-message", ok, string.Join("; ", reasons));
         }
 
+        private void CheckLanguage(string name, List<string> problems, string detail) =>
+            Outcome(name, problems.Count == 0, problems.Count == 0 ? detail : string.Join("; ", problems));
+
+        private static JobDef[] JobDefs() =>
+            new[] { "SRL_Lovin_Standard", "SRL_Lovin_Group_Primary", "SRL_Lovin_Group_Secondary" }
+                .Select(n => DefDatabase<JobDef>.GetNamed(n)).ToArray();
+
+        private static bool JobsBound(JobDef[] defs) => defs.All(def =>
+            ModType("SameRoomLovin.SRL_JobDefOf").GetField(def.defName)?.GetValue(null) == def);
+
+        // Use the settings page's formatter on both sides of the switch. Older builds used Translate directly.
+        private static string Outdoor(string key, string cells)
+        {
+            var format = ModType("SameRoomLovin.SRL_Settings").GetMethod("OutdoorText", BindingFlags.NonPublic | BindingFlags.Static)
+                ?.CreateDelegate<Func<string, string, TaggedString>>();
+            return format != null ? format(key, cells) : key.Translate(cells ?? "");
+        }
+
+        // Start in English without -quicktest. Queue the new colony behind the game's own reload of its definitions.
+        [StaticConstructorOnStartup]
+        private static class LanguageSwitch
+        {
+            internal static JobDef[] Before;
+            internal static bool EnglishAtMenu;
+
+            static LanguageSwitch()
+            {
+                if (GenCommandLine.TryGetCommandLineArg("srltest", out string name) && name == "language")
+                    LongEventHandler.QueueLongEvent(Switch, "LoadingLongEvent", false, Abort);
+            }
+
+            private static void Switch()
+            {
+                Before = JobDefs();
+                EnglishAtMenu = GenScene.InEntryScene && Current.Game == null && LanguageDatabase.activeLanguage.folderName == "English"
+                    && JobsBound(Before) && Before.All(d => d.reportString == "lovin'.") && SrlMod().SettingsCategory() == "Same Room Lovin'"
+                    && Outdoor("SRL_OutdoorBeds_WithinLongDistance", "24") == "Outdoors within a long distance (24 cells)"
+                    && Outdoor("SRL_OutdoorBeds_WithinDistance_Desc", "24") == "With this option, partners outdoors count when their beds are at most 24 cells apart.";
+                Log.Message(P + "switching from " + LanguageDatabase.activeLanguage.folderName + " to German at the menu, English checks=" + EnglishAtMenu);
+                LanguageDatabase.SelectLanguage(LanguageDatabase.AllLoadedLanguages.Single(l => l.folderName == "German (Deutsch)"));
+                LongEventHandler.QueueLongEvent(WaitAtMenu(), "LoadingLongEvent");
+                LongEventHandler.QueueLongEvent(() =>
+                {
+                    Root_Play.SetupForQuickTestPlay();
+                    PageUtility.InitGameStart();
+                }, "GeneratingMap", true, Abort);
+            }
+
+            // Starting a map immediately after a language reload can stall the engine in 1.7.
+            private static System.Collections.IEnumerable WaitAtMenu()
+            {
+                float until = UnityEngine.Time.realtimeSinceStartup + 5f;
+                while (UnityEngine.Time.realtimeSinceStartup < until) yield return null;
+            }
+
+            private static void Abort(Exception error) => LongEventHandler.ExecuteWhenFinished(() =>
+            {
+                Log.Error(P + "RESULT FAIL scenario=language : " + error);
+                Root.Shutdown();
+            });
+        }
+
         // job-reports: the status text of this mod's three lovin' jobs, as the game shows it for a pawn doing them. It is
         // vanilla's own for lovin', in the game's language, unless a translation (the test-only German file's, for a
         // group's partner) or another mod's patch gives the job its own. It is read as it is shown, so it follows
@@ -191,7 +255,7 @@ namespace SRLTest
         {
             const string unset = "lovin'.", changed = "SRLTest vanilla text.", own = "SRLTest own text.";
             Pawn pawn = Find.CurrentMap.mapPawns.FreeColonistsSpawned.First();
-            JobDef[] defs = new[] { "SRL_Lovin_Standard", "SRL_Lovin_Group_Primary", "SRL_Lovin_Group_Secondary" }.Select(n => DefDatabase<JobDef>.GetNamed(n)).ToArray();
+            JobDef[] defs = JobDefs();
             const string german = "hat Lovin' in der Gruppe.";
             string vanilla = JobDefOf.Lovin.reportString;
             string[] loaded = defs.Select(def => def.reportString).ToArray();
@@ -344,31 +408,37 @@ namespace SRLTest
             // A key of the test mod's own, in English only, must fall back to English. Which language is
             // expected goes by that test mod: the game falls back to English without a word if it can't find the one
             // it was started in.
-            LoadedLanguage defaultLanguage = LanguageDatabase.defaultLanguage;
-            string[] missing = TranslationKeys.All.Where(k => !defaultLanguage.HaveTextForKey(k)).ToArray();
-            string[] unlisted = defaultLanguage.keyedReplacements.Keys.Where(k => k.StartsWith("SRL_", StringComparison.Ordinal) && !TranslationKeys.All.Contains(k)).ToArray();
+            CheckLanguage("translation-keys", TestLanguage.Keys("SRL_", TranslationKeys.All),
+                "all " + TranslationKeys.All.Length + " English keys match the list in both directions");
+            ModContentPack fixture = LoadedModManager.RunningModsListForReading.FirstOrDefault(m =>
+                string.Equals(m.PackageIdPlayerFacing, "srltest.german", StringComparison.OrdinalIgnoreCase));
+            bool english = fixture == null;
+            if (!english)
+            {
+                CheckLanguage("english-fallback", TestLanguage.Fallback("SRLTest_EnglishOnly"), "the full English-only text, including any developer accents");
+                CheckLanguage("job-injection", TestLanguage.Injected(fixture.RootDir), "the test translation reached the partner job");
+            }
+            if (scenario == "language")
+            {
+                JobDef[] current = JobDefs();
+                Outcome("language-switch", LanguageSwitch.EnglishAtMenu && !english && LanguageSwitch.Before != null
+                    && current.All(def => !LanguageSwitch.Before.Contains(def)) && JobsBound(current),
+                    "the three English jobs at the main menu were replaced and the mod now holds all three current jobs");
+                CheckLanguage("current-defs", TestLanguage.StaleDefs(SrlMod().GetType().Assembly), "no old definition remains in the mod");
+            }
             string chance = "SRL_GroupChance".Translate(5);
-            // Use the same text as the settings page. Older builds passed every option to Translate with an argument.
-            var outdoorText = ModType("SameRoomLovin.SRL_Settings").GetMethod("OutdoorText", BindingFlags.NonPublic | BindingFlags.Static)
-                ?.CreateDelegate<Func<string, string, TaggedString>>();
-            string Outdoor(string key, string cells) => outdoorText != null ? outdoorText(key, cells) : key.Translate(cells ?? "");
             string anyLabel = Outdoor("SRL_OutdoorBeds_AnyDistance", null);
             string longLabel = Outdoor("SRL_OutdoorBeds_WithinLongDistance", "24");
             string mediumLabel = Outdoor("SRL_OutdoorBeds_WithinMediumDistance", "12");
             string shortLabel = Outdoor("SRL_OutdoorBeds_WithinShortDistance", "6");
             string distances = string.Join(" ", new[] { "24", "12", "6" }.Select(cells => Outdoor("SRL_OutdoorBeds_WithinDistance_Desc", cells)));
-            bool english = ModLister.GetActiveModWithIdentifier("srltest.german", ignorePostfix: true) == null;
-            string language = LanguageDatabase.activeLanguage.folderName, expectedLanguage = english ? "English" : "German (Deutsch)";
-            string fallback = english ? "(not loaded)" : "SRLTest_EnglishOnly".Translate().ToString();
             bool textOk = english
                 ? chance == "Group Lovin' Chance: 5%" && longLabel == "Outdoors within a long distance (24 cells)"
-                : chance == "Gruppen-Lovin'-Chance: 5 %" && !"SRLTest_EnglishOnly".CanTranslate() && fallback.Contains("24")
+                : chance == "Gruppen-Lovin'-Chance: 5 %"
                   && anyLabel == "Im Freien: ohne Begrenzung" && longLabel == "Im Freien: bis zu vierundzwanzig Felder"
                   && mediumLabel == "Im Freien: bis zu zwölf Felder" && shortLabel == "Im Freien: bis zu 6 Felder"
                   && distances == "Betten im Freien mit 24 Feldern Abstand. Betten im Freien mit 12 Feldern Abstand. Betten im Freien mit nur 6 Feldern Abstand.";
-            Outcome("translations", language == expectedLanguage && missing.Length == 0 && unlisted.Length == 0 && textOk,
-                "language " + language + " (expected " + expectedLanguage + "); key in English only '" + fallback + "'; missing in English: "
-                + string.Join(", ", missing) + "; missing in the tests' list: " + string.Join(", ", unlisted) + "; group chance label '" + chance
+            Outcome("translations", textOk, "group chance label '" + chance
                 + "'; outdoor labels '" + anyLabel + "', '" + longLabel + "', '" + mediumLabel + "', '" + shortLabel + "'; distance tooltips '" + distances + "'");
             string name = SrlMod().SettingsCategory(), expectedName = english ? "Same Room Lovin'" : "Lovin' im selben Raum";
             Outcome("settings-name", name == expectedName, "the mod is listed in the mod settings as '" + name + "' (expected '" + expectedName + "')");
@@ -833,7 +903,7 @@ namespace SRLTest
             List<string> errors = Log.Messages.ToList().Where(m => m.type == LogMessageType.Error).Skip(runErrorBaseline).Take(5).Select(m => m.text.Split('\n')[0]).ToList();
             foreach (string e in errors)
                 Log.Message(P + "error seen: " + e);
-            Log.Message(P + "RESULT " + (anyFail ? "FAIL" : "PASS") + " scenario=settings tests=" + outcomes.Count + " failed=" + outcomes.Count(o => o.Contains(" FAIL: ")) + " : " + reason);
+            Log.Message(P + "RESULT " + (anyFail ? "FAIL" : "PASS") + " scenario=" + scenario + " tests=" + outcomes.Count + " failed=" + outcomes.Count(o => o.Contains(" FAIL: ")) + " : " + reason);
         }
     }
 }

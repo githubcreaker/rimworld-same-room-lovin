@@ -76,7 +76,7 @@ JobDef = ["reportString"]
 runner = ["{python}", "-I", "{common}/run.py", "game"]
 scenarios = [
     "single", "group", "fixes", "departures", "edge-cases", "gravship", "scale", "large", "large-save",
-    "large-logging", "chance", "settings", "german", "compat", "reservations", "ideology", "brokentree", "tagtree",
+    "large-logging", "chance", "settings", "german", "language", "compat", "reservations", "ideology", "brokentree", "tagtree",
     "subtree", "wraptree", "api", "rotr", "intimacy", "wbr", "brokensetup",
     "reload", "reload-rotr", "reload-intimacy", "reload-wbr", "highmate", "highmate-approaches", "highmate-intimacy",
     "charmweavers", "yayo", "threeinabed", "widebed", "polyamory", "allmods", "removal", "removal-load",

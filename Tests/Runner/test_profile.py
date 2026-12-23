@@ -39,6 +39,7 @@ LAUNCHES = {
     "chance": [HARMONY, *BASE],
     "settings": BASE,
     "german": fixture("german"),
+    "language": fixture("german"),
     "compat": [HARMONY, *BASE],
     "reservations": [HARMONY, *BASE],
     "ideology": BASE,
@@ -108,7 +109,7 @@ class GameProfile(unittest.TestCase):
                 sc = self.scenarios[name]
                 self.assertEqual(sc["mods"], mods)
                 self.assertEqual(sc["args"], ["-srltestmods={mods}"])
-                self.assertTrue(sc.get("quick", True))
+                self.assertEqual(sc.get("quick", True), name != "language")
 
     def test_allmods_loads_the_union_in_dependency_order(self):
         items = self.profile["workshop"]
@@ -185,7 +186,7 @@ class GameProfile(unittest.TestCase):
         )
         self.assertEqual(
             {name for name, sc in self.scenarios.items() if sc.get("draw")},
-            {"german", "settings", "removal-prep", "yayo"},
+            {"german", "language", "settings", "removal-prep", "yayo"},
         )
         self.assertEqual(self.scenarios["german"]["language"], "German (Deutsch)")
         self.assertEqual(
@@ -199,6 +200,32 @@ class GameProfile(unittest.TestCase):
             "German/DefInjected/JobDef/SameRoomLovin.xml",
         ):
             self.assertTrue((languages / name).is_file(), name)
+
+    def test_switch_starts_in_english_and_checks_the_final_language(self):
+        self.assertIs(self.profile["check_language"], True)
+        for name, sc in self.scenarios.items():
+            with self.subTest(name=name):
+                self.assertEqual(
+                    sc.get("language", "English"),
+                    "German (Deutsch)" if name == "german" else "English",
+                )
+                self.assertEqual(
+                    sc.get("switch_language"),
+                    "German (Deutsch)" if name == "language" else None,
+                )
+
+    def test_german_job_and_english_only_fallback(self):
+        languages = GAME / "Languages"
+        english = ET.parse(languages / "English/Keyed/SRLTest.xml")
+        self.assertEqual(english.findtext("SRLTest_EnglishOnly"), "Not translated (24)")
+        for folder in (languages, TESTS.parent / "Same Room Lovin/Languages"):
+            for file in folder.glob("German*/Keyed/**/*.xml"):
+                self.assertIsNone(ET.parse(file).find("SRLTest_EnglishOnly"), file)
+        jobs = ET.parse(languages / "German/DefInjected/JobDef/SameRoomLovin.xml")
+        self.assertEqual(
+            [(node.tag, node.text) for node in jobs.getroot()],
+            [("SRL_Lovin_Group_Secondary.reportString", "hat Lovin' in der Gruppe.")],
+        )
 
     def test_job_reports_match_the_fallback(self):
         # Only jobs with this exact report borrow the game's translated wording.
@@ -245,6 +272,7 @@ class GameProfile(unittest.TestCase):
             "chance",
             "settings",
             "german",
+            "language",
             "yayo",
             "removal-load",
             "removal-prep-load",

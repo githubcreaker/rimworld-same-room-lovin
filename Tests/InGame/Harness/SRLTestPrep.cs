@@ -270,6 +270,11 @@ namespace SRLTest
                 string run = RimWorldTests.TestBatch.RunId("srltest");
                 List<string> dll = AppDomain.CurrentDomain.GetAssemblies().Where(a => a.GetName().Name == "SameRoomLovin").Select(a => a.Location).ToList();
                 Log.Message("[SRLTEST] start scenario=" + name + " run=" + run + " srl=" + (dll.Count == 0 ? "none" : string.Join("|", dll)));
+                // The German launch also uses -srltest=settings. The fixture identifies it independently of the active language.
+                bool german = name == "language" || (name == "settings" && ModsConfig.IsActive("srltest.german"));
+                var problems = RimWorldTests.TestLanguage.Active("[SRLTEST] ", run, german ? "German (Deutsch)" : "English");
+                if (problems.Count != 0 && !SRLTestPrereq.Skipped)
+                    Log.Message("[SRLTEST] TEST active-language FAIL: " + string.Join("; ", problems));
             }
             if (!SRLTestPrereq.Skipped) return;
             if (logged)
