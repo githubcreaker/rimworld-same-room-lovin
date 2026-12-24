@@ -22,7 +22,7 @@ This is an update of Same Room Lovin' for RimWorld 1.7. The previous version, "S
 - **Works better with other lovin' mods:** lovers sharing a bed get vanilla's own lovin', and every lovin' ends with vanilla's own cooldown calculation (see [Compatibility with other mods](#compatibility-with-other-mods)).
 - **Beds for three or more:** lovers sharing one get vanilla's lovin' with the lover this mod chose, and group lovin' works there (see [Compatibility with other mods](#compatibility-with-other-mods)).
 - **Group lovin'** carries on when one partner leaves or loses consciousness, a partner who leaves early gets nothing from the group and counts for no one, it holds its partners and beds as vanilla's lovin' does, and lovin' jobs are no longer paused and resumed later.
-- **New settings:** what group members get from each other, how beds outdoors count, and, when needed, one to prepare for removing the mod (see [Settings](#settings)).
+- **New settings:** what group members get from each other, how beds outdoors count, and, when needed, one to prepare for removing the mod. Three buttons reset all saved settings at once (see [Settings](#settings)).
 - **No log spam:** the debug message written on every lovin' attempt is gone. In its place, diagnostic logging, off by default, explains what the mod decides when you report a problem (see [Reporting a problem](#reporting-a-problem)).
 - **Translatable:** the settings page's text can now be translated (see [Translating](#translating)).
 - **For mod authors:** an API, callable by reflection with no dependency, to keep pawns from lovin', add to its outcome, take over its pregnancy roll and see who is in lovin' (see [For mod authors](#for-mod-authors)).
@@ -55,7 +55,17 @@ A save made in the middle of this mod's lovin' with neither Harmony nor the sett
 
 ## Settings
 
-In Options > Mod settings > Same Room Lovin':
+In Options > Mod settings > Same Room Lovin', three buttons at the top reset all saved settings at once. **Classic Default** returns to the defaults given below, which a new installation starts with. **Modern Default** and **Restrictive Default** return to the same defaults except for three settings. Each button's tooltip lists what it sets.
+
+| Setting | Classic Default | Modern Default | Restrictive Default |
+| --- | --- | --- | --- |
+| In group lovin', what members get from each other | everything | mood thoughts for all, the rest for lovers only | only lovers receive anything |
+| Beds outdoors | any distance | within 12 cells | enclosed rooms only |
+| Ideoligions | ignored | only lovers whose ideoligions would let them share a bed | also no lovin' that their ideoligions penalize |
+
+The buttons set the ideoligion settings even while Ideology isn't active. They leave **Prepare to remove this mod**, which isn't saved, as it is.
+
+The settings are:
 
 - **Group Lovin' Chance** (default 5%): how often lovin' starts with every lover in the room at once instead of one. When only one of them can join, the two have lovin' as a pair, as when the roll fails. Group lovin' needs a pawn with two or more love partners (lovers, fiancés or spouses) in the room. If a new romance would take a pawn past the number of relationships its ideoligion allows, the game ends only as many as needed, its least-liked lovers first, then fiancés, and never a marriage, so a married pawn who has an affair has two partners, even without DLCs. With Ideology, an ideoligion can allow more partners, and other mods can too.
 - **In group lovin', what members get from each other** (default: all participants receive everything, as before): the lovin' mood thought, the lovin' history events, a pregnancy chance and a psychic bond chance. Choose between everyone getting everything with everyone, mood thoughts for all but the rest only between lovers, or only lovers getting anything from each other. When ideoligions follow bed sharing (see below), members who get the history events from each other must be allowed by their ideoligions to share a bed, so two spouses of the same pawn whose ideoligion allows lovin' only between spouses can be in the same group only when the rest happens only between lovers. A group keeps the choice it started with to its end, so a change applies to groups that start after it.

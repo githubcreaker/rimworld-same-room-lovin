@@ -10,11 +10,12 @@ using Verse.AI;
 
 namespace SRLTest
 {
-    // Checks the settings: their defaults, the settings page (it fits its window, and scrolls in a shorter one), saving
-    // them, and what the group-outcome and beds-outdoors settings do. The ideology scenario checks what the two Ideology
-    // settings do, and removal-prep the "Prepare to remove this mod" setting. Also checks the translations, the mod's
-    // name in the list of mod settings, the status text of the three lovin' jobs, and diagnostic logging with its
-    // report. The language scenario runs the same checks after switching at the menu.
+    // Checks the settings: their defaults, the settings page (it fits its window, and scrolls in a shorter one), its
+    // three buttons that set every setting at once, saving them, and what the group-outcome and beds-outdoors settings
+    // do. The ideology scenario checks what the two Ideology settings do, and removal-prep the "Prepare to remove this
+    // mod" setting. Also checks the translations, the mod's name in the list of mod settings, the status text of the
+    // three lovin' jobs, and diagnostic logging with its report. The language scenario runs the same checks after
+    // switching at the menu.
     public class SRLSettingsTestComponent : GameComponent
     {
         private const string P = "[SRLTEST] ";
@@ -32,9 +33,19 @@ namespace SRLTest
             ("AnyDistance", 4), ("WithinLongDistance", 3), ("WithinMediumDistance", 2), ("WithinShortDistance", 1), ("EnclosedRoomsOnly", 0)
         };
 
+        // What each of the page's three buttons sets, in the order drawn. All three also set the group chance to 5% and
+        // turn off "No ideoligion penalties" and diagnostic logging.
+        private static readonly (string button, string group, string outdoor, string cells, string ideoligions)[] DefaultButtons =
+        {
+            ("Classic", "Everyone", "AnyDistance", null, "Ignore"),
+            ("Modern", "MoodThoughtsForAll", "WithinMediumDistance", "12", "FollowBedSharing"),
+            ("Restrictive", "LoversOnly", "EnclosedRoomsOnly", null, "AvoidPenalizedLovin")
+        };
+
         private readonly bool active;
         private readonly string scenario;
         private Stage stage = Stage.Start;
+        private float hoverStart;
         private int stageTick, uiFrames, uiErrorBaseline, runErrorBaseline, groupModeIndex, lovinBefore, nonSpouseBefore, quitFrame;
         private bool anyFail, finished, quitRequested;
         private CountingSettingsDialog dialog;
@@ -448,10 +459,28 @@ namespace SRLTest
 
         // The settings page, counting how often its contents are drawn. Started with -Headless, the game draws no UI at
         // all, and a page that is never drawn logs no errors either.
+        // It also finds the page's buttons as drawn, and can hold the mouse over one or press them.
         private sealed class CountingSettingsDialog : Dialog_ModSettings
         {
             public int Drawn;
             public UnityEngine.Rect Inner;
+            // The buttons' rectangles on the screen: the clickable regions 30 units tall, which only buttons are here.
+            public List<UnityEngine.Rect> Buttons = new List<UnityEngine.Rect>();
+            // What each button says, read from the text drawn inside it the next time the page is drawn once
+            // ReadCaptions is set.
+            public bool ReadCaptions;
+            public List<string> Captions = new List<string>();
+            // The button the mouse is held over, or -1, and the tooltip each one gave the last time it was drawn that
+            // way.
+            public int Hover = -1;
+            public readonly Dictionary<int, string> Tips = new Dictionary<int, string>();
+            // Called once, the next time the page takes input, with what presses a button.
+            public Action<Action<int>> OnInput;
+
+            private static readonly FieldInfo FrameCalls = typeof(Verse.Sound.MouseoverSounds).GetField("frameCalls", BindingFlags.NonPublic | BindingFlags.Static)
+                ?? throw new Exception("MouseoverSounds.frameCalls not found");
+            private static readonly FieldInfo ActiveTips = typeof(TooltipHandler).GetField("activeTips", BindingFlags.NonPublic | BindingFlags.Static)
+                ?? throw new Exception("TooltipHandler.activeTips not found");
 
             public CountingSettingsDialog(Mod mod) : base(mod) { }
 
@@ -459,8 +488,145 @@ namespace SRLTest
             {
                 Drawn++;
                 Inner = inRect;
-                base.DoWindowContents(inRect);
+                if (UnityEngine.Event.current.type != UnityEngine.EventType.Repaint)
+                {
+                    base.DoWindowContents(inRect);
+                    Action<Action<int>> onInput = OnInput;
+                    OnInput = null;
+                    onInput?.Invoke(button => WithMouseOver(Buttons[button], () =>
+                    {
+                        // A click is both: the button goes down under the mouse, and comes up there.
+                        foreach (UnityEngine.EventType type in new[] { UnityEngine.EventType.MouseDown, UnityEngine.EventType.MouseUp })
+                        {
+                            UnityEngine.Event.current.type = type;
+                            base.DoWindowContents(inRect);
+                        }
+                    }));
+                    return;
+                }
+                System.Collections.IList calls = (System.Collections.IList)FrameCalls.GetValue(null);
+                int before = calls.Count;
+                List<(string text, UnityEngine.Vector2 at)> texts = null;
+                if (Hover >= 0)
+                {
+                    // The tooltips this draw asks for: the game notes the frame in each, new or not. One can be there
+                    // already, from an earlier frame or because the real mouse lies over that button.
+                    Dictionary<int, ActiveTip> tips = (Dictionary<int, ActiveTip>)ActiveTips.GetValue(null);
+                    Dictionary<ActiveTip, int> frames = tips.Values.ToDictionary(tip => tip, tip => tip.lastTriggerFrame);
+                    foreach (ActiveTip tip in frames.Keys) tip.lastTriggerFrame = -1;
+                    WithMouseOver(Buttons[Hover], () => base.DoWindowContents(inRect));
+                    Tips[Hover] = string.Join(" // ", tips.Values.Where(tip => tip.lastTriggerFrame != -1).Select(tip => tip.signal.text));
+                    foreach (KeyValuePair<ActiveTip, int> was in frames)
+                        if (was.Key.lastTriggerFrame == -1) was.Key.lastTriggerFrame = was.Value;
+                }
+                else if (ReadCaptions) texts = TextRecorder.Record(() => base.DoWindowContents(inRect));
+                else base.DoWindowContents(inRect);
+                Buttons = calls.Cast<object>().Skip(before).Select(c => (UnityEngine.Rect)c.GetType().GetField("rect").GetValue(c))
+                    .Where(r => Math.Abs(r.height - 30f) < 0.1f).ToList();
+                if (texts == null) return;
+                ReadCaptions = false;
+                Captions = Buttons.Select(b => string.Join(" // ", texts.Where(t => b.Contains(t.at)).Select(t => t.text))).ToList();
             }
+
+            // Draws with the mouse over the middle of a rectangle on the screen. The engine works out where the mouse
+            // is in each group and scroll view from its own pointer, so that is what moves, and moves back afterward.
+            private static void WithMouseOver(UnityEngine.Rect onScreen, Action draw)
+            {
+                UnityStubs.Gui.IGuiBackend gui = UnityStubs.Gui.GuiBackend.Current;
+                FieldInfo pointer = gui.GetType().GetField("physMouse", BindingFlags.NonPublic | BindingFlags.Instance)
+                    ?? throw new Exception("the engine's pointer (physMouse) not found in " + gui.GetType());
+                UnityEngine.Event current = UnityEngine.Event.current;
+                object pointerWas = pointer.GetValue(gui);
+                UnityEngine.Vector2 mouseWas = current.mousePosition;
+                UnityEngine.EventType typeWas = current.type;
+                UnityEngine.Vector2 at = UnityEngine.GUIUtility.ScreenToGUIPoint(onScreen.center);
+                UnityEngine.Vector2 device = gui.GuiToDevicePoint(at);
+                try
+                {
+                    pointer.SetValue(gui, Activator.CreateInstance(pointer.FieldType, device.x, device.y));
+                    current.mousePosition = at;
+                    draw();
+                }
+                finally
+                {
+                    pointer.SetValue(gui, pointerWas);
+                    current.mousePosition = mouseWas;
+                    current.type = typeWas;
+                }
+            }
+        }
+
+        // defaults-<button>: with every setting changed to something else, pressing the button sets all of them, and
+        // leaves "Prepare to remove this mod" as it was, on or off. Classic comes last, so that the rest of the run
+        // starts from the defaults.
+        private void CheckDefaultButtons(Action<int> press)
+        {
+            for (int i = DefaultButtons.Length - 1; i >= 0; i--)
+            {
+                (string button, string group, string outdoor, string _, string ideoligions) = DefaultButtons[i];
+                // Another button's choice, or for beds outdoors one that no button makes.
+                (string _, string otherGroup, string _, string _, string otherIdeoligions) = DefaultButtons[(i + 1) % DefaultButtons.Length];
+                bool ok = true;
+                List<string> presses = new List<string>();
+                foreach (bool preparing in new[] { true, false })
+                {
+                    SettingField("groupChance").SetValue(null, 37);
+                    SetSetting("groupOutcomes", "GroupOutcomeMode", otherGroup);
+                    SetSetting("outdoorBeds", "OutdoorBedsMode", "WithinShortDistance");
+                    SetSetting("ideoligions", "IdeoligionMode", otherIdeoligions);
+                    SettingField("noPreceptPenalties").SetValue(null, true);
+                    SetDiagnostics(true);
+                    // Set and cleared within this call, as while it is on the mod ends its lovin' every frame.
+                    SettingField("prepareRemoval").SetValue(null, preparing);
+                    string before = AllSettings();
+                    press(i);
+                    string after = AllSettings(), expected = "5 " + group + " " + outdoor + " " + ideoligions + " False False " + preparing;
+                    SettingField("prepareRemoval").SetValue(null, false);
+                    SetDiagnostics(false);
+                    ok &= after == expected;
+                    presses.Add("'" + before + "' to '" + after + "'" + (after == expected ? "" : " (expected '" + expected + "')"));
+                }
+                Outcome("defaults-" + button.ToLowerInvariant(), ok, "pressing " + button + " Default changed " + string.Join(", and ", presses)
+                    + " (group chance, group outcomes, beds outdoors, ideoligions, no penalties, logging, prepare removal)");
+            }
+        }
+
+        private static string AllSettings() => string.Join(" ",
+            new[] { "groupChance", "groupOutcomes", "outdoorBeds", "ideoligions", "noPreceptPenalties", "diagnosticLogging", "prepareRemoval" }.Select(GetSetting));
+
+        // defaults-buttons: three buttons of one size, side by side and not touching, each with its own caption, as the
+        // other checks tell them apart by their order. defaults-tooltips: each one's tooltip names everything it sets,
+        // in the page's own words, and nothing in it is an untranslated key.
+        private void CheckDefaultTooltips()
+        {
+            List<UnityEngine.Rect> b = dialog.Buttons;
+            List<string> captions = DefaultButtons.Select(d => ("SRL_" + d.button + "Default").Translate().Resolve()).ToList();
+            Outcome("defaults-buttons", b.Count == 3 && b.All(r => r.y == b[0].y && Math.Abs(r.width - b[0].width) < 0.1f) && b[0].xMax < b[1].x && b[1].xMax < b[2].x
+                    && dialog.Captions.SequenceEqual(captions),
+                b.Count + " button(s) on the page (3 expected, side by side): " + string.Join(", ", b) + "; they say '" + string.Join("', '", dialog.Captions)
+                + "' (expected '" + string.Join("', '", captions) + "')");
+            string off = ": " + "Off".Translate();
+            List<string> wrong = new List<string>();
+            for (int i = 0; i < DefaultButtons.Length; i++)
+            {
+                (string button, string group, string outdoor, string cells, string ideoligions) = DefaultButtons[i];
+                string tip = dialog.Tips.TryGetValue(i, out string text) ? text : "";
+                List<string> parts = new List<string>
+                {
+                    ("SRL_" + button + "Default_Desc").Translate(), "SRL_GroupChance".Translate(5),
+                    "SRL_GroupOutcomes".Translate() + " " + ("SRL_GroupOutcomes_" + group).Translate(),
+                    "SRL_OutdoorBeds".Translate() + " " + Outdoor("SRL_OutdoorBeds_" + outdoor, cells), "SRL_DiagnosticLogging".Translate() + off
+                };
+                List<string> ideology = new List<string>
+                {
+                    "SRL_Ideoligions".Translate() + " " + ("SRL_Ideoligions_" + ideoligions).Translate(), "SRL_NoPreceptPenalties".Translate() + off
+                };
+                wrong.AddRange(parts.Where(p => !tip.Contains(p)).Select(p => button + " lacks '" + p + "'"));
+                wrong.AddRange(ideology.Where(p => tip.Contains(p) != ModsConfig.IdeologyActive).Select(p => button + (ModsConfig.IdeologyActive ? " lacks '" : " has, without Ideology, '") + p + "'"));
+                if (tip.Contains("SRL_") || tip.Contains('{')) wrong.Add(button + " shows a key or a placeholder");
+                Log.Message(P + "tooltip of " + button + " Default: " + tip.Replace("\n", " | "));
+            }
+            Outcome("defaults-tooltips", wrong.Count == 0, wrong.Count == 0 ? "each names everything its button sets" : string.Join("; ", wrong));
         }
 
         // The settings page in a window too short for it, as a wordy translation would need.
@@ -521,6 +687,27 @@ namespace SRLTest
                 ScreenshotTaker.TakeNonSteamShot("srl-settings");
                 Log.Message(P + "screenshot requested: " + GenFilePaths.ScreenshotFolderPath + "/srl-settings.png");
             }
+            else if (uiFrames == 92)
+            {
+                dialog.ReadCaptions = true;
+            }
+            else if (uiFrames is 95 or 100 or 105)
+            {
+                // The mouse over each button in turn, then left over the last until its tooltip shows (after 0.45 s).
+                if (dialog.Buttons.Count == 3) dialog.Hover = (uiFrames - 95) / 5;
+                hoverStart = UnityEngine.Time.realtimeSinceStartup;
+            }
+            else if (uiFrames == 110)
+            {
+                if (UnityEngine.Time.realtimeSinceStartup < hoverStart + 1f) uiFrames--;
+                else ScreenshotTaker.TakeNonSteamShot("srl-settings-tooltip");
+            }
+            else if (uiFrames == 125)
+            {
+                dialog.Hover = -1;
+                CheckDefaultTooltips();
+                if (dialog.Buttons.Count == 3) dialog.OnInput = CheckDefaultButtons;
+            }
             else if (uiFrames == 150)
             {
                 bool open = Find.WindowStack.IsOpen(dialog);
@@ -531,7 +718,7 @@ namespace SRLTest
                 Find.WindowStack.TryRemove(dialog, doCloseSound: false);
                 int errors = ErrorCount() - uiErrorBaseline;
                 Outcome("settings-page", open && dialog.Drawn > 0 && errors == 0, "settings dialog " + (open ? "was open" : "was NOT open")
-                    + " for 150 frames; its contents were drawn " + dialog.Drawn + " time(s); errors while drawing it=" + errors);
+                    + " throughout; its contents were drawn " + dialog.Drawn + " time(s); errors while drawing it=" + errors);
                 Outcome("settings-page-fits", CanScroll && pageHeight > 200f && pageHeight < pageRoom && pageScroll == 0f, !CanScroll ? NoScroll
                     : "the page is " + pageHeight.ToString("0.#") + " units tall in " + pageRoom.ToString("0.#") + " units of room (more than 200, and less than the room, expected); "
                     + "asked to scroll far down, it is at " + pageScroll.ToString("0.#") + " (0 expected: nothing to scroll)");

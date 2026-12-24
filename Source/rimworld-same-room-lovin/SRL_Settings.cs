@@ -48,10 +48,12 @@ namespace SameRoomLovin
 
     public class SRL_Settings : ModSettings
     {
+        private const int DefaultGroupChance = 5;
+
         /// <summary>
         /// The chance, in percent, that lovin' starts as a group.
         /// </summary>
-        public static int groupChance = 5;
+        public static int groupChance = DefaultGroupChance;
 
         public static GroupOutcomeMode groupOutcomes = GroupOutcomeMode.Everyone;
 
@@ -120,6 +122,9 @@ namespace SameRoomLovin
             // and otherwise starts a new column where the page passes it (on the first frame, its height still unknown).
             Listing_Standard listingStandard = new Listing_Standard { maxOneColumn = true };
             listingStandard.Begin(new Rect(0f, 0f, viewRect.width, Mathf.Max(contentHeight, outRect.height)));
+            DefaultsButtons(listingStandard);
+
+            listingStandard.GapLine();
             listingStandard.Label("SRL_GroupChance".Translate(groupChance));
             // Rounded to the nearest whole percentage. Rounding down would show 100% only with the handle at the very end.
             groupChance = Mathf.RoundToInt(listingStandard.Slider(groupChance, 0f, 100f));
@@ -180,6 +185,75 @@ namespace SameRoomLovin
             Widgets.EndScrollView();
         }
 
+        /// <summary>
+        /// A row of three buttons, each setting every saved setting at once. Classic is what a new installation starts
+        /// with, and Modern and Restrictive differ from it only in the three options given here.
+        /// </summary>
+        private static void DefaultsButtons(Listing_Standard listing)
+        {
+            const float Space = 10f;
+            Rect rect = listing.GetRect(30f);
+            rect.width = (rect.width - 2f * Space) / 3f;
+            DefaultsButton(rect, "SRL_ClassicDefault", "SRL_ClassicDefault_Desc",
+                GroupOutcomeMode.Everyone, OutdoorBedsMode.AnyDistance, IdeoligionMode.Ignore);
+            rect.x += rect.width + Space;
+            DefaultsButton(rect, "SRL_ModernDefault", "SRL_ModernDefault_Desc",
+                GroupOutcomeMode.MoodThoughtsForAll, OutdoorBedsMode.WithinMediumDistance, IdeoligionMode.FollowBedSharing);
+            rect.x += rect.width + Space;
+            DefaultsButton(rect, "SRL_RestrictiveDefault", "SRL_RestrictiveDefault_Desc",
+                GroupOutcomeMode.LoversOnly, OutdoorBedsMode.EnclosedRoomsOnly, IdeoligionMode.AvoidPenalizedLovin);
+            listing.Gap(listing.verticalSpacing);
+        }
+
+        /// <summary>
+        /// One of those buttons. <see cref="prepareRemoval"/> stays as it is: it isn't a preference but a step in
+        /// removing the mod from the game in progress, and turning it off unnoticed could leave this mod's jobs in the
+        /// save.
+        /// </summary>
+        private static void DefaultsButton(Rect rect, string labelKey, string tooltipKey,
+            GroupOutcomeMode outcomes, OutdoorBedsMode outdoors, IdeoligionMode limits)
+        {
+            // The tooltip is put together only when it is needed.
+            if (Mouse.IsOver(rect))
+            {
+                TooltipHandler.TipRegion(rect, DefaultsTooltip(tooltipKey, outcomes, outdoors, limits));
+            }
+            if (Widgets.ButtonText(rect, labelKey.Translate()))
+            {
+                groupChance = DefaultGroupChance;
+                groupOutcomes = outcomes;
+                outdoorBeds = outdoors;
+                ideoligions = limits;
+                noPreceptPenalties = false;
+                diagnosticLogging = false;
+            }
+        }
+
+        /// <summary>
+        /// What a button sets, as a list in the page's own words. The ideoligion settings are set without Ideology too,
+        /// but listed, like their options, only with it.
+        /// </summary>
+        private static string DefaultsTooltip(string tooltipKey, GroupOutcomeMode outcomes, OutdoorBedsMode outdoors, IdeoligionMode limits)
+        {
+            string off = ": " + "Off".Translate();
+            string text = tooltipKey.Translate() + "\n\n- " + "SRL_GroupChance".Translate(DefaultGroupChance)
+                + "\n- " + Choice("SRL_GroupOutcomes", outcomes)
+                + "\n- " + Choice("SRL_OutdoorBeds", outdoors, OutdoorCells(outdoors));
+            if (ModsConfig.IdeologyActive)
+            {
+                text += "\n- " + Choice("SRL_Ideoligions", limits) + "\n- " + "SRL_NoPreceptPenalties".Translate() + off;
+            }
+            return text + "\n- " + "SRL_DiagnosticLogging".Translate() + off;
+        }
+
+        /// <summary>
+        /// A setting's heading and one of its options, whose key is the heading's followed by the option's name.
+        /// </summary>
+        private static string Choice(string headingKey, System.Enum option, string cells = null)
+        {
+            return headingKey.Translate() + " " + OutdoorText(headingKey + "_" + option, cells);
+        }
+
         private static void GroupOutcomeOption(Listing_Standard listing, GroupOutcomeMode mode, string labelKey, string tooltipKey)
         {
             if (listing.RadioButton(labelKey.Translate(), groupOutcomes == mode, 12f, tooltipKey.Translate()))
@@ -202,12 +276,18 @@ namespace SameRoomLovin
         /// </summary>
         private static void OutdoorBedsOption(Listing_Standard listing, OutdoorBedsMode mode, string labelKey, string tooltipKey)
         {
-            string cells = mode is OutdoorBedsMode.AnyDistance or OutdoorBedsMode.EnclosedRoomsOnly ? null : OutdoorRange(mode).ToString("0");
+            string cells = OutdoorCells(mode);
             string tooltip = "SRL_OutdoorBeds_Explained".Translate() + "\n\n" + OutdoorText(tooltipKey, cells);
             if (listing.RadioButton(OutdoorText(labelKey, cells), outdoorBeds == mode, 12f, tooltip))
             {
                 outdoorBeds = mode;
             }
+        }
+
+        /// <summary>The distance in an option's text, or null for the two options without one.</summary>
+        private static string OutdoorCells(OutdoorBedsMode mode)
+        {
+            return mode is OutdoorBedsMode.AnyDistance or OutdoorBedsMode.EnclosedRoomsOnly ? null : OutdoorRange(mode).ToString("0");
         }
 
         // RimWorld's full formatter capitalizes words after colons, even inside the text picked by {replace: ...}.

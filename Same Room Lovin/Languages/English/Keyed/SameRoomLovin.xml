@@ -11,6 +11,17 @@
   <!-- The mod's name in the list in Options > Mod settings, and the title of its settings page. -->
   <SRL_SettingsCategory>Same Room Lovin'</SRL_SettingsCategory>
 
+  <!--
+    The three buttons at the top of the page, side by side. Keep each label to about 30 characters. After each tooltip's
+    _Desc text, the mod lists what the button sets, using the page's own texts below.
+  -->
+  <SRL_ClassicDefault>Classic Default</SRL_ClassicDefault>
+  <SRL_ClassicDefault_Desc>Resets all saved settings to this mod's original defaults, which a new installation starts with:</SRL_ClassicDefault_Desc>
+  <SRL_ModernDefault>Modern Default</SRL_ModernDefault>
+  <SRL_ModernDefault_Desc>Resets all saved settings to their defaults, with some limits on lovin' in separate beds and groups:</SRL_ModernDefault_Desc>
+  <SRL_RestrictiveDefault>Restrictive Default</SRL_RestrictiveDefault>
+  <SRL_RestrictiveDefault_Desc>Resets all saved settings to their defaults, with strict limits on lovin' in separate beds and groups:</SRL_RestrictiveDefault_Desc>
+
   <!-- {0}: the chance, in percent. -->
   <SRL_GroupChance>Group Lovin' Chance: {0}%</SRL_GroupChance>
 

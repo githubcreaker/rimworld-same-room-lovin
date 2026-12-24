@@ -4,8 +4,9 @@ Changes for players, newest first. The changes under `Unreleased` are waiting fo
 
 ## Unreleased
 
-A settings tooltip now explains how the two ideoligion settings work together.
+Three new buttons on the settings page reset all saved settings at once, and a tooltip now explains how the two ideoligion settings work together.
 
+- The settings page now has three buttons at the top. "Classic Default" returns all saved settings to this mod's original defaults, which a new installation still starts with. "Modern Default" does the same, but gives group members who aren't lovers only mood thoughts from each other, counts beds outdoors only within 12 cells, and allows only lovers whose ideoligions would let them share a bed. "Restrictive Default" gives group members nothing from those who aren't their lovers, never counts separate beds outdoors, and also rules out lovin' that their ideoligions penalize. Each button's tooltip lists what it sets. "Prepare to remove this mod", which isn't saved, stays as it is. Your settings don't change until you press a button.
 - The tooltip of "Also no lovin' that their ideoligions penalize" now says what changes when "No ideoligion penalties for this mod's lovin'" is on too. The same lovin' is still ruled out, but those who follow another ideoligion no longer disapprove. Nothing changes in play.
 
 ## 1.5.5

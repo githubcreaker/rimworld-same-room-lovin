@@ -47,7 +47,7 @@ From the repository root, with Git and Python 3.14 or later, run the XML check.
 python3 -I Tests/run.py xml
 ```
 
-It checks the XML, keys and placeholder names against English, and checks job names and fields against the defs. In the game, turn on developer mode and look for errors in the log. Check the settings title, chance, distances, option labels and tooltips. If you changed a job's status text, select a pawn doing that job.
+It checks the XML, keys and placeholder names against English, and checks job names and fields against the defs. In the game, turn on developer mode and look for errors in the log. Check the settings title, the three buttons, chance, distances, option labels and tooltips. If you changed a job's status text, select a pawn doing that job.
 
 The [in-game tests](Tests/InGame/README.md) include `python3 -I Tests/run.py game --config core german language`. The game starts in German in `german` and switches from English at the menu in `language`. Both use test files in `Tests/InGame/Languages` to check translations and English fallback. Leave those files for the tests and check your wording in the game yourself.
 
