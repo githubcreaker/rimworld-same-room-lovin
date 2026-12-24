@@ -2,6 +2,12 @@
 
 Changes for players, newest first. The changes under `Unreleased` are waiting for the next release. The newest numbered heading matches the version in `Same Room Lovin/About/About.xml`.
 
+## Unreleased
+
+A settings tooltip now explains how the two ideoligion settings work together.
+
+- The tooltip of "Also no lovin' that their ideoligions penalize" now says what changes when "No ideoligion penalties for this mod's lovin'" is on too. The same lovin' is still ruled out, but those who follow another ideoligion no longer disapprove. Nothing changes in play.
+
 ## 1.5.5
 
 Same Room Lovin' no longer freezes the game for a moment when a large group finishes, and has a new icon and clearer diagnostic messages.
