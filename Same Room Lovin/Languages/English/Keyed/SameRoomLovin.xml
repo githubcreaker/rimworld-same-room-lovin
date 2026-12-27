@@ -2,7 +2,7 @@
 <LanguageData>
 
   <!--
-    For translators: translate the text between the tags, and keep each {0}, where the mod puts a number, and each \n,
+    For translators: translate the text between the tags, and keep each {0}, where the mod puts names or a number, and each \n,
     which starts a new line. A text left out shows in English. Each option's _Desc text is its tooltip. The game doesn't
     wrap the options' own labels (the texts without _Desc), so keep each to one line of the settings page. There is room
     for about twice the length of the longest English one.
@@ -10,6 +10,15 @@
 
   <!-- The mod's name in the list in Options > Mod settings, and the title of its settings page. -->
   <SRL_SettingsCategory>Same Room Lovin'</SRL_SettingsCategory>
+
+  <!--
+    Current job. In the first line {0} is a list of partners, joined with the game's word for "and".
+    If the list would take more than two lines, the last item gives the number of names left out.
+    In the last two lines {0} is that number, either 1 or more than 1.
+  -->
+  <SRL_LovinWith>Lovin' with {0}.</SRL_LovinWith>
+  <SRL_OneOther>{0} other</SRL_OneOther>
+  <SRL_Others>{0} others</SRL_Others>
 
   <!--
     The three buttons at the top of the page, side by side. Keep each label to about 30 characters. After each tooltip's

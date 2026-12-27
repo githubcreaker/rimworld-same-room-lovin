@@ -1,13 +1,13 @@
 # Translating Same Room Lovin'
 
-The [English file](Same%20Room%20Lovin/Languages/English/Keyed/SameRoomLovin.xml) contains the settings, including the title in Options (`SRL_SettingsCategory`). Its comments explain where each text appears. You can translate as little as one entry.
+The [English file](Same%20Room%20Lovin/Languages/English/Keyed/SameRoomLovin.xml) contains the partner list and the settings, including the title in Options (`SRL_SettingsCategory`). Its comments explain where each text appears. You can translate as little as one entry.
 
 ## Making the file
 
 1. In `Same Room Lovin/Languages`, use the language name from the game's `Data/Core/Languages`. For example, use `German` for `German (Deutsch)`. The full name also works. Keep all the files for a language in the same folder.
 2. Copy the English file to `Languages/German/Keyed/SameRoomLovin.xml` under `Same Room Lovin`, changing `German` to your language.
 3. Translate the text between the tags. Keep the tags, their capitalization and the UTF-8 encoding. Write `&amp;` for `&` and `&lt;` for `<`.
-4. Omit an untranslated entry, including its tags. The game shows the English text and, in developer mode, marks missing keyed translations with accented letters.
+4. Omit an untranslated entry, including its tags. For settings the game shows the English text and, in developer mode, marks missing keyed translations with accented letters.
 
 ## Placeholders
 
@@ -16,6 +16,10 @@ Keep each `{0}` and each `\n` line break. In `SRL_GroupChance` the mod supplies 
 Keep option labels on one line. The game does not wrap them. The longer text with a name ending in `_Desc` appears in a tooltip. The comments point out names and phrases you can look up in the game's own translation.
 
 ## Job status text
+
+In `SRL_LovinWith`, `{0}` is the list of partners, joined with the game's word for "and". You can start the sentence in lower case. The mod capitalizes it as the game does for other jobs. Keep it short, as a duty such as forming a caravan shares the same two lines. If the list is too long, the last item gives the number of names left out. In `SRL_OneOther`, `{0}` is 1. In `SRL_Others`, it is 2 or more. Without those translations, the mod keeps the game's wording for lovin', puts the names in parentheses and uses a plus sign for the count.
+
+If you give a job its own text below, the mod keeps that wording and puts the names in parentheses.
 
 The three [jobs](Same%20Room%20Lovin/1.7/Defs/JobDefs/Jobs_SRL.xml) normally use the game's translation of lovin'. To give any of them its own wording, create `Languages/German/DefInjected/JobDef/SameRoomLovin.xml` and keep just the lines you want to translate. Use plain text. The jobs have different targets, so avoid `TargetA` and placeholders in braces.
 

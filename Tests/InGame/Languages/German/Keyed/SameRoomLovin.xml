@@ -8,6 +8,10 @@
 -->
 <LanguageData>
   <SRL_SettingsCategory>Lovin' im selben Raum</SRL_SettingsCategory>
+  <!-- Like the game's report, the sentence starts in lower case. -->
+  <SRL_LovinWith>hat Sex mit {0}.</SRL_LovinWith>
+  <SRL_OneOther>{0} weiteren Person</SRL_OneOther>
+  <SRL_Others>{0} weiteren Personen</SRL_Others>
   <SRL_GroupChance>Gruppen-Lovin'-Chance: {0} %</SRL_GroupChance>
   <!-- Keep the lower case after the colon, with no number, a number in words and a number in digits. -->
   <SRL_OutdoorBeds_AnyDistance>Im Freien: ohne Begrenzung</SRL_OutdoorBeds_AnyDistance>

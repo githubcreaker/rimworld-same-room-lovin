@@ -22,6 +22,7 @@ This is an update of Same Room Lovin' for RimWorld 1.7. The previous version, "S
 - **Works better with other lovin' mods:** lovers sharing a bed get vanilla's own lovin', and every lovin' ends with vanilla's own cooldown calculation (see [Compatibility with other mods](#compatibility-with-other-mods)).
 - **Beds for three or more:** lovers sharing one get vanilla's lovin' with the lover this mod chose, and group lovin' works there (see [Compatibility with other mods](#compatibility-with-other-mods)).
 - **Group lovin'** carries on when one partner leaves or loses consciousness, a partner who leaves early gets nothing from the group and counts for no one, it holds its partners and beds as vanilla's lovin' does, and lovin' jobs are no longer paused and resumed later.
+- **Partner names** appear in the selected pawn's current job. The job and any duty, such as forming a caravan, share two lines. A count tells you how many names didn't fit. In the standard inspection pane with Harmony, hover over either line to see the list. For very large groups with long names, the top of the tooltip can extend offscreen. RimWorld's tooltips don't scroll. Harmony also adds the partner's name to vanilla's shared-bed job there. [RimHUD has its own display limits](compatibility.md#rimhud).
 - **New settings:** what group members get from each other, how beds outdoors count, and, when needed, one to prepare for removing the mod. Three buttons reset all saved settings at once (see [Settings](#settings)).
 - **No log spam:** the debug message written on every lovin' attempt is gone. In its place, diagnostic logging, off by default, explains what the mod decides when you report a problem (see [Reporting a problem](#reporting-a-problem)).
 - **Translatable:** the settings page's text can now be translated (see [Translating](#translating)).
@@ -45,7 +46,7 @@ Players on RimWorld 1.5 or 1.6 can keep using the previous version.
 
 The mod is safe to add to an existing save. It needs no setup, and pawns start using it the next time they lie down in bed.
 
-With [Harmony](https://steamcommunity.com/sharedfiles/filedetails/?id=2009463077) loaded, as it is in most modded games, the mod is also safe to remove at any time. It saves a pawn in the middle of its lovin' as doing the game's own Wait job, and keeps its own part of the job in a separate entry that RimWorld skips once the mod is gone. Loaded without the mod, those pawns end the wait within a moment and go on as usual. Harmony stays optional. Apart from this, the mod uses it only in beds for three or more (see [Compatibility with other mods](#compatibility-with-other-mods)), and without it, it saves its lovin' as before.
+With [Harmony](https://steamcommunity.com/sharedfiles/filedetails/?id=2009463077) loaded, as it is in most modded games, the mod is also safe to remove at any time. It saves a pawn in the middle of its lovin' as doing the game's own Wait job, and keeps its own part of the job in a separate entry that RimWorld skips once the mod is gone. Loaded without the mod, those pawns end the wait within a moment and go on as usual. Harmony stays optional. The mod also uses it for partner names and [beds for three or more](#compatibility-with-other-mods).
 
 Whenever the mod settings show **Prepare to remove this mod**, load the game you want to remove the mod from, turn the setting on, and save while it is on. It is shown when the mod can't save its lovin' as above, which is without Harmony, or if its Harmony patch for saving failed. While it is on, the mod starts no lovin' of its own and ends any in progress, even with the game paused, and lovers sharing a bed still get vanilla's lovin', which loads without the mod. While Intimacy is active, lovin' in a shared bed is this mod's too, so it stops as well. Then load that save without the mod. The setting applies only to the game in progress, so at the title screen the settings show a line saying to load the game first instead of the checkbox. It isn't saved, and loading a save, starting a new colony or restarting the game turns it off, so the mod works as usual if it is added back later.
 
@@ -103,6 +104,8 @@ What that means for some mods:
   Lovers sharing a bed get vanilla's lovin' job, which Way Better Romance patches itself; while Intimacy is active, they get this mod's job, which follows the same rules. With both mods, Intimacy's own rule comes first, and asexual pawns get no lovin' at all. This mod calls its own checks, needs no dependency, and does nothing while Way Better Romance isn't active.
 
 - **ReSplice: Charmweavers** (tested in-game with Charmweavers and the Vanilla Expanded Framework): its no-libido gene stops lovin' of every kind, and lovin' for hemogen works for all lovin': its lower pregnancy chance, its longer lovin', and the charmweaver feeding on its partner at the end. Lovers sharing a bed get it from the framework's own patches on vanilla's lovin'; for lovers in separate beds and in groups, and while Intimacy is active for lovers sharing a bed too, this mod calls the framework's own methods. It needs no dependency, and does nothing while the framework isn't active. Other mods' lovin' approaches through the framework, such as Highmate's, get the same. Going by its source code, the thrall's lovin' thought still applies only to lovers sharing a bed, and not even to them while Intimacy is active, since their lovin' is this mod's job then.
+
+- **RimHUD** shows names for separate beds and groups in its one-line Activity row. Its tooltip shows the same report, including the count if names were left out. Vanilla's shared-bed job still reads "Lovin'" there.
 
 - **Animation mods** that pick the lovin' animation by vanilla's job, such as Yayo's Animation (Continued), tested in-game: only lovers sharing a bed get it, and no one while Intimacy is active, since their lovin' is this mod's job then. Lovers in separate beds and in groups lie still in their beds, as they do without it.
 
@@ -204,7 +207,7 @@ The game stops writing to its log after 10,000 messages, so leave the setting of
 
 ## Translating
 
-The settings page and its title can be translated. The jobs normally use the game's own wording for lovin'. [TRANSLATING.md](TRANSLATING.md) shows how to translate the settings, give a job its own status text and check the result.
+The settings page, its title and the current job's partner list can be translated. [TRANSLATING.md](TRANSLATING.md) shows how to translate them, give a job its own status text and check the result.
 
 ## Credits
 

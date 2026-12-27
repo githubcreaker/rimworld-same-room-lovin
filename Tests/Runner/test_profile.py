@@ -38,6 +38,7 @@ LAUNCHES = {
     "large-logging": BASE,
     "chance": [HARMONY, *BASE],
     "settings": BASE,
+    "partners": [HARMONY, *BASE],
     "german": fixture("german"),
     "language": fixture("german"),
     "compat": [HARMONY, *BASE],
@@ -186,7 +187,7 @@ class GameProfile(unittest.TestCase):
         )
         self.assertEqual(
             {name for name, sc in self.scenarios.items() if sc.get("draw")},
-            {"german", "language", "settings", "removal-prep", "yayo"},
+            {"german", "language", "settings", "partners", "removal-prep", "yayo"},
         )
         self.assertEqual(self.scenarios["german"]["language"], "German (Deutsch)")
         self.assertEqual(
@@ -271,6 +272,7 @@ class GameProfile(unittest.TestCase):
             "large-save",
             "chance",
             "settings",
+            "partners",
             "german",
             "language",
             "yayo",

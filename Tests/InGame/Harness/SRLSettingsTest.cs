@@ -304,6 +304,33 @@ namespace SRLTest
             Outcome("job-reports", ok, string.Join("; ", details));
         }
 
+        // Without Harmony the job drivers supply the names, including when a translation has its own report.
+        private void CheckPartnerNames()
+        {
+            Pawn member = stagePawns[1];
+            Find.Selector.ClearSelection();
+            Find.Selector.Select(member, playSound: false);
+            string report = member.GetJobReport();
+            Find.Selector.ClearSelection();
+            string plain = member.GetJobReport();
+            string names = new[] { stagePawns[0].LabelShort, stagePawns[2].LabelShort }.ToCommaList(useAnd: true);
+            bool english = LanguageDatabase.activeLanguage.folderName == "English";
+            string expected = english ? "Lovin' with " + names + "." : plain.TrimEnd('.') + " (" + names + ").";
+            Outcome("partner-names", report == expected && plain != report, $"selected '{report}', expected '{expected}', unselected '{plain}'");
+            if (english) return;
+
+            // The member has its own job translation. The starter uses the lower-case keyed sentence.
+            // Read the driver directly because the game capitalizes its answer a second time.
+            Pawn starter = stagePawns[0];
+            Find.Selector.Select(starter, playSound: false);
+            string driver = starter.jobs.curDriver.GetReport();
+            Find.Selector.ClearSelection();
+            string list = SRLTestColony.CurrentPartners(starter).Select(p => p.LabelShort).ToCommaList(useAnd: true);
+            string one = "SRL_OneOther".Translate(1).Resolve(), several = "SRL_Others".Translate(2).Resolve();
+            Outcome("translated-partners", driver == "Hat Sex mit " + list + "." && one == "1 weiteren Person" && several == "2 weiteren Personen",
+                $"starter '{driver}', partners '{list}', counts '{one}' and '{several}'");
+        }
+
         private List<Building_Bed> MakeRoom(Map map, int beds)
         {
             CellRect rect = FindClearRect(map, beds * 2 + 3, 6, outdoors: false);
@@ -925,6 +952,7 @@ namespace SRLTest
                             Finish("group lovin' was not running: " + string.Join(", ", stagePawns.Select(p => p.LabelShort + "=" + p.CurJobDef?.defName)));
                             return;
                         }
+                        if (t == 30 && groupModeIndex == 0) CheckPartnerNames();
                         if (g.CurJobDef?.defName == "SRL_Lovin_Group_Primary" && t < 4000) return;
                     }
                     NextStage(Stage.GroupEnding);

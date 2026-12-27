@@ -48,6 +48,7 @@ args = ["-srltestmods={mods}"]
 
 [scenario]
 settings = { draw = true }
+partners = { mods = ["brrainz.harmony", "$extras", "$mod", "srltest.harness"], draw = true }
 departures = { settings = "diagnostics.xml" }
 gravship = { settings = "diagnostics.xml", needs = ["Odyssey"] }
 large-save = { mods = ["brrainz.harmony", "$extras", "$mod", "srltest.harness"] }

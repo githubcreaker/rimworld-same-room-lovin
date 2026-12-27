@@ -1,6 +1,6 @@
 # Compatibility with other mods
 
-The mods this mod keeps working with, or has been checked against, how each was checked, and with which versions. Workshop tags and versions were read when each mod was added, from 2026-12-07 to 2026-12-10.
+The mods this mod keeps working with, or has been checked against, how each was checked, and with which versions. Workshop versions are those checked when each mod was tested.
 
 How this mod meets other lovin' mods, in short:
 
@@ -16,7 +16,7 @@ How this mod meets other lovin' mods, in short:
 | --- | --- | --- | --- | --- | --- |
 | Vanilla Races Expanded - Highmate | `vanillaracesexpanded.highmate` | Yes (tagged; RimWorld 1.7 loads its 1.6 folder) | Tested in-game; its Lovin' need, memories and psychic bonds work for all lovin', and its lovin' approaches through this mod's framework hook | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=2995385834) | [GitHub](https://github.com/Vanilla-Expanded/VanillaRacesExpanded-Highmate) |
 | Vanilla Expanded Framework | `OskarPotocki.VanillaFactionsExpanded.Core` | Yes | Tested in-game with Charmweavers and Highmate; its lovin' approaches apply to all lovin', in this mod's own jobs through this mod's hook | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=2023507013) | [GitHub](https://github.com/Vanilla-Expanded/VanillaExpandedFramework) |
-| Harmony | `brrainz.harmony` | Yes | Optional; when loaded, this mod saves its lovin' jobs so that a save made during them loads without this mod (tested in-game, `removal` and `removal-load` scenarios), and in beds for three or more lists the lover it chose first while vanilla's job giver decides (`threeinabed`, `polyamory`); loaded in every compatibility test but `widebed`, which checks beds for three without it | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=2009463077) | [GitHub](https://github.com/pardeike/HarmonyRimWorld) |
+| Harmony | `brrainz.harmony` | Yes | Optional; when loaded, this mod saves its lovin' jobs so that a save made during them loads without this mod (tested in-game, `removal` and `removal-load` scenarios), and in beds for three or more lists the lover it chose first while vanilla's job giver decides (`threeinabed`, `polyamory`). It also adds partner names to vanilla's job and tooltips to long lists in the standard pane (`partners`). Loaded in every compatibility test but `widebed`, which checks beds for three without it | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=2009463077) | [GitHub](https://github.com/pardeike/HarmonyRimWorld) |
 | ReSplice: Charmweavers | `ReSplice.XOTR.Charmweavers` | Yes (tagged; RimWorld 1.7 loads its 1.6 folder) | Tested in-game; its no-libido gene and lovin' for hemogen apply to all lovin', in separate beds and groups through this mod's hook; the thrall's lovin' thought only to shared beds | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3131996691) | [GitHub](https://github.com/Helixien/ReSplice-Charmweavers) |
 | Yayo's Animation (Continued) | `com.yayo.yayoAni.continued` | No (1.6 at most; RimWorld 1.7 loads its 1.6 folder) | Tested in-game; animates lovin' in a shared bed only: lovers in separate beds and groups lie still, as without it | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=2877292196) | [GitHub](https://github.com/DRA-Mods/Yayos-Animation) |
 | Three in a Bed | `ToumanLin.ThreeInABed` | Yes | Tested in-game; in its beds with an extra sleeper, vanilla's lovin' job giver and mods' patches on it decide about the lover this mod chose, the extra sleeper included, and group lovin' works there | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3770414736) | In its Workshop copy (`Source` folder) |
@@ -24,6 +24,7 @@ How this mod meets other lovin' mods, in short:
 | Romance On The Rim | `telardo.RomanceOnTheRim` | No (1.6 at most) | Tested in-game; Romance need from lovin' of every kind, separate beds and groups through this mod's hook | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=2654432921) | None public |
 | Intimacy - Friends n' Lovers | `LovelyDovey.Sex.WithEuterpe` | Yes (1.7 only) | Tested in-game; all of this mod's lovin', shared beds included, follows its rules, need and pregnancy roll through this mod's hooks; load this mod after it | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3498422643) | None public |
 | Way Better Romance | `divineDerivative.Romance` | Yes (tagged; RimWorld 1.7 loads its 1.6 build) | Tested in-game; its cooldown, age and relation rules and asexual memories apply to all lovin'; this mod follows its asexual and sex-repulsion rules, and its hookups and dates leave this mod's lovin' alone, through this mod's hooks | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=2877731755) | [GitHub](https://github.com/divineDerivative/WayBetterRomance) |
+| RimHUD | `Jaxe.RimHUD` | Yes | [Tested in-game](#rimhud). Its Activity row has one line, omits the partner in vanilla's shared-bed job and can show a shortened list in its tooltip | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=1508850027) | [GitHub](https://github.com/Jaxe-Dev/RimHUD) |
 | Same Room Lovin' (1.5, 1.6) | `marximus.SameRoomLovin` | No | Incompatible: this mod replaces it | [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3235762925) | [GitHub](https://github.com/MarximusMaximus/rimworld-same-room-lovin) |
 
 ## Tested in-game
@@ -326,6 +327,16 @@ Tested on 2026-12-10, using Same Room Lovin' at commit dbc0c40, Polyamory Beds f
 - Mutants: the build before the change for beds for three or more (commit b43656c) fails the four lovin' checks and the report line's, a pawn with its first two lovers on cooldown getting no job at all. A build without the listing fails the same four lovin' checks. A build that always chooses the first free lover fails only the check that each lover is chosen, after 300 tries, and in `threeinabed` only the check that a patch stopping the pawn's lovin' sees each lover chosen.
 - The scenario with every supported mod loaded at once (`allmods`) loads it too, alongside Three in a Bed, and passed with no errors logged.
 
+### RimHUD
+
+RimHUD replaces the standard inspection pane. Its Activity row reads the job directly and has room for one line. It shows names for pairs in separate beds and for groups. Vanilla's shared-bed job still reads "Lovin'". This mod makes no changes to RimHUD.
+
+When the row ends in an ellipsis, hover over it to read the whole job report. If that report already ends in a count, RimHUD's tooltip keeps the count. The [standard inspection pane with Harmony](#harmony) puts all the names in the tooltip, subject to the height of the screen.
+
+[RimHUD's guide for mod authors](https://github.com/Jaxe-Dev/RimHUD/wiki#rimhudcustomvaluedef) explains how to add a separate widget with its own tooltip. It gives no way to change the tooltip on the existing [Activity row](https://github.com/Jaxe-Dev/RimHUD/blob/v1.18.0/source/Interface/Hud/Models/Values/ActivityValue.cs).
+
+Tested separately from `allmods` with the Workshop copy of RimHUD 1.18.0, its default docked layout and Harmony on RimWorld 1.7.5041. With Core alone and again with all five expansions, `api` passed all 24 checks and `large-save` passed all 7. In two groups of 40, the starters' tooltips listed 19 names and "20 others" in one colony and 18 names and "21 others" in the other. A joining pawn saw the starter's name and never its own. The number that fits varies with the names and layout.
+
 ## Loaded in tests
 
 ### Harmony
@@ -333,7 +344,15 @@ Tested on 2026-12-10, using Same Room Lovin' at commit dbc0c40, Polyamory Beds f
 - Steam Workshop: <https://steamcommunity.com/sharedfiles/filedetails/?id=2009463077>
 - Source: <https://github.com/pardeike/HarmonyRimWorld>
 
-This mod doesn't need Harmony, and it patches the Humanlike think tree with XML. When Harmony is loaded, it uses it for two optional patches. It saves its lovin' jobs so that a save made during them loads without this mod (`removal`, `removal-load`), and in a bed for three or more it lists the lover it chose first while vanilla's job giver decides (`threeinabed`, `polyamory`; `widebed` checks the fallback without Harmony). Diagnostic logging lists every mod's Harmony patches on lovin' code, found by reflection, and says whether each of the two is in use. Most compatibility tests load Harmony, since the mods they test, or the test harness's stand-in patches, need it.
+This mod doesn't need Harmony, and it patches the Humanlike think tree with XML. When Harmony is loaded, it uses it for three optional patches. It saves its lovin' jobs so that a save made during them loads without this mod (`removal`, `removal-load`). In a bed for three or more it lists the lover it chose first while vanilla's job giver decides (`threeinabed`, `polyamory`). The `widebed` test checks the fallback without Harmony.
+
+The third patch adds partner names to vanilla's shared-bed job and a tooltip to shortened lists in the inspection pane (`partners`). It measures the job and any duty on the same line together. It runs at Harmony's last priority so it can account for earlier changes to the pane width. A tab that reads the job while RimWorld checks which tabs to show gets the ordinary report, without a second width check.
+
+If another mod replaces the pane and skips `InspectPaneFiller.DrawInspectString`, the tooltip and the shared-bed change won't appear. The same can happen if a mod changes the wording or wraps the job in formatting tags. This mod's own job reports still include the names, just as they do without Harmony. They use the pane width RimWorld reports or, if unavailable, the standard six-tab width. A replacement pane or a patch that changes the width afterward may wrap that text differently.
+
+RimWorld's tooltip doesn't scroll. In a group of 150 on a 1280 × 800 screen, all 149 partners' generated names fit. With 13-character nicknames, the tooltip was 1,214 pixels tall and the first 52 names were above the screen.
+
+Diagnostic logging lists every mod's Harmony patches on lovin' code, found by reflection, and says which of this mod's patches are in use. Most compatibility tests load Harmony, since the mods they test, or the test harness's stand-in patches, need it.
 
 ## Incompatible
 

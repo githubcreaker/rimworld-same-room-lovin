@@ -219,7 +219,7 @@ namespace SameRoomLovin
 
         protected override string ReportStringProcessed(string str)
         {
-            return base.ReportStringProcessed(SRL_LovinUtility.ReportString(str));
+            return SRL_PartnerReport.ForDriver(this, base.ReportStringProcessed(SRL_LovinUtility.ReportString(str)));
         }
 
         protected override IEnumerable<Toil> MakeNewToils()
