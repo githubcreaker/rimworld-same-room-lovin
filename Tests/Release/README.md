@@ -68,7 +68,7 @@ to qualify a commit and verify the tagged download.
 
 ## This mod's settings
 
-- **The mod.** The `Same Room Lovin` folder ships as `SameRoomLovin-Continued`, the folder name a deploy gives it in `Mods`. `files` lists each file it ships. `LICENSE` there is a copy of the repository's, which the check compares. `About/PublishedFileId.txt` names this mod's Workshop item, 3852634194, and stays out of the download.
+- **The mod.** The `Same Room Lovin` folder ships as `SameRoomLovin-Continued`, the folder name a deploy gives it in `Mods`. `files` lists each file it ships. `LICENSE` there is a copy of the repository's, and `About/ModIcon.png` a copy of `Assets/Icons/ModIcon-PinkHearts.png`. The check compares both. `About/PublishedFileId.txt` names this mod's Workshop item, 3852634194, and stays out of the download.
 - **The version** is in three places the check compares: About.xml's `<modVersion>`, the project's `<Version>`, which the build writes into the DLL, and the newest numbered heading in the changelog. The README's "Version" line isn't checked.
 - **The prose.** `check` runs `rumdl check .` and the Vale wrapper, as in [Checking the prose](../../README.md#checking-the-prose).
 - **The build** is the one in [Building](../../README.md#building), against the game's DLLs and Harmony from the paths the shared runner supplies, and never deploys.

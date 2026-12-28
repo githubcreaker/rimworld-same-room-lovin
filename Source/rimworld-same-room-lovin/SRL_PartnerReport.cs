@@ -192,11 +192,14 @@ namespace SameRoomLovin
         {
             // Keep a job's own translated wording. Without a translation of the new keys use the game's own
             // report and punctuation that works in any language, so an existing translation stays in that language.
-            bool translated = "SRL_LovinWith".CanTranslate() && original == JobDefOf.Lovin.reportString.CapitalizeFirst().EndWithPeriod()
+            // This mod's jobs don't show a vanilla text that names a target, so compare with what they show instead.
+            string standard = SRL_LovinUtility.ReportString(SRL_LovinUtility.DefaultReport);
+            bool translated = "SRL_LovinWith".CanTranslate() && original == standard.CapitalizeFirst().EndWithPeriod()
                 && (LanguageDatabase.activeLanguage != LanguageDatabase.defaultLanguage || original == "Lovin'.");
             // Match Pawn.GetJobReport's capitalization before measuring and looking for the line in BeforeDraw.
+            // The game adds its period even after a Chinese or Japanese full stop (U+3002), so remove both.
             string With(string list) => translated ? "SRL_LovinWith".Translate(list).Resolve().CapitalizeFirst().EndWithPeriod()
-                : original.TrimEnd('.') + " (" + list + ").";
+                : original.TrimEnd('.', '\u3002') + " (" + list + ").";
 
             GameFont font = Text.Font;
             bool wrap = Text.WordWrap;

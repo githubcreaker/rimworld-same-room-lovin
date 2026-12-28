@@ -19,7 +19,7 @@ namespace SameRoomLovin
         private const float PregnancyChance = 0.05f;
 
         /// <summary>The status text that Jobs_SRL.xml gives this mod's three lovin' jobs.</summary>
-        private const string DefaultReport = "lovin'.";
+        internal const string DefaultReport = "lovin'.";
 
         private static readonly SimpleCurve LovinIntervalHoursFromAgeCurve = new SimpleCurve
         {

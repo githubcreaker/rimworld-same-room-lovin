@@ -19,7 +19,7 @@
     <loadAfter>
         <!-- Intimacy removes vanilla's lovin' job giver, which this mod's patch replaces; loaded first, its removal still finds it. -->
         <li>LovelyDovey.Sex.WithEuterpe</li>
-        <!-- Not required: used, when loaded, to save this mod's lovin' jobs so that a save made during them loads without this mod, and to list the lover this mod chose first in beds for three or more. -->
+        <!-- Not required: used, when loaded, to save this mod's lovin' jobs so that a save made during them loads without this mod, to list the lover this mod chose first in beds for three or more, and to name the partner in vanilla's shared-bed job and show long partner lists in a tooltip. -->
         <li>brrainz.harmony</li>
     </loadAfter>
     <description>
@@ -34,7 +34,8 @@ New since MarximusMaximus's version:
 - Group lovin' survives saving and loading
 - Partners are checked like vanilla's lovin' (no starving, bleeding, in-labor or hospital-bed partners), and pregnancy follows vanilla's gene rules
 - Works better with other lovin' mods (see How it works below)
-- Settings (Options > Mod settings): the group lovin' chance, what group members get from each other, whether beds outdoors count as being in the same room, with Ideology how ideoligions limit lovin' and whether they penalize it, diagnostic logging for reporting problems, and, when needed, a setting to prepare for removing the mod
+- Select a pawn during lovin' to see its partners' names. If they take more than two lines, a count stands in for the rest. With Harmony loaded, hover over a shortened list to see every name, and lovin' in a shared bed names the partner too
+- Settings (Options > Mod options): the group lovin' chance, what group members get from each other, whether beds outdoors count as being in the same room, with Ideology how ideoligions limit lovin' and whether they penalize it, diagnostic logging for reporting problems, and, when needed, a setting to prepare for removing the mod. Three buttons, Classic Default, Modern Default and Restrictive Default, reset all saved settings at once
 
 How it works:
 - A pawn in bed can start lovin' with a lover in bed in the same room, even in a separate bed, and sometimes with all of those lovers at once (group lovin')
@@ -46,6 +47,7 @@ How it works:
 - The Romance need from Romance On The Rim (ID: 2654432921) is raised by lovin' of every kind. This mod raises it itself for lovers in separate beds and groups, and with Intimacy for lovers sharing a bed too
 - Intimacy - Friends n' Lovers (ID: 3498422643) replaces vanilla's lovin' with its own. With it, every lovin' from this mod, shared beds included, follows Intimacy's rules for who can never have lovin' (such as asexual pawns), raises its Intimacy need, and leaves pregnancy to Intimacy (its contraceptives and chance setting). Load this mod after Intimacy
 - The rules of Way Better Romance (ID: 2877731755) for vanilla's lovin' apply to this mod's lovin' too. Asexual pawns don't start lovin', sex-repulsed partners are left out, and its hookups and dates don't interrupt lovin'
+- RimHUD (ID: 1508850027) shows partners' names in its one-line Activity row for lovers in separate beds and groups, but not for lovers sharing a bed. Its tooltip shows the same shortened list, not every name
 - Lovin' approaches from the Vanilla Expanded Framework (ID: 2023507013) apply to lovin' of every kind: their pregnancy chance, their longer lovin' and their effect at the end. This mod gives the last two to lovers in separate beds and groups, and with Intimacy to lovers sharing a bed too. One such effect is the charmweaver from ReSplice: Charmweavers (ID: 3131996691) feeding on its partner for hemogen after lovin'. Highmate's lovin' for pleasure lasts longer and never makes a pregnancy, and its psychic conception makes the pregnancy roll certain (with Intimacy, Intimacy's own roll decides)
 - Charmweavers' no-libido gene stops lovin' of every kind. Its thralls get their own, stronger lovin' memory only from lovin' in a shared bed. In separate beds and groups, and with Intimacy in a shared bed too, they get the usual one
 - Mod authors can use this mod's API, by reflection with no dependency, to keep pawns from its lovin', add to what it gives, or take over its pregnancy roll. See "For mod authors" in the README on GitHub

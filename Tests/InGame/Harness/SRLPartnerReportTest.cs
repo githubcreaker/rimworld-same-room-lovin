@@ -237,6 +237,20 @@ namespace SRLTest
                     template.value = previous;
                     count.value = previousCount;
                 }
+
+                // Another mod can make vanilla's text name the partner. This mod's jobs don't use that text, and
+                // vanilla's own job then has the name already. A Chinese text ends in its own full stop.
+                string vanilla = JobDefOf.Lovin.reportString;
+                try
+                {
+                    JobDefOf.Lovin.reportString = "lovin' with TargetA.";
+                    Draw("vanilla-target", 2, "Lovin' with Ali.");
+                    Draw("vanilla-target-shared", 0, "Lovin' with Sam.");
+                    JobDefOf.Lovin.reportString = "lovin'\u3002";
+                    Draw("full-stop", 2, "Lovin' (Ali).");
+                    Draw("full-stop-shared", 0, "Lovin' (Sam).");
+                }
+                finally { JobDefOf.Lovin.reportString = vanilla; }
                 var partners = SRLTestColony.CurrentPartners(pawns[4]);
                 partners[0].Name = new NameSingle("Avery");
                 partners[1].Name = new NameSingle("Dee");
