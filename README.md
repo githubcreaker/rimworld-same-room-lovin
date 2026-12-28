@@ -56,9 +56,9 @@ A save made in the middle of this mod's lovin' with neither Harmony nor the sett
 
 ## Settings
 
-In Options > Mod options > Same Room Lovin', three buttons at the top reset all saved settings at once. **Classic Default** returns to the defaults given below, which a new installation starts with. **Modern Default** and **Restrictive Default** return to the same defaults except for three settings. Each button's tooltip lists what it sets.
+In Options > Mod options > Same Room Lovin', three buttons at the top reset all saved settings at once. **Classic Default** returns to the defaults given below, which a new installation starts with. **Moderate Default** and **Restrictive Default** return to the same defaults except for three settings. Each button's tooltip lists what it sets.
 
-| Setting | Classic Default | Modern Default | Restrictive Default |
+| Setting | Classic Default | Moderate Default | Restrictive Default |
 | --- | --- | --- | --- |
 | In group lovin', what members get from each other | everything | mood thoughts for all, the rest for lovers only | only lovers receive anything |
 | Beds outdoors | any distance | within 12 cells | enclosed rooms only |

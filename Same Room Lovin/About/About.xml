@@ -35,7 +35,7 @@ New since MarximusMaximus's version:
 - Partners are checked like vanilla's lovin' (no starving, bleeding, in-labor or hospital-bed partners), and pregnancy follows vanilla's gene rules
 - Works better with other lovin' mods (see How it works below)
 - Select a pawn during lovin' to see its partners' names. If they take more than two lines, a count stands in for the rest. With Harmony loaded, hover over a shortened list to see every name, and lovin' in a shared bed names the partner too
-- Settings (Options > Mod options): the group lovin' chance, what group members get from each other, whether beds outdoors count as being in the same room, with Ideology how ideoligions limit lovin' and whether they penalize it, diagnostic logging for reporting problems, and, when needed, a setting to prepare for removing the mod. Three buttons, Classic Default, Modern Default and Restrictive Default, reset all saved settings at once
+- Settings (Options > Mod options): the group lovin' chance, what group members get from each other, whether beds outdoors count as being in the same room, with Ideology how ideoligions limit lovin' and whether they penalize it, diagnostic logging for reporting problems, and, when needed, a setting to prepare for removing the mod. Three buttons, Classic Default, Moderate Default and Restrictive Default, reset all saved settings at once
 
 How it works:
 - A pawn in bed can start lovin' with a lover in bed in the same room, even in a separate bed, and sometimes with all of those lovers at once (group lovin')

@@ -187,7 +187,8 @@ namespace SameRoomLovin
 
         /// <summary>
         /// A row of three buttons, each setting every saved setting at once. Classic is what a new installation starts
-        /// with, and Modern and Restrictive differ from it only in the three options given here.
+        /// with, and Moderate and Restrictive differ from it only in the three options given here. Moderate was called
+        /// Modern in 1.5.6, and its translation keys keep that name so that existing translations still work.
         /// </summary>
         private static void DefaultsButtons(Listing_Standard listing)
         {

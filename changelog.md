@@ -6,6 +6,7 @@ Changes for players, newest first. The changes under `Unreleased` are waiting fo
 
 - Select a pawn during lovin' to see who else is taking part. The current job lists up to two lines of names and gives a count for any names left out. In the standard inspection pane with Harmony loaded, hover over the shortened list to see the names. Very large groups with long names can fill more than a screen, and the tooltip doesn't scroll. Harmony also adds the partner's name to vanilla's shared-bed job there. RimHUD's Activity row keeps the shortened list on hover and shows no name for vanilla's shared-bed job.
 - Finishing group lovin' now uses less temporary memory, especially in large groups. The mod also reuses the space for the partner list each time the game redraws the selected pawn's job.
+- The "Modern Default" button on the settings page is now called "Moderate Default". It sets the same things as before.
 
 ## 1.5.6
 

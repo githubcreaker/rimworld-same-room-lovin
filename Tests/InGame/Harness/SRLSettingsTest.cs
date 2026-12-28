@@ -38,7 +38,8 @@ namespace SRLTest
         };
 
         // What each of the page's three buttons sets, in the order drawn. All three also set the group chance to 5% and
-        // turn off "No ideoligion penalties" and diagnostic logging.
+        // turn off "No ideoligion penalties" and diagnostic logging. They go by their translation keys, so Moderate Default
+        // is "Modern" here, its name in 1.5.6.
         private static readonly (string button, string group, string outdoor, string cells, string ideoligions)[] DefaultButtons =
         {
             ("Classic", "Everyone", "AnyDistance", null, "Ignore"),
