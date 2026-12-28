@@ -151,6 +151,19 @@ namespace SRLTest
             finally { harmony.Unpatch(draw, resize); }
         }
 
+        // Measure the driver's report once the name list and text measurements are cached. Leave selection,
+        // recording and the rest of the inspection pane out of the measurement.
+        private static long ReportBytes(Pawn pawn)
+        {
+            const int calls = 200;
+            if (pawn.GetJobReport()?.StartsWith("Lovin' with ", StringComparison.Ordinal) != true)
+                throw new InvalidOperationException("No partner names to measure for " + pawn.LabelShort);
+            for (int i = 0; i < 50; i++) pawn.GetJobReport();
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < calls; i++) pawn.GetJobReport();
+            return (GC.GetAllocatedBytesForCurrentThread() - before) / calls;
+        }
+
         public override void GameComponentOnGUI()
         {
             if (!ready || quit > 0 || Event.current.type != EventType.Repaint) return;
@@ -282,6 +295,31 @@ namespace SRLTest
                     Draw("full-stop-shared", 0, "Lovin' (Sam).");
                 }
                 finally { JobDefOf.Lovin.reportString = vanilla; }
+
+                // An existing translation can predate all three keys. Change selection between checks so
+                // the cached English text can't supply the answer. Restore the actual replacements afterward.
+                var one = keys["SRL_OneOther"];
+                Name shortName = pawns[1].Name;
+                try
+                {
+                    keys.Remove("SRL_LovinWith");
+                    keys.Remove("SRL_OneOther");
+                    keys.Remove("SRL_Others");
+                    Draw("missing-keys-separate", 2, "Lovin' (Ali).");
+                    Draw("missing-keys-shared", 0, "Lovin' (Sam).");
+                    Draw("missing-keys-plural", 4, "Lovin' (+2).", 78, 1, all);
+                    const string longName = "A particularly long name";
+                    pawns[1].Name = new NameSingle(longName);
+                    Draw("missing-keys-singular", 0, "Lovin' (+1).", 78, 1, longName);
+                }
+                finally
+                {
+                    keys["SRL_LovinWith"] = template;
+                    keys["SRL_OneOther"] = one;
+                    keys["SRL_Others"] = count;
+                    pawns[1].Name = shortName;
+                }
+
                 var partners = SRLTestColony.CurrentPartners(pawns[4]);
                 partners[0].Name = new NameSingle("Avery");
                 partners[1].Name = new NameSingle("Dee");
@@ -296,13 +334,34 @@ namespace SRLTest
                 Select(LargeStarter);
                 for (int i = 1; i < GroupSize; i++) pawns[LargeStarter + i].Name = new NameSingle($"Guest{i:00}");
                 var members = SRLTestColony.CurrentPartners(pawns[LargeStarter]);
-                string everyone = members.Select(p => p.LabelShort).ToCommaList(useAnd: true);
+                var expectedMembers = pawns.Skip(LargeStarter + 1).ToHashSet();
+                string[] labels = members.Select(p => p.LabelShort).ToArray();
+                string everyone = labels.ToCommaList(useAnd: true);
                 string summary = Render(pawns[LargeStarter].GetJobReport(), 392, 1);
                 ActiveTip largeTip = tips.Values.SingleOrDefault();
                 float height = largeTip?.TipRect.height ?? 0f;
-                Check("large-tooltip", members.Count == GroupSize - 1 && largeTip?.signal.text == everyone && summary.EndsWith(" others.", StringComparison.Ordinal)
+                Check("large-tooltip", members.Count == GroupSize - 1 && expectedMembers.SetEquals(members) && largeTip?.signal.text == everyone
                     && height > 0 && height + 14 <= UI.screenHeight && Text.CalcHeight(summary, 392) <= Text.CalcHeight("A\nA", 392),
                     $"{members.Count} names, tooltip height {height}, screen height {UI.screenHeight}, '{summary}'");
+
+                // Guest01 through Guest39 are distinct and the same length. Count the names actually
+                // drawn, then check both the order of the visible names and the number left out.
+                int visible = expectedMembers.Count(p => summary.Contains(p.LabelShort, StringComparison.Ordinal));
+                int hidden = expectedMembers.Count - visible;
+                string expectedList = labels.Take(visible).Append(hidden + " others").ToCommaList(useAnd: true);
+                Check("large-count", visible > 0 && hidden > 1 && summary == "Lovin' with " + expectedList + ".",
+                    $"{visible} visible, {hidden} left out, '{summary}'");
+
+                // Allow small differences between jobs, but not a new list of 39 partners on every repaint.
+                const int allowance = 256;
+                Select(2);
+                long pair = ReportBytes(pawns[2]);
+                Select(LargeStarter);
+                long starter = ReportBytes(pawns[LargeStarter]);
+                Select(LargeStarter + 1);
+                long member = ReportBytes(pawns[LargeStarter + 1]);
+                Check("report-allocations", Math.Max(starter, member) <= pair + allowance,
+                    $"bytes per report: pair {pair}, starter {starter}, member {member} (limit {pair + allowance} for the group)");
                 Finish(null);
             }
             catch (Exception e) { Finish(e); }

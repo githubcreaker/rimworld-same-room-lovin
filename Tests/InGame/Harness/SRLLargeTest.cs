@@ -601,6 +601,7 @@ namespace SRLTest
         private static readonly HashSet<int> largeGroup = new HashSet<int>();
         private static int starterId, finishedBefore;
         private static readonly Stopwatch loading = new Stopwatch();
+        private static Action checkQueues;
 
         private readonly bool active;
 
@@ -634,6 +635,48 @@ namespace SRLTest
             .Select(p => p.LabelShort + " was in " + before[p.thingIDNumber] + ", now " + JobOf(p)).ToList();
 
         private static string Few(List<string> all) => all.Count == 0 ? "none" : all.Count + " (" + string.Join(" | ", all.Take(4)) + ")";
+
+        // The starter fixes the membership lists before giving its own outcome. Inspect them then, while
+        // all the partners still have their jobs. A job that ends can return its lists to the game.
+        private static void WatchQueues(Pawn starter)
+        {
+            var expected = new List<LocalTargetInfo> { starter };
+            expected.AddRange(starter.CurJob.targetQueueA);
+            Pawn[] members = colony.pawns.Skip(LargeStarter + 1).ToArray();
+            var original = members.Select(p => p.CurJob.targetQueueA).ToArray();
+            if (expected.Count != LargeGroup || !largeGroup.SetEquals(expected.Select(t => t.Pawn.thingIDNumber))
+                || original.Distinct().Count() != members.Length || original.Any(q => q == null || !q.SequenceEqual(expected)))
+                throw new InvalidOperationException("The large group's partners didn't start with independent lists of the whole group in order.");
+
+            // Two stale lists of the right length. One has the wrong order, the other a duplicate.
+            // Job.Clone shares the list, so editing a stale list in place would also change the clone.
+            (original[0][1], original[0][2]) = (original[0][2], original[0][1]);
+            original[1][1] = original[1][2];
+            Job[] clones = members.Take(2).Select(p => p.CurJob.Clone()).ToArray();
+            var snapshots = clones.Select(job => job.targetQueueA.ToArray()).ToArray();
+            checkQueues = () =>
+            {
+                var final = members.Select(p => p.CurJob?.targetQueueA).ToArray();
+                int kept = Enumerable.Range(2, members.Length - 2).Count(i => ReferenceEquals(original[i], final[i]));
+                Outcome("unchanged-lists", kept == members.Length - 2, $"kept {kept} of {members.Length - 2} matching partner lists");
+                int correct = final.Count(q => q != null && q.SequenceEqual(expected));
+                int distinct = final.Distinct().Count();
+                Outcome("final-lists", correct == members.Length && distinct == members.Length,
+                    $"{correct} of {members.Length} lists have the final group in order, {distinct} distinct lists");
+                bool preserved = Enumerable.Range(0, clones.Length).All(i => original[i].SequenceEqual(snapshots[i])
+                    && clones[i].targetQueueA.SequenceEqual(snapshots[i]));
+                Outcome("clones-preserved", preserved, "both original lists and the cloned jobs unchanged: " + preserved);
+            };
+            SRLTestColony.ModType("SameRoomLovinAPI").GetMethod("AddLovinFinished").Invoke(null, new object[]
+            {
+                "srltest.harness", new Action<Pawn, IReadOnlyList<Pawn>>(static (pawn, _) =>
+                {
+                    if (pawn.thingIDNumber != starterId || checkQueues == null) return;
+                    checkQueues();
+                    checkQueues = null;
+                })
+            });
+        }
 
         public override void GameComponentUpdate()
         {
@@ -700,12 +743,14 @@ namespace SRLTest
                         joined = colony.pawns.Count(p => p.CurJobDef?.defName == "SRL_Lovin_Group_Secondary");
                     int groups = (LargeStarter - 2 * Couples) / 4;
                     Outcome("everyone-in-lovin", pairs == 2 * Couples && starters == groups + 1 && joined == 3 * groups + LargeGroup - 1, pairs + " colonists in lovin' as couples, " + starters + " groups with " + joined + " partners");
+                    WatchQueues(colony.pawns[LargeStarter]);
                     SRLTestColony.EndSoon(colony.pawns[LargeStarter]);
                     Next(Stage.Finishing);
                     return;
                 case Stage.Finishing:
                     finishedBefore = SRLTestColony.Outcomes().Count(o => largeGroup.Contains(o.pawn));
                     if (finishedBefore < 10 && elapsed < 100) return;
+                    if (checkQueues != null) { Finish("The starter's callback didn't check the partner lists."); return; }
                     foreach (Pawn p in colony.pawns) before[p.thingIDNumber] = JobOf(p);
                     Next(Stage.Save);
                     SRLTestSpeed.Hold();

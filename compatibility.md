@@ -335,7 +335,7 @@ When the row ends in an ellipsis, hover over it to read the whole job report. If
 
 [RimHUD's guide for mod authors](https://github.com/Jaxe-Dev/RimHUD/wiki#rimhudcustomvaluedef) explains how to add a separate widget with its own tooltip. It gives no way to change the tooltip on the existing [Activity row](https://github.com/Jaxe-Dev/RimHUD/blob/v1.18.0/source/Interface/Hud/Models/Values/ActivityValue.cs).
 
-Tested separately from `allmods` with the Workshop copy of RimHUD 1.18.0, its default docked layout and Harmony on RimWorld 1.7.5041. With Core alone and again with all five expansions, `api` passed all 24 checks and `large-save` passed all 7. In two groups of 40, the starters' tooltips listed 19 names and "20 others" in one colony and 18 names and "21 others" in the other. A joining pawn saw the starter's name and never its own. The number that fits varies with the names and layout.
+Tested separately from `allmods` with the Workshop copy of RimHUD 1.18.0, its default docked layout and Harmony on RimWorld 1.7.5041. With Core alone and again with all five expansions, both `api` and `large-save` passed. In two groups of 40, the starters' tooltips listed 19 names and "20 others" in one colony and 18 names and "21 others" in the other. A joining pawn saw the starter's name and never its own. The number that fits varies with the names and layout.
 
 ## Loaded in tests
 

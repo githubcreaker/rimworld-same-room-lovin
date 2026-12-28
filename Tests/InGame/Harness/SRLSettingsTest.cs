@@ -22,9 +22,13 @@ namespace SRLTest
 
         private enum Stage { Start, Ui, OutdoorWait, GroupSetup, GroupWait, GroupRunning, GroupEnding, Persistence, Done }
 
-        // Group runs: the group-outcome setting and the group's size (the starter and its lovers, who aren't lovers of
-        // each other). Diagnostic logging is on for runs 1 and 2 only.
-        private static readonly (string mode, int size)[] GroupRuns = { ("Everyone", 3), ("MoodThoughtsForAll", 3), ("Everyone", 8), ("LoversOnly", 3) };
+        // The starter is everyone's lover. In the mixed groups, partners 1 and 3 are also lovers of
+        // each other, while partner 2 is only the starter's lover. Logging is on for runs 1 and 2 only.
+        private static readonly (string mode, int size, bool mixed)[] GroupRuns =
+        {
+            ("Everyone", 3, false), ("MoodThoughtsForAll", 3, false), ("Everyone", 8, false), ("LoversOnly", 3, false),
+            ("LoversOnly", 4, true), ("MoodThoughtsForAll", 4, true)
+        };
         private string RunLabel => GroupRuns[groupModeIndex].mode + (GroupRuns[groupModeIndex].size == 3 ? "" : "-" + GroupRuns[groupModeIndex].size);
         // Partner beds sit 4, 10, 20 and 40 cells from the tested pawn's bed.
         private static readonly int[] PartnerOffsets = { 4, 10, 20, 40 };
@@ -371,21 +375,31 @@ namespace SRLTest
             }
         }
 
+        // Derive the expected pairs from the room we set up, independently of the mod's eligibility check.
+        private bool ExpectFullOutcome(Pawn a, Pawn b)
+        {
+            if (a == b) return false;
+            var run = GroupRuns[groupModeIndex];
+            if (run.mode == "Everyone" || a == stagePawns[0] || b == stagePawns[0]) return true;
+            return run.mixed && ((a == stagePawns[1] && b == stagePawns[3]) || (a == stagePawns[3] && b == stagePawns[1]));
+        }
+
         // What other mods hear when a group ends: each member once, with only those it got the full outcome with.
-        private void CheckCallbacks(Pawn starter, string mode)
+        private void CheckCallbacks()
         {
             List<(int tick, int pawn, int[] with)> heard = SRLTestColony.Outcomes().Skip(heardBefore).ToList();
             List<string> wrong = new List<string>();
             foreach (Pawn p in stagePawns)
             {
-                List<Pawn> expected = p == starter || mode == "Everyone" ? stagePawns.Where(q => q != p).ToList() : new List<Pawn> { starter };
+                List<Pawn> expected = stagePawns.Where(q => ExpectFullOutcome(p, q)).ToList();
                 List<int[]> got = heard.Where(o => o.pawn == p.thingIDNumber).Select(o => o.with).ToList();
                 if (got.Count != 1 || !got[0].OrderBy(id => id).SequenceEqual(expected.Select(q => q.thingIDNumber).OrderBy(id => id)))
                     wrong.Add(p.LabelShort + " heard of " + got.Count + " time(s), with " + string.Join(" and ", got.Select(ids => Names(stagePawns.Where(q => ids.Contains(q.thingIDNumber)))))
                               + " (expected once, with " + Names(expected) + ")");
             }
             Outcome("group-callbacks-" + RunLabel, wrong.Count == 0, wrong.Count == 0
-                ? "each of the " + stagePawns.Count + " members once, partners with " + (mode == "Everyone" ? "everyone else" : "the starter only") : string.Join("; ", wrong));
+                ? "each of the " + stagePawns.Count + " members once, with " + (GroupRuns[groupModeIndex].mode == "Everyone" ? "everyone else" : "each of their lovers")
+                : string.Join("; ", wrong));
         }
 
         private List<Building_Bed> MakeRoom(Map map, int beds)
@@ -979,8 +993,11 @@ namespace SRLTest
                         Pawn g = MakePawn(map, beds[0].Position, Gender.Male);
                         for (int k = 1; k < size; k++)
                             g.relations.AddDirectRelation(PawnRelationDefOf.Lover, MakePawn(map, beds[k].Position, Gender.Female));
+                        bool mixed = GroupRuns[groupModeIndex].mixed;
+                        if (mixed) stagePawns[1].relations.AddDirectRelation(PawnRelationDefOf.Lover, stagePawns[3]);
                         LieDownAll(stagePawns, beds);
-                        Log.Message(P + "group test " + RunLabel + ", groupOutcomes=" + GroupRuns[groupModeIndex].mode + ": starter " + g.LabelShort + " is the lover of " + Names(stagePawns.Skip(1)) + ", who are not lovers of each other");
+                        Log.Message(P + "group test " + RunLabel + ": starter " + g.LabelShort + " is the lover of " + Names(stagePawns.Skip(1))
+                            + (mixed ? $"; {stagePawns[1].LabelShort} and {stagePawns[3].LabelShort} are also lovers" : ", who are not lovers of each other"));
                     }
                     NextStage(Stage.GroupWait);
                     return;
@@ -988,11 +1005,14 @@ namespace SRLTest
                 case Stage.GroupWait:
                     if (t < 30 || (!AllInBed(stagePawns) && t < 600)) return;
                     {
-                        Pawn g = stagePawns[0], h = stagePawns[1], i = stagePawns[2];
-                        string mode = GroupRuns[groupModeIndex].mode;
-                        bool expectFull = mode == "Everyone";
-                        bool gateOk = GetsFullGroupOutcome(h, i) == expectFull && GetsFullGroupOutcome(i, h) == expectFull && GetsFullGroupOutcome(h, g) && GetsFullGroupOutcome(i, g);
-                        Outcome("group-gate-" + RunLabel, gateOk, "full outcome (and psychic bond chance) between the two non-lovers=" + GetsFullGroupOutcome(h, i) + " (expected " + expectFull + "); with the starter=" + GetsFullGroupOutcome(h, g));
+                        Pawn g = stagePawns[0];
+                        var wrong = new List<string>();
+                        foreach (Pawn a in stagePawns)
+                            foreach (Pawn b in stagePawns)
+                                if (a != b && GetsFullGroupOutcome(a, b) != ExpectFullOutcome(a, b))
+                                    wrong.Add(a.LabelShort + " with " + b.LabelShort);
+                        Outcome("group-gate-" + RunLabel, wrong.Count == 0, "wrong full outcome or psychic bond eligibility: "
+                            + (wrong.Count == 0 ? "none" : string.Join(", ", wrong)));
                         lovinBefore = EventCount(HistoryEventDefOf.GotLovin);
                         nonSpouseBefore = EventCount(HistoryEventDefOf.GotLovin_NonSpouse);
                         heardBefore = SRLTestColony.Outcomes().Count;
@@ -1026,26 +1046,22 @@ namespace SRLTest
                         List<Pawn> others = stagePawns.Skip(1).ToList();
                         int n = stagePawns.Count;
                         string mode = GroupRuns[groupModeIndex].mode;
-                        bool expectThought = mode != "LoversOnly";
-                        // Everyone gets the full outcome with everyone; otherwise only the starter's pairs do, both ways.
-                        int expectedEvents = mode == "Everyone" ? n * (n - 1) : 2 * (n - 1);
+                        int expectedEvents = stagePawns.Sum(a => stagePawns.Count(b => ExpectFullOutcome(a, b)));
                         int lovin = EventCount(HistoryEventDefOf.GotLovin) - lovinBefore;
                         int nonSpouse = EventCount(HistoryEventDefOf.GotLovin_NonSpouse) - nonSpouseBefore;
-                        bool withStarter = others.All(p => LovinMemoryPartners(p).Contains(g) && LovinMemoryPartners(g).Contains(p));
-                        int otherPairs = 0, otherPairsRemembered = 0;
-                        foreach (Pawn a in others)
-                            foreach (Pawn b in others)
-                                if (a != b)
-                                {
-                                    otherPairs++;
-                                    if (LovinMemoryPartners(a).Contains(b)) otherPairsRemembered++;
-                                }
-                        int expectedRemembered = expectThought ? otherPairs : 0;
+                        var wrongMemories = new List<string>();
+                        foreach (Pawn a in stagePawns)
+                        {
+                            var remembered = LovinMemoryPartners(a).ToHashSet();
+                            foreach (Pawn b in stagePawns)
+                                if (a != b && remembered.Contains(b) != (mode != "LoversOnly" || ExpectFullOutcome(a, b)))
+                                    wrongMemories.Add(a.LabelShort + " with " + b.LabelShort);
+                        }
                         bool cooldowns = stagePawns.All(p => p.mindState.canLovinTick > Now);
-                        Outcome("group-" + RunLabel, withStarter && otherPairsRemembered == expectedRemembered && lovin == expectedEvents && nonSpouse == expectedEvents && cooldowns,
-                            "everyone remembers lovin' with the starter=" + withStarter + "; the non-lovers remember each other in " + otherPairsRemembered + " of " + otherPairs + " pairs (expected " + expectedRemembered + "); "
+                        Outcome("group-" + RunLabel, wrongMemories.Count == 0 && lovin == expectedEvents && nonSpouse == expectedEvents && cooldowns,
+                            "wrong memories: " + (wrongMemories.Count == 0 ? "none" : string.Join(", ", wrongMemories)) + "; "
                             + "lovin' history events=" + lovin + ", non-spouse events=" + nonSpouse + " (expected " + expectedEvents + " each); cooldowns set=" + cooldowns);
-                        CheckCallbacks(g, mode);
+                        CheckCallbacks();
                         if (groupModeIndex == 1)
                         {
                             string G = g.LabelShort, H = h.LabelShort, I = i.LabelShort;
