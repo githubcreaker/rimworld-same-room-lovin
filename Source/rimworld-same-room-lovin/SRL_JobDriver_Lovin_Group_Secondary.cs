@@ -197,7 +197,7 @@ namespace SameRoomLovin
         /// <summary>Everyone else in the group. Jobs from older saves have no list; for those it is just the starter.</summary>
         private List<Pawn> OtherMembers()
         {
-            List<Pawn> others = new List<Pawn>();
+            List<Pawn> others = new List<Pawn>(job.targetQueueA?.Count > 1 ? job.targetQueueA.Count - 1 : 1);
             if (job.targetQueueA == null)
             {
                 if (initiator != null)

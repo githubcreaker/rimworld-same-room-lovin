@@ -181,7 +181,15 @@ namespace SameRoomLovin
                 return Array.Empty<Pawn>();
             }
             List<Pawn> partners = new List<Pawn>();
+            AddCurrentLovinPartners(pawn, partners);
+            return partners;
+        }
+
+        // The inspection pane supplies its own empty list so a repaint doesn't allocate another one.
+        internal static void AddCurrentLovinPartners(Pawn pawn, List<Pawn> partners)
+        {
             Job job = pawn.CurJob;
+            if (job == null) return;
             // Only pawns still in the same lovin': when one side's job ends, the other's ends only at its next tick or, in
             // a large group, up to many ticks later.
             if (job.def == JobDefOf.Lovin || job.def == SRL_JobDefOf.SRL_Lovin_Standard)
@@ -200,7 +208,6 @@ namespace SameRoomLovin
                 partners.Add(starter);
                 AddGroupMembers(starter, pawn, partners);
             }
-            return partners;
         }
 
         /// <summary>Whether <paramref name="starter"/> still leads group lovin' that <paramref name="member"/> is part of.</summary>

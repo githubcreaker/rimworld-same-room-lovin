@@ -84,14 +84,19 @@ namespace SameRoomLovin
         public static void ApplyGroupLovinOutcomes(Pawn pawn, List<Pawn> members, GroupOutcomeMode? groupOutcomes)
         {
             StringBuilder log = SRL_Diagnostics.Enabled && members.Count > 0 ? new StringBuilder(SRL_Diagnostics.Name(pawn) + "'s group lovin' outcomes.") : null;
-            List<Pawn> fullOutcomeWith = new List<Pawn>();
+            // The starter and groups set to Everyone can give callbacks the original list.
+            bool everyone = groupOutcomes == null || groupOutcomes == GroupOutcomeMode.Everyone;
+            List<Pawn> fullOutcomeWith = everyone ? members : new List<Pawn>();
             foreach (Pawn member in members)
             {
                 log?.Append(" With ").Append(SRL_Diagnostics.Name(member)).Append(": ");
-                if (groupOutcomes == null || GetsFullGroupOutcome(pawn, member, groupOutcomes.Value))
+                if (everyone || GetsFullGroupOutcome(pawn, member, groupOutcomes.Value))
                 {
                     string pregnancy = GiveLovinOutcome(pawn, member);
-                    fullOutcomeWith.Add(member);
+                    if (!everyone)
+                    {
+                        fullOutcomeWith.Add(member);
+                    }
                     log?.Append("the full outcome; ").Append(pregnancy).Append('.');
                     continue;
                 }

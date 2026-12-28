@@ -16,6 +16,7 @@ namespace SameRoomLovin
         internal static bool Active { get; }
         internal static bool Failed { get; }
         private static bool buildingReport;
+        private static readonly List<Pawn> reportPartners = new List<Pawn>();
 
         static SRL_PartnerReport()
         {
@@ -48,15 +49,23 @@ namespace SameRoomLovin
         {
             Pawn pawn = driver.pawn;
             if (buildingReport || pawn?.jobs?.curDriver != driver || Find.UIRoot is not UIRoot_Play || Find.Selector.SingleSelectedThing != pawn) return report;
+            return ForPawn(pawn, report.CapitalizeFirst().EndWithPeriod()).Text;
+        }
+
+        private static Display ForPawn(Pawn pawn, string original, float? width = null)
+        {
             // Measuring the pane asks each tab whether it is visible. A tab that reads the job gets the
-            // ordinary report, without starting another measurement or replacing the outer report.
+            // ordinary report, without starting another measurement or changing the list in use.
             buildingReport = true;
             try
             {
-                return ForPawn(pawn, report.CapitalizeFirst().EndWithPeriod(), PaneWidth()).Text;
+                float available = width ?? PaneWidth();
+                SameRoomLovinAPI.AddCurrentLovinPartners(pawn, reportPartners);
+                return ForPartners(pawn, original, available, reportPartners);
             }
             finally
             {
+                reportPartners.Clear();
                 buildingReport = false;
             }
         }
@@ -82,7 +91,7 @@ namespace SameRoomLovin
         // replacement report from another mod alone. Here we also see vanilla's shared-bed job and the actual width.
         private static void BeforeDraw(ref string str, Rect rect, Vector2 ___inspectStringScrollPos)
         {
-            if (Find.Selector.SingleSelectedThing is not Pawn pawn || !SameRoomLovinAPI.IsLovinJob(pawn.CurJobDef)
+            if (buildingReport || Find.Selector.SingleSelectedThing is not Pawn pawn || !SameRoomLovinAPI.IsLovinJob(pawn.CurJobDef)
                 || str.NullOrEmpty() || !PawnUtility.ShouldDisplayJobReport(pawn)
                 || !string.IsNullOrEmpty(pawn.jobs.curDriver?.GetReportStringOverride())) return;
 
@@ -92,7 +101,7 @@ namespace SameRoomLovin
             if (pawn.CurJobDef == JobDefOf.Lovin)
             {
                 original = JobDefOf.Lovin.reportString.CapitalizeFirst().EndWithPeriod();
-                ForPawn(pawn, original, measured ? width : PaneWidth());
+                ForPawn(pawn, original, measured ? width : null);
                 if (last.names == null) return;
             }
             else
@@ -152,9 +161,16 @@ namespace SameRoomLovin
         private static (int job, string language, string original, string[] names, float width, Display display) last;
         private static (float width, string prefix, Display display) resized;
 
-        private static Display ForPawn(Pawn pawn, string original, float width)
+        private static bool SameNames(List<Pawn> partners, string[] names)
         {
-            IReadOnlyList<Pawn> partners = SameRoomLovinAPI.CurrentLovinPartners(pawn);
+            if (partners.Count != names.Length) return false;
+            for (int i = 0; i < names.Length; i++)
+                if (partners[i].LabelShort != names[i]) return false;
+            return true;
+        }
+
+        private static Display ForPartners(Pawn pawn, string original, float width, List<Pawn> partners)
+        {
             if (partners.Count == 0)
             {
                 last = default;
@@ -162,10 +178,11 @@ namespace SameRoomLovin
             }
             string language = LanguageDatabase.activeLanguage.folderName;
             if (last.names != null && last.job == pawn.CurJob.loadID && last.language == language && last.original == original && last.width == width
-                && last.names.Length == partners.Count && partners.Select(p => p.LabelShort).SequenceEqual(last.names))
+                && SameNames(partners, last.names))
                 return last.display;
 
-            string[] names = partners.Select(p => p.LabelShort).ToArray();
+            string[] names = new string[partners.Count];
+            for (int i = 0; i < names.Length; i++) names[i] = partners[i].LabelShort;
             last = (pawn.CurJob.loadID, language, original, names, width, Fit(original, names, width));
             resized = default;
             return last.display;

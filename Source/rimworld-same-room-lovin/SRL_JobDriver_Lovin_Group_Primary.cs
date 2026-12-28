@@ -260,7 +260,7 @@ namespace SameRoomLovin
         /// </summary>
         private List<Pawn> ActivePartners()
         {
-            List<Pawn> active = new List<Pawn>();
+            List<Pawn> active = new List<Pawn>(job.targetQueueA?.Count ?? 0);
             if (job.targetQueueA == null)
             {
                 return active;
@@ -581,7 +581,7 @@ namespace SameRoomLovin
                     List<Pawn> left = job.targetQueueA == null ? new List<Pawn>() : job.targetQueueA.Select(t => t.Pawn).Where(p => p != null && !active.Contains(p)).ToList();
                     SRL_Diagnostics.Write(SRL_Diagnostics.Name(pawn) + "'s group lovin' ends with " + SRL_Diagnostics.Names(active) + (left.Count > 0 ? "; left early: " + SRL_Diagnostics.Names(left) : "") + ".");
                 }
-                List<LocalTargetInfo> finalGroup = new List<LocalTargetInfo> { pawn };
+                List<LocalTargetInfo> finalGroup = new List<LocalTargetInfo>(active.Count + 1) { pawn };
                 foreach (Pawn partner in active)
                 {
                     finalGroup.Add(partner);
@@ -593,7 +593,13 @@ namespace SameRoomLovin
                 int firstTick = Find.TickManager.TicksGame + (active.Count > finishingPerTick ? 1 : 0);
                 for (int i = 0; i < active.Count; i++)
                 {
-                    active[i].CurJob.targetQueueA = new List<LocalTargetInfo>(finalGroup);
+                    // Usually the job already lists the final group. Job.Clone shares the queue, so
+                    // replace a different list instead of editing it in place.
+                    Job memberJob = active[i].CurJob;
+                    if (memberJob.targetQueueA == null || !memberJob.targetQueueA.SequenceEqual(finalGroup))
+                    {
+                        memberJob.targetQueueA = new List<LocalTargetInfo>(finalGroup);
+                    }
                     JobDriver_Lovin_Group_Secondary partnerDriver = (JobDriver_Lovin_Group_Secondary)active[i].jobs.curDriver;
                     partnerDriver.inFinalGroup = true;
                     partnerDriver.finishTick = firstTick + i / finishingPerTick;
