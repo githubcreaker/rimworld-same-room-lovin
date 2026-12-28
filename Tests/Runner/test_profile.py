@@ -234,7 +234,8 @@ class GameProfile(unittest.TestCase):
         source = root / "Source/rimworld-same-room-lovin"
         code = (source / "SRL_LovinUtility.cs").read_text(encoding="utf-8")
         match = re.search(
-            r'(?m)^\s*private const string DefaultReport\s*=\s*"([^"]+)";', code
+            r'(?m)^\s*(?:private|internal) const string DefaultReport\s*=\s*"([^"]+)";',
+            code,
         )
         if match is None:
             self.fail("Missing DefaultReport in SRL_LovinUtility.cs")
