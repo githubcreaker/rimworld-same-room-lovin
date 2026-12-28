@@ -2,7 +2,9 @@
 
 Changes for players, newest first. The changes under `Unreleased` are waiting for the next release. The newest numbered heading matches the version in `Same Room Lovin/About/About.xml`.
 
-## Unreleased
+## 1.5.7
+
+The selected pawn's job now names its partners during lovin', and finishing group lovin' uses less temporary memory.
 
 - Select a pawn during lovin' to see who else is taking part. The current job lists up to two lines of names and gives a count for any names left out. In the standard inspection pane with Harmony loaded, hover over the shortened list to see the names. Very large groups with long names can fill more than a screen, and the tooltip doesn't scroll. Harmony also adds the partner's name to vanilla's shared-bed job there. RimHUD's Activity row keeps the shortened list on hover and shows no name for vanilla's shared-bed job.
 - Finishing group lovin' now uses less temporary memory, especially in large groups. The mod also reuses the space for the partner list each time the game redraws the selected pawn's job.
