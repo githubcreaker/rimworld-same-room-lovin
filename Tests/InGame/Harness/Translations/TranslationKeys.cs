@@ -7,7 +7,7 @@ namespace SRLTest
         internal static readonly string[] All =
         {
             "SRL_LovinWith", "SRL_OneOther", "SRL_Others",
-            "SRL_SettingsCategory", "SRL_ClassicDefault", "SRL_ClassicDefault_Desc", "SRL_ModernDefault", "SRL_ModernDefault_Desc",
+            "SRL_SettingsCategory", "SRL_ClassicDefault", "SRL_ClassicDefault_Desc", "SRL_ModerateDefault", "SRL_ModerateDefault_Desc",
             "SRL_RestrictiveDefault", "SRL_RestrictiveDefault_Desc", "SRL_GroupChance", "SRL_GroupOutcomes", "SRL_GroupOutcomes_Everyone",
             "SRL_GroupOutcomes_Everyone_Desc", "SRL_GroupOutcomes_MoodThoughtsForAll", "SRL_GroupOutcomes_MoodThoughtsForAll_Desc",
             "SRL_GroupOutcomes_LoversOnly", "SRL_GroupOutcomes_LoversOnly_Desc", "SRL_OutdoorBeds", "SRL_OutdoorBeds_Explained",

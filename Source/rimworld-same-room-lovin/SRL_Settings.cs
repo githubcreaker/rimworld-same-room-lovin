@@ -187,8 +187,7 @@ namespace SameRoomLovin
 
         /// <summary>
         /// A row of three buttons, each setting every saved setting at once. Classic is what a new installation starts
-        /// with, and Moderate and Restrictive differ from it only in the three options given here. Moderate was called
-        /// Modern in 1.5.6, and its translation keys keep that name so that existing translations still work.
+        /// with, and Moderate and Restrictive differ from it only in the three options given here.
         /// </summary>
         private static void DefaultsButtons(Listing_Standard listing)
         {
@@ -198,7 +197,7 @@ namespace SameRoomLovin
             DefaultsButton(rect, "SRL_ClassicDefault", "SRL_ClassicDefault_Desc",
                 GroupOutcomeMode.Everyone, OutdoorBedsMode.AnyDistance, IdeoligionMode.Ignore);
             rect.x += rect.width + Space;
-            DefaultsButton(rect, "SRL_ModernDefault", "SRL_ModernDefault_Desc",
+            DefaultsButton(rect, "SRL_ModerateDefault", "SRL_ModerateDefault_Desc",
                 GroupOutcomeMode.MoodThoughtsForAll, OutdoorBedsMode.WithinMediumDistance, IdeoligionMode.FollowBedSharing);
             rect.x += rect.width + Space;
             DefaultsButton(rect, "SRL_RestrictiveDefault", "SRL_RestrictiveDefault_Desc",
