@@ -330,6 +330,16 @@ python3 -I Tests/run.py test-runner --all
 python3 -I Tests/run.py test-deploy
 ```
 
+Compile the C# example in [For mod authors](#for-mod-authors) against the
+mod's DLL. This needs the .NET SDK, the game and a `rimworld-common` checkout
+beside this one. After a code change, build the mod first. GitHub also runs
+this check, without the game. The example calls the API by reflection, so
+change [Support.cs](Tests/Examples/Support.cs) along with it.
+
+```bash
+dotnet build Tests/Examples
+```
+
 The mod's own build and deployment settings stay in its project file.
 For the real tests on macOS, close RimWorld first. The runner builds and
 stages the mod and harness, starts the game for each scenario, reports each
