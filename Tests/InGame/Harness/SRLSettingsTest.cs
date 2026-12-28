@@ -46,7 +46,7 @@ namespace SRLTest
         private readonly string scenario;
         private Stage stage = Stage.Start;
         private float hoverStart;
-        private int stageTick, uiFrames, uiErrorBaseline, runErrorBaseline, groupModeIndex, lovinBefore, nonSpouseBefore, quitFrame;
+        private int stageTick, uiFrames, uiErrorBaseline, runErrorBaseline, groupModeIndex, lovinBefore, nonSpouseBefore, heardBefore, quitFrame;
         private bool anyFail, finished, quitRequested;
         private CountingSettingsDialog dialog;
         private ShortSettingsWindow shortWindow;
@@ -329,6 +329,63 @@ namespace SRLTest
             string one = "SRL_OneOther".Translate(1).Resolve(), several = "SRL_Others".Translate(2).Resolve();
             Outcome("translated-partners", driver == "Hat Sex mit " + list + "." && one == "1 weiteren Person" && several == "2 weiteren Personen",
                 $"starter '{driver}', partners '{list}', counts '{one}' and '{several}'");
+        }
+
+        // Without Harmony nothing measures the text as it is drawn, so the job's own text must fit two lines of the
+        // pane, with as many names as it can and a count for the rest.
+        private void CheckLongPartnerList()
+        {
+            Pawn starter = stagePawns[0];
+            List<Pawn> partners = SRLTestColony.CurrentPartners(starter);
+            Dictionary<Pawn, Name> names = partners.ToDictionary(p => p, p => p.Name);
+            GameFont font = Text.Font;
+            bool wrap = Text.WordWrap;
+            try
+            {
+                for (int i = 0; i < partners.Count; i++) partners[i].Name = new NameSingle("Partner with a particularly long name " + (i + 1));
+                string[] labels = partners.Select(p => p.LabelShort).ToArray();
+                Find.Selector.ClearSelection();
+                Find.Selector.Select(starter, playSound: false);
+                string report = starter.GetJobReport();
+                // The pane leaves 12 units free on each side, and 16 for a scrollbar.
+                float width = InspectPaneUtility.PaneWidthFor((IInspectPane)MainButtonDefOf.Inspect.TabWindow) - 40f;
+                Text.Font = GameFont.Small;
+                Text.WordWrap = true;
+                float twoLines = Text.CalcHeight("A\nA", width);
+                string Sentence(int named)
+                {
+                    int left = labels.Length - named;
+                    string more = (left == 1 ? "SRL_OneOther" : "SRL_Others").Translate(left).Resolve();
+                    return "SRL_LovinWith".Translate(labels.Take(named).Append(more).ToCommaList(useAnd: true)).Resolve().CapitalizeFirst();
+                }
+                int most = Enumerable.Range(0, labels.Length).TakeWhile(n => Text.CalcHeight(Sentence(n), width) <= twoLines).Count() - 1;
+                Outcome("long-partner-list", most > 0 && most < labels.Length - 1 && report == Sentence(most),
+                    "two lines of " + width + " units fit " + most + " of " + labels.Length + " names; the job reads '" + report + "'");
+            }
+            finally
+            {
+                Text.Font = font;
+                Text.WordWrap = wrap;
+                Find.Selector.ClearSelection();
+                foreach (Pawn p in partners) p.Name = names[p];
+            }
+        }
+
+        // What other mods hear when a group ends: each member once, with only those it got the full outcome with.
+        private void CheckCallbacks(Pawn starter, string mode)
+        {
+            List<(int tick, int pawn, int[] with)> heard = SRLTestColony.Outcomes().Skip(heardBefore).ToList();
+            List<string> wrong = new List<string>();
+            foreach (Pawn p in stagePawns)
+            {
+                List<Pawn> expected = p == starter || mode == "Everyone" ? stagePawns.Where(q => q != p).ToList() : new List<Pawn> { starter };
+                List<int[]> got = heard.Where(o => o.pawn == p.thingIDNumber).Select(o => o.with).ToList();
+                if (got.Count != 1 || !got[0].OrderBy(id => id).SequenceEqual(expected.Select(q => q.thingIDNumber).OrderBy(id => id)))
+                    wrong.Add(p.LabelShort + " heard of " + got.Count + " time(s), with " + string.Join(" and ", got.Select(ids => Names(stagePawns.Where(q => ids.Contains(q.thingIDNumber)))))
+                              + " (expected once, with " + Names(expected) + ")");
+            }
+            Outcome("group-callbacks-" + RunLabel, wrong.Count == 0, wrong.Count == 0
+                ? "each of the " + stagePawns.Count + " members once, partners with " + (mode == "Everyone" ? "everyone else" : "the starter only") : string.Join("; ", wrong));
         }
 
         private List<Building_Bed> MakeRoom(Map map, int beds)
@@ -914,6 +971,8 @@ namespace SRLTest
                             Outcome("diagnostics-report-no-harmony", report != null && report.type == LogMessageType.Message && report.text.Contains("  Harmony isn't loaded, so no mod patches lovin' code with it.")
                                 && report.text.Contains("SRL_JobGiver_DoLovin_Primary [SameRoomLovin]") && !report.text.Contains("PROBLEM"),
                                 report == null ? "no report logged" : "report logged as " + report.type + "; Harmony line: " + report.text.Split('\n').FirstOrDefault(l => l.Contains("Harmony")));
+                            string namesLine = report?.text.Split('\n').FirstOrDefault(l => l.StartsWith("    Partner names: ")) ?? "(missing)";
+                            Outcome("diagnostics-report-partner-names", namesLine == "    Partner names: this mod's jobs only, without a tooltip (Harmony not loaded)", namesLine.Trim());
                         }
                         int size = GroupRuns[groupModeIndex].size;
                         List<Building_Bed> beds = MakeRoom(map, size);
@@ -936,6 +995,7 @@ namespace SRLTest
                         Outcome("group-gate-" + RunLabel, gateOk, "full outcome (and psychic bond chance) between the two non-lovers=" + GetsFullGroupOutcome(h, i) + " (expected " + expectFull + "); with the starter=" + GetsFullGroupOutcome(h, g));
                         lovinBefore = EventCount(HistoryEventDefOf.GotLovin);
                         nonSpouseBefore = EventCount(HistoryEventDefOf.GotLovin_NonSpouse);
+                        heardBefore = SRLTestColony.Outcomes().Count;
                         Release(stagePawns);
                         Job job = GiveLovinJob(g, 100);
                         if (job == null || job.def.defName != "SRL_Lovin_Group_Primary" || job.targetQueueA?.Count != stagePawns.Count - 1) { Finish("the giver did not offer group lovin' with " + (stagePawns.Count - 1) + " partners: " + job?.def.defName + " partners=" + job?.targetQueueA?.Count); return; }
@@ -953,6 +1013,7 @@ namespace SRLTest
                             return;
                         }
                         if (t == 30 && groupModeIndex == 0) CheckPartnerNames();
+                        if (t == 30 && groupModeIndex == 2) CheckLongPartnerList();
                         if (g.CurJobDef?.defName == "SRL_Lovin_Group_Primary" && t < 4000) return;
                     }
                     NextStage(Stage.GroupEnding);
@@ -984,6 +1045,7 @@ namespace SRLTest
                         Outcome("group-" + RunLabel, withStarter && otherPairsRemembered == expectedRemembered && lovin == expectedEvents && nonSpouse == expectedEvents && cooldowns,
                             "everyone remembers lovin' with the starter=" + withStarter + "; the non-lovers remember each other in " + otherPairsRemembered + " of " + otherPairs + " pairs (expected " + expectedRemembered + "); "
                             + "lovin' history events=" + lovin + ", non-spouse events=" + nonSpouse + " (expected " + expectedEvents + " each); cooldowns set=" + cooldowns);
+                        CheckCallbacks(g, mode);
                         if (groupModeIndex == 1)
                         {
                             string G = g.LabelShort, H = h.LabelShort, I = i.LabelShort;
@@ -1004,7 +1066,7 @@ namespace SRLTest
                             bool outcomesOk = gOut.Contains(" With " + H + ": the full outcome; pregnancy ") && gOut.Contains(" With " + I + ": the full outcome; pregnancy ")
                                 && hOut.Contains(" With " + G + ": the full outcome; pregnancy ") && hOut.Contains(" With " + I + notLovers)
                                 && iOut.Contains(" With " + G + ": the full outcome; pregnancy ") && iOut.Contains(" With " + H + notLovers)
-                                && new[] { gOut, hOut, iOut }.All(x => x.EndsWith(" at the earliest."));
+                                && new[] { gOut, hOut, iOut }.All(x => x.EndsWith(" at the earliest. end-of-lovin' callbacks of srltest.harness."));
                             int outcomeMessages = new[] { G, H, I }.Sum(x => DiagCount(D + x + "'s group lovin' outcomes."));
                             int perPair = new[] { G, H, I }.Sum(x => DiagCount(D + x + " gets lovin' with ") + DiagCount(D + x + " gets only the mood thought") + DiagCount(D + x + " gets nothing"));
                             Outcome("diagnostics-group-lines", missing.Count == 0 && giverOk && outcomesOk && outcomeMessages == 3 && perPair == 0 && !LastDiag(D + G + "'s group lovin' ends with ").Contains("left early"),

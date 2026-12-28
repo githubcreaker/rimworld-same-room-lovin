@@ -12,12 +12,14 @@ namespace SRLTest
     // With `-srltest=brokensetup`, makes the mod's setup of its Romance On The Rim hook throw at startup, as reflection
     // on another mod's changed code could. It throws once the setup has bound the hook, so the hook must be turned off
     // again, not just left unbound. RimWorld runs every Mod constructor before any [StaticConstructorOnStartup] static
-    // constructor, so the patch is in place before SRL_ModHooks sets up its hooks. Other scenarios leave the mod alone.
+    // constructor, so the patch is in place before SRL_ModHooks sets up its hooks. The mod's patch on the inspection
+    // pane fails too, as it would if the game's method changed. Other scenarios leave the mod alone.
     public class SRLBrokenSetupMod : Mod
     {
         public const string Thrown = "srltest: the setup of the Romance On The Rim hook throws";
+        public const string PaneThrown = "srltest: the patch on the inspection pane throws";
 
-        // Why the patch couldn't be made, or null; the scenario reports it.
+        // Why a patch couldn't be made, or null; the scenario reports it.
         public static string patchProblem;
 
         public SRLBrokenSetupMod(ModContentPack content) : base(content)
@@ -32,7 +34,11 @@ namespace SRLTest
             {
                 Type hooks = GenTypes.GetTypeInAnyAssembly("SameRoomLovin.SRL_ModHooks") ?? throw new Exception("SameRoomLovin.SRL_ModHooks not found");
                 MethodInfo setup = AccessTools.Method(hooks, "FindRomanceOnTheRimHooks") ?? throw new Exception("SRL_ModHooks.FindRomanceOnTheRimHooks not found");
-                new Harmony("srltest.brokensetup").Patch(setup, postfix: new HarmonyMethod(typeof(SRLBrokenSetupMod), nameof(Postfix)));
+                Type partnerReport = GenTypes.GetTypeInAnyAssembly("SameRoomLovin.SRL_PartnerReport") ?? throw new Exception("SameRoomLovin.SRL_PartnerReport not found");
+                MethodInfo patchPane = AccessTools.Method(partnerReport, "Patch") ?? throw new Exception("SRL_PartnerReport.Patch not found");
+                var harmony = new Harmony("srltest.brokensetup");
+                harmony.Patch(setup, postfix: new HarmonyMethod(typeof(SRLBrokenSetupMod), nameof(Postfix)));
+                harmony.Patch(patchPane, prefix: new HarmonyMethod(typeof(SRLBrokenSetupMod), nameof(BeforePanePatch)));
             }
             catch (Exception e)
             {
@@ -42,6 +48,9 @@ namespace SRLTest
 
         // A postfix, so the setup has run and bound the hook first. A prefix would throw before anything was bound.
         public static void Postfix() => throw new InvalidOperationException(Thrown);
+
+        // A prefix, so the mod's own patch is never made, as when Harmony itself throws.
+        public static void BeforePanePatch() => throw new InvalidOperationException(PaneThrown);
     }
 
     // A hooked mod's setup that throws at startup turns off only that mod's hooks: SRL_ModHooks's static constructor
@@ -51,7 +60,9 @@ namespace SRLTest
     // failed to set up, while Way Better Romance's line is as usual; an asexual pawn starts no lovin', by Way Better
     // Romance's rule; and a pair in separate beds has this mod's lovin' to the end, without Romance On The Rim's need,
     // and with no errors. Were the exception to escape, SRL_ModHooks wouldn't load, and every lovin' job of this mod,
-    // which calls it, would fail. Needs Harmony, Romance On The Rim and Way Better Romance loaded before this mod, and
+    // which calls it, would fail. The mod's patch on the inspection pane throws too (SRLBrokenSetupMod). One warning
+    // says so, the report names it and counts it as a problem on its own, the pane has no patch of the mod's, and the pair's job
+    // still names the partner. Needs Harmony, Romance On The Rim and Way Better Romance loaded before this mod, and
     // diagnostic logging on in the scratch settings.
     public class SRLBrokenSetupTestComponent : GameComponent
     {
@@ -83,6 +94,21 @@ namespace SRLTest
 
         private static bool GotLovinWith(Pawn p, Pawn other) =>
             p.needs?.mood?.thoughts.memories.Memories.Any(m => m.def.defName == "GotSomeLovin" && m.otherPawn == other) ?? false;
+
+        // Apart from its caller, as the mod's own Harmony code is.
+        private static bool PanePatched() =>
+            Harmony.GetPatchInfo(AccessTools.Method(typeof(InspectPaneFiller), nameof(InspectPaneFiller.DrawInspectString)))?.Owners.Contains("githubcreaker.SameRoomLovin") ?? false;
+
+        // Whether the report would be a warning if the Romance On The Rim hook had been set up.
+        private static bool ProblemWithoutRomance()
+        {
+            Type hooks = ModType("SameRoomLovin.SRL_ModHooks");
+            FieldInfo gain = hooks.GetField("romanceOnTheRimGain", BindingFlags.NonPublic | BindingFlags.Static);
+            object was = gain.GetValue(null);
+            gain.SetValue(null, new Action<Pawn, float>((_, _) => { }));
+            try { return (bool)hooks.GetProperty("HasProblem", BindingFlags.Public | BindingFlags.Static).GetValue(null); }
+            finally { gain.SetValue(null, was); }
+        }
 
         private static Job GiveLovinJob(Pawn pawn)
         {
@@ -165,7 +191,7 @@ namespace SRLTest
         private void Start()
         {
             DebugSettings.alwaysDoLovin = false;
-            if (SRLBrokenSetupMod.patchProblem != null) { Finish("couldn't make the Romance On The Rim hook's setup throw: " + SRLBrokenSetupMod.patchProblem); return; }
+            if (SRLBrokenSetupMod.patchProblem != null) { Finish("couldn't make the mod's setup throw: " + SRLBrokenSetupMod.patchProblem); return; }
 
             // One warning, counted with its repeats, for Romance On The Rim alone.
             const string Warning = D + "Setting up this mod's hooks into Romance On The Rim failed, so none of them are in use; the other mods' hooks still are. ";
@@ -186,6 +212,17 @@ namespace SRLTest
                 && wbrLine.Contains("its hookups and dates don't interrupt this mod's lovin'") && !wbrLine.Contains("Not found"),
                 "diagnosticLogging=" + diagOn + "; startup report " + (report == null ? "missing" : "logged as " + report.type + " (a warning expected)")
                 + "; " + rotrLine.Trim() + " || " + wbrLine.Trim());
+
+            const string PaneWarning = D + "Couldn't patch the inspection pane. Only this mod's jobs will name partners, without a tooltip. ";
+            List<LogMessage> paneWarnings = Log.Messages.ToList().Where(m => m.type == LogMessageType.Warning && m.text.StartsWith(D + "Couldn't patch")).ToList();
+            int paneCount = paneWarnings.Sum(m => m.repeats);
+            Outcome("pane-patch-warning", paneCount == 1 && paneWarnings[0].text.StartsWith(PaneWarning) && paneWarnings[0].text.Contains(SRLBrokenSetupMod.PaneThrown) && !PanePatched(),
+                paneCount + " warning(s) about a failed patch (one expected, for the inspection pane, with the exception): "
+                + (paneWarnings.Count == 0 ? "none" : string.Join(" | ", paneWarnings.Select(m => m.text.Split('\n')[0]))) + "; pane patched by the mod=" + PanePatched());
+            string paneLine = report?.text.Split('\n').FirstOrDefault(l => l.StartsWith("    Partner names: ")) ?? "(missing)";
+            bool problem = ProblemWithoutRomance();
+            Outcome("pane-patch-report", paneLine == "    Partner names: this mod's jobs only, without a tooltip (patch failed)" && problem,
+                paneLine.Trim() + "; a problem even with the Romance On The Rim hook in place=" + problem);
 
             Map map = Find.CurrentMap;
             CellRect rect = FindClearRect(map, 10, 6);
@@ -256,6 +293,11 @@ namespace SRLTest
                         bool running = e.CurJobDef?.defName == "SRL_Lovin_Standard" && f.CurJobDef?.defName == "SRL_Lovin_Standard";
                         Outcome("lovin-running", running, e.LabelShort + "=" + e.CurJobDef?.defName + ", " + f.LabelShort + "=" + f.CurJobDef?.defName + " (SRL_Lovin_Standard expected for both)");
                         if (!running) { Finish("lovin' did not run as expected"); return; }
+                        Find.Selector.ClearSelection();
+                        Find.Selector.Select(e, playSound: false);
+                        string named = e.GetJobReport();
+                        Find.Selector.ClearSelection();
+                        Outcome("partner-named-without-patch", named == "Lovin' with " + f.LabelShort + ".", e.LabelShort + "'s job reads '" + named + "'");
                     }
                     if (t <= 30 || (pawns.Any(InLovin) && t < 6000)) return;
                     {

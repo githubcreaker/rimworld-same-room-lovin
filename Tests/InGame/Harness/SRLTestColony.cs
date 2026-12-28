@@ -90,6 +90,11 @@ namespace SRLTest
         public static List<Pawn> CurrentPartners(Pawn p) =>
             ((IReadOnlyList<Pawn>)ModType("SameRoomLovinAPI").GetMethod("CurrentLovinPartners", BindingFlags.Public | BindingFlags.Static).Invoke(null, new object[] { p })).ToList();
 
+        // A line about the mod's hooks and patches from the diagnostic report, by how it starts.
+        public static string HookLine(string start) =>
+            ((IEnumerable<string>)ModType("SRL_ModHooks").GetProperty("Status", BindingFlags.Public | BindingFlags.Static).GetValue(null))
+                .FirstOrDefault(l => l.StartsWith(start, StringComparison.Ordinal)) ?? "(no line starts with '" + start + "')";
+
         public static bool IsLovin(JobDef def) => def != null && (def == JobDefOf.Lovin || def.defName.StartsWith("SRL_Lovin"));
 
         public static bool InLovin(Pawn p) => IsLovin(p.CurJobDef);

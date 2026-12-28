@@ -166,12 +166,14 @@ namespace SRLTest
                     Find.Selector.ClearSelection();
                     Find.Selector.Select(pawns[index], playSound: false);
                 }
+                float drawnAt = 0f;
                 string Render(string label, int width, int row)
                 {
                     Text.Font = GameFont.Small;
                     Event.current.mousePosition = new Vector2(25, (row + 0.5f) * (Text.LineHeight + Text.SpaceBetweenLines));
                     tips.Clear();
                     var drawn = TextRecorder.Record(() => InspectPaneFiller.DrawInspectString(label, new Rect(0, 0, width + 16, 140)));
+                    drawnAt = drawn.Count == 0 ? float.NaN : drawn[0].at.y;
                     return string.Join("", drawn.Select(d => d.text));
                 }
                 void Draw(string test, int selected, string expected, int width = 392, int row = 1, string tip = null, string newline = "\n")
@@ -189,6 +191,8 @@ namespace SRLTest
                         && Text.CalcHeight(expected, width) <= Text.CalcHeight("A\nA", width);
                     Check(test, ok, $"{text.Replace(newline, "|")}, tip {hover ?? "none"}");
                 }
+                string line = SRLTestColony.HookLine("Partner names: ");
+                Check("report-line", line == "Partner names: all lovin' jobs, with a tooltip for long lists", line);
                 Draw("shared", 0, "Lovin' with Sam.");
                 Draw("shared-crlf", 0, "Lovin' with Sam.", newline: "\r\n");
                 Draw("separate", 2, "Lovin' with Ali.");
@@ -203,6 +207,33 @@ namespace SRLTest
                 Draw("below-crlf", 4, shortJob, Narrow, 3, null, "\r\n");
                 Draw("wide-again", 4, "Lovin' with " + all + ".");
                 CheckTab(pawns[4], "Lovin' with " + all + ".");
+
+                // Text too long for the pane scrolls, and the tooltip must move with it. The game keeps the last offset,
+                // so a text that fits must ignore it.
+                FieldInfo scroll = typeof(InspectPaneFiller).GetField("inspectStringScrollPos", BindingFlags.Static | BindingFlags.NonPublic);
+                void DrawScrolled(string test, int above, int below, int row, string tip)
+                {
+                    const int rows = 5;
+                    Select(4);
+                    Text.Font = GameFont.Small;
+                    float offset = rows * (Text.LineHeight + Text.SpaceBetweenLines);
+                    string Surround(string job) => string.Concat(Enumerable.Repeat("Above\n", above)) + job + string.Concat(Enumerable.Repeat("\nBelow", below));
+                    string label = Surround(pawns[4].GetJobReport());
+                    scroll.SetValue(null, Vector2.zero);
+                    Render(label, Narrow, row);
+                    float unscrolled = drawnAt;
+                    scroll.SetValue(null, new Vector2(0f, offset));
+                    string text = Render(label, Narrow, row);
+                    string hover = tips.Count == 0 ? null : string.Join("/", tips.Values.Select(t => t.signal.text));
+                    // How far the game itself moved the text.
+                    float moved = unscrolled - drawnAt, expected = above + below > 4 ? offset : 0f;
+                    scroll.SetValue(null, Vector2.zero);
+                    Check(test, text == Surround(shortJob) && hover == tip && Mathf.Abs(moved - expected) < 1f,
+                        $"{above} lines above and {below} below, drawn {moved} higher ({expected} expected), tip {hover ?? "none"} on row {row}");
+                }
+                DrawScrolled("scrolled", 8, 6, 3, all);
+                DrawScrolled("scrolled-above-job", 8, 6, 2, null);
+                DrawScrolled("old-scroll-offset", 1, 1, 1, all);
 
                 // A prefix below normal priority changes the width after the mod's old prefix ran.
                 WithNarrowPane(() => Draw("pane-resize", 4, shortJob, tip: all));
