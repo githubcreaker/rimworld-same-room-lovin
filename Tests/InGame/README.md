@@ -107,6 +107,18 @@ Use `--work DIR` or `SRL_TEST_DIR` to change the default work folder, `$TMPDIR/s
 
 Look under `results` for `player-<config>-<scenario>.log`. Without an explicit configuration the name is `player-<scenario>.log`. The runner keeps logs from other configurations. `outcomes.tsv` and `mods.tsv` describe the latest invocation. `--record-mods` updates [tested-mods.tsv](tested-mods.tsv) after a successful run.
 
+### The Workshop preview
+
+The game's mod list and the Steam Workshop show `About/Preview.png`. It has the title on the left and a bedroom on the right, over generated stars, in the style of the previews of Old Wounds and More or Less Rebuff. `compose_starfield_preview.py` makes it from a screenshot of the game, `Assets/Previews/Preview Room.png`. The title needs a TrueType font, which isn't in the repository. The current image uses RimWordFont.
+
+```bash
+uv run Tests/InGame/compose_starfield_preview.py "Assets/Previews/Preview Room.png" TITLE_FONT.ttf "Same Room Lovin/About/Preview.png"
+```
+
+Then run the image through OxiPNG, or through ImageOptim with lossy minification off. Either makes the file smaller without changing a pixel.
+
+The stars come from a fixed seed, so the same screenshot and font give the same image each time. `--seed N` gives another sky. The script cuts the room out along its walls, at the places set in `ROOM` and `DOOR` at its top. It stops if the screenshot has another size or the walls aren't where it expects. For a new screenshot, measure the walls and update `SHOT_SIZE`, `ROOM`, `DOOR` and `WALL_LINES`.
+
 ### Testing a release's download
 
 `python3 -I Tests/run.py release qualify` runs the shared game command on the extracted download with `--package DIR --inventory FILE --work DIR --config all`. It builds only the harness. The runner checks the package against the inventory and stops on a changed staged copy. The release report uses [the runner's results](https://github.com/githubcreaker/rimworld-common/blob/main/Tests/Release/RELEASE.md#the-test-runner) and keeps the console output in `tests/baseline/run.txt`.

@@ -2,6 +2,10 @@
 
 Changes for players, newest first. The changes under `Unreleased` are waiting for the next release. The newest numbered heading matches the version in `Same Room Lovin/About/About.xml`.
 
+## Unreleased
+
+- The mod has a new preview image in the game's mod list and on the Steam Workshop. It shows a group having lovin' in one bedroom, some of them in separate beds, while two others sleep.
+
 ## 1.5.7
 
 The selected pawn's job now names its partners during lovin', and finishing group lovin' uses less temporary memory.
