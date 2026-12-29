@@ -79,7 +79,7 @@ rg -l '<defName>Lovin</defName>' ~/Developer/rimworld-decompiled/data
   up.
 - The XML is as shipped. The game changes Defs as it loads (patches, implied Defs, DLC content added to Core's Defs),
   so a Def in game can differ from its XML there.
-- It holds only the game. For another mod's code (`compatibility.md` lists the mods this one works with), decompile
+- It holds only the game. For another mod's code (`COMPATIBILITY.md` lists the mods this one works with), decompile
   that mod's DLL from its Workshop folder into a scratch folder.
 
 ### Rules

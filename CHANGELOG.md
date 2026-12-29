@@ -5,6 +5,8 @@ Changes for players, newest first. The changes under `Unreleased` are waiting fo
 ## Unreleased
 
 - The mod has a new preview image in the game's mod list and on the Steam Workshop. It shows a group having lovin' in one bedroom, some of them in separate beds, while two others sleep.
+- The link to this changelog in the mod's description uses the file's new name, CHANGELOG.md.
+- Older documentation has been cleaned up.
 
 ## 1.5.7
 

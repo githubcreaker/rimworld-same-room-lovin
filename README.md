@@ -22,13 +22,13 @@ This is an update of Same Room Lovin' for RimWorld 1.7. The previous version, "S
 - **Works better with other lovin' mods:** lovers sharing a bed get vanilla's own lovin', and every lovin' ends with vanilla's own cooldown calculation (see [Compatibility with other mods](#compatibility-with-other-mods)).
 - **Beds for three or more:** lovers sharing one get vanilla's lovin' with the lover this mod chose, and group lovin' works there (see [Compatibility with other mods](#compatibility-with-other-mods)).
 - **Group lovin'** carries on when one partner leaves or loses consciousness, a partner who leaves early gets nothing from the group and counts for no one, it holds its partners and beds as vanilla's lovin' does, and lovin' jobs are no longer paused and resumed later.
-- **Partner names** appear in the selected pawn's current job. The job and any duty, such as forming a caravan, share two lines. A count tells you how many names didn't fit. In the standard inspection pane with Harmony, hover over either line to see the list. For very large groups with long names, the top of the tooltip can extend offscreen. RimWorld's tooltips don't scroll. Harmony also adds the partner's name to vanilla's shared-bed job there. [RimHUD has its own display limits](compatibility.md#rimhud).
+- **Partner names** appear in the selected pawn's current job. The job and any duty, such as forming a caravan, share two lines. A count tells you how many names didn't fit. In the standard inspection pane with Harmony, hover over either line to see the list. For very large groups with long names, the top of the tooltip can extend offscreen. RimWorld's tooltips don't scroll. Harmony also adds the partner's name to vanilla's shared-bed job there. [RimHUD has its own display limits](COMPATIBILITY.md#rimhud).
 - **New settings:** what group members get from each other, how beds outdoors count, and, when needed, one to prepare for removing the mod. Three buttons reset all saved settings at once (see [Settings](#settings)).
 - **No log spam:** the debug message written on every lovin' attempt is gone. In its place, diagnostic logging, off by default, explains what the mod decides when you report a problem (see [Reporting a problem](#reporting-a-problem)).
 - **Translatable:** the settings page's text can now be translated (see [Translating](#translating)).
 - **For mod authors:** an API, callable by reflection with no dependency, to keep pawns from lovin', add to its outcome, take over its pregnancy roll and see who is in lovin' (see [For mod authors](#for-mod-authors)).
 
-The full list is in [changelog.md](changelog.md).
+The full list is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Switching from the previous version
 
@@ -111,7 +111,7 @@ What that means for some mods:
 
 - **Beds for three or more**, such as Three in a Bed's beds with an extra sleeper and Polyamory Beds' beds for three, four and five (tested in-game with both): lovers sharing such a bed get vanilla's lovin' job with the lover this mod chose, the extra sleeper included, and group lovin' works there too. Vanilla's own lovin' job giver decides only about the first of a pawn's lovers lying in the bed, so while Harmony is loaded this mod lists the lover it chose first while that job giver decides, and other mods' rules for vanilla's lovin' judge the right lover. Without Harmony, as with a bed for three that a mod adds with XML alone, this mod gives vanilla's job with the lover it chose when the first lover can't have lovin' now (tested in-game too).
 
-[compatibility.md](compatibility.md) lists every mod checked so far, with its Steam Workshop and source links, how it was checked, and the versions tested.
+[COMPATIBILITY.md](COMPATIBILITY.md) lists every mod checked so far, with its Steam Workshop and source links, how it was checked, and the versions tested.
 
 ## For mod authors
 
@@ -301,7 +301,7 @@ the relevant [in-game tests](#in-game-tests). Commit and push as usual.
 The release tag, GitHub download and Workshop item stay as published.
 
 Add changes that players or translators need to know about under
-`## Unreleased` at the top of [changelog.md](changelog.md). Add the
+`## Unreleased` at the top of [CHANGELOG.md](CHANGELOG.md). Add the
 heading with the first note. Changes to the test tools alone can go
 straight into the commit message.
 
@@ -392,7 +392,7 @@ A release has a changelog entry, a git tag, a GitHub release with the mod as a z
 
 1. Set the new version in three places: `<modVersion>1.6.0</modVersion>` in `Same Room Lovin/About/About.xml`, `<Version>1.6.0</Version>` in `Source/rimworld-same-room-lovin/rimworld-same-room-lovin.csproj`, and the "Version" line near the top of this README.
 
-2. Rename `## Unreleased` in `changelog.md` to `## 1.6.0`, or add the entry at the top if there is no draft. Its first line says in a few words what's new, as a sentence, such as `Works with Some Mod.`
+2. Rename `## Unreleased` in `CHANGELOG.md` to `## 1.6.0`, or add the entry at the top if there is no draft. Its first line says in a few words what's new, as a sentence, such as `Works with Some Mod.`
 
 3. Build the mod (see [Building](#building)), so the DLL in `Same Room Lovin/1.7/Assemblies` carries the new version. Run the full release check without `--development` and fix what it reports.
 
@@ -444,7 +444,7 @@ A release has a changelog entry, a git tag, a GitHub release with the mod as a z
 
    ```bash
    git push origin v1.6.0
-   awk '/^## 1\.6\.0$/{on=1; next} /^## /{on=0} on' changelog.md > notes.md
+   awk '/^## 1\.6\.0$/{on=1; next} /^## /{on=0} on' CHANGELOG.md > notes.md
    ```
 
    Then add these two paragraphs at the end of `notes.md`:

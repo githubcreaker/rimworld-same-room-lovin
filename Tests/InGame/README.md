@@ -69,7 +69,7 @@ On macOS this command repeats the partner and save checks with the Workshop copy
 python3 -I Tests/run.py game --config core --with-mod "$HOME/Library/Application Support/Steam/steamapps/workshop/content/294100/1508850027" partners large-save
 ```
 
-`partners` draws the standard pane directly, even with RimHUD loaded. To check [RimHUD's own Activity row](../../compatibility.md#rimhud), select each pawn during lovin' and hover over a shortened report. Check a shared bed, separate beds and a group. Switch between the starter and a partner to check that each list leaves out the selected pawn.
+`partners` draws the standard pane directly, even with RimHUD loaded. To check [RimHUD's own Activity row](../../COMPATIBILITY.md#rimhud), select each pawn during lovin' and hover over a shortened report. Check a shared bed, separate beds and a group. Switch between the starter and a partner to check that each list leaves out the selected pawn.
 
 To show that a new check catches a bug, run it on the build from before the fix first:
 

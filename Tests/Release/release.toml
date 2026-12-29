@@ -38,7 +38,7 @@ loadAfter = ["LovelyDovey.Sex.WithEuterpe", "brrainz.harmony"]
 incompatibleWith = ["marximus.SameRoomLovin"]
 
 [release]
-changelog = "changelog.md"
+changelog = "CHANGELOG.md"
 tag = "v{version}"
 lint = [
     ["rumdl", "check", "."],

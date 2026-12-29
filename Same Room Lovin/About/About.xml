@@ -60,7 +60,7 @@ Adding and removing:
 - A save made during this mod's lovin' with neither Harmony nor the setting on, including one made with version 1.4.1 or earlier, leaves those pawns with a broken job the game can't clear once the mod is gone. They drop out of the colonist bar and log errors every tick, even after saving and adding the mod back. Load such a save once with this version and save it again, with Harmony or the setting on, before removing the mod. If it has already happened, do that with a save from before the removal
 
 Source: https://github.com/githubcreaker/rimworld-same-room-lovin
-Changes in each version: https://github.com/githubcreaker/rimworld-same-room-lovin/blob/main/changelog.md
+Changes in each version: https://github.com/githubcreaker/rimworld-same-room-lovin/blob/main/CHANGELOG.md
 
 Credits
 - Original mod by Unreal:
