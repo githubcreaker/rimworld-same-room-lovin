@@ -133,13 +133,13 @@ def add_title(image, font_path, right):
     edges = Image.new("L", image.size, 0)
     colors = Image.new("RGB", image.size)
     for line, box in zip(TITLE, boxes, strict=True):
-        place, height = (MARGIN - box[0], top - box[1]), box[3] - box[1]
+        place, line_height = (MARGIN - box[0], top - box[1]), box[3] - box[1]
         ImageDraw.Draw(letters).text(place, line, font=font, fill=255)
         ImageDraw.Draw(edges).text(place, line, font=font, fill=255, stroke_width=4)
-        for row in range(height):
-            color = mix(*TITLE_COLORS, row / (height - 1))
+        for row in range(line_height):
+            color = mix(*TITLE_COLORS, row / (line_height - 1))
             ImageDraw.Draw(colors).line((0, top + row, WIDTH, top + row), fill=color)
-        top += height + LINE_GAP
+        top += line_height + LINE_GAP
     halo = letters.filter(ImageFilter.MaxFilter(11)).filter(ImageFilter.GaussianBlur(8))
     image.paste(GLOW_COLOR, mask=halo.point([round(a * 0.85) for a in range(256)]))
     image.paste(EDGE_COLOR, mask=edges)
