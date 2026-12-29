@@ -2,9 +2,11 @@
 
 Changes for players, newest first. The changes under `Unreleased` are waiting for the next release. The newest numbered heading matches the version in `Same Room Lovin/About/About.xml`.
 
-## Unreleased
+## 1.5.8
 
-- The mod has a new preview image in the game's mod list and on the Steam Workshop. It shows a group having lovin' in one bedroom, some of them in separate beds, while two others sleep.
+The mod has a new preview image, and nothing about how it works has changed.
+
+- The image in the game's mod list and on the Steam Workshop now shows a group having lovin' in one bedroom, some of them in separate beds, while two others sleep.
 - The link to this changelog in the mod's description uses the file's new name, CHANGELOG.md.
 - Older documentation has been cleaned up.
 
