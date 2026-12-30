@@ -77,11 +77,19 @@ class GameProfile(unittest.TestCase):
     def setUp(self):
         self.profile = tomllib.loads((GAME / "runner.toml").read_text(encoding="utf-8"))
         config = TESTS / "Release/release.toml"
-        self.tests = tomllib.loads(config.read_text(encoding="utf-8"))["tests"]
+        release = tomllib.loads(config.read_text(encoding="utf-8"))
+        self.mod = release["mod"]
+        self.tests = release["tests"]
         self.scenarios = {
             name: self.profile["defaults"] | self.profile["scenario"].get(name, {})
             for name in self.tests["scenarios"]
         }
+
+    def test_selected_icon_artwork(self):
+        self.assertEqual(
+            self.mod["copies"]["About/ModIcon.png"],
+            "Assets/Icons/ModIcon-PinkHearts.png",
+        )
 
     def test_only_single_and_group_share_a_process(self):
         self.assertEqual(self.profile["batch"], [{"scenarios": ["single", "group"]}])
@@ -115,12 +123,14 @@ class GameProfile(unittest.TestCase):
     def test_allmods_loads_the_union_in_dependency_order(self):
         items = self.profile["workshop"]
         with (GAME / "tested-mods.tsv").open(encoding="utf-8", newline="") as f:
-            recorded = {
-                row["package_id"]: row["source"].removeprefix("workshop ")
+            recorded = [
+                row["package_id"]
                 for row in csv.DictReader(f, delimiter="\t")
                 if row["source"].startswith("workshop ")
-            }
-        self.assertEqual(items, recorded)
+            ]
+        # Shared validation checks the Workshop IDs. This profile also requires
+        # exactly one record per package, with matching case and no extras.
+        self.assertCountEqual(items, recorded)
         packages = dict.fromkeys(
             pid for sc in self.scenarios.values() for pid in sc["mods"] if pid in items
         )
