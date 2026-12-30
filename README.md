@@ -240,11 +240,17 @@ To build and also copy the mod into RimWorld's `Mods` folder, ready to test or u
 dotnet build Source/rimworld-same-room-lovin -c Release -p:DeployToRimWorld=true
 ```
 
+Direct deployment works offline with the usual build tools. In an IDE,
+select Release and set `DeployToRimWorld` to `true`. Deployment requires a
+Release build. Ordinary builds and design-time checks leave `Mods` alone.
+
 This mirrors what's in the `Same Room Lovin` folder into `Mods/SameRoomLovin-Continued`, and deletes any other files in that folder, so it holds only the mod's files. On macOS it finds the `Mods` folder in the default Steam install, which from RimWorld 1.7.5031 is inside `RimWorld.app`: `RimWorld.app/Mods` in the game's folder. Anywhere else, pass it:
 
 ```bash
 dotnet build Source/rimworld-same-room-lovin -c Release -p:DeployToRimWorld=true -p:RimWorldModsDir="/path/to/RimWorld/Mods"
 ```
+
+To change the copy's name, pass `-p:RimWorldModFolderName=Name`. Deployment runs after the build copies the Defs and Patches XML. It refuses a folder with another mod's files, links or a Git checkout, a folder overlapping the source and a build that writes the DLL elsewhere.
 
 A plain build doesn't deploy. Settings are stored per mod folder, so this copy has its own, separate from a Workshop copy's.
 
@@ -291,7 +297,10 @@ runs can use it offline. To try local framework edits, use
 Release checks still follow the selected mod revision's pin.
 
 To use newer shared tools, [update the pin](https://github.com/githubcreaker/rimworld-common#manage-common-revisions)
-with `pins update`. It also sets the commit in the workflow.
+with `pins update`. It also sets the commit in the workflow and refreshes
+`Tests/Deploy/RimWorld.targets`. Commit those changes together. Edit the
+deployment target in `rimworld-common`, where both the shared command and
+direct builds get their safety checks.
 
 ### Between releases
 
@@ -321,8 +330,9 @@ for the whole set.
 
 To check this mod's scenarios without starting the game, run the local tests.
 On a development machine with the game and build tools installed, you can
-also rehearse the release group with a stand-in for RimWorld and test the
-shared deployment targets in temporary folders.
+also rehearse the release group with a stand-in for RimWorld and test both
+`python3 -I Tests/run.py deploy` and the build's `DeployToRimWorld` option
+in temporary folders.
 
 ```bash
 python3 -I -m unittest discover -s Tests/Runner
@@ -340,7 +350,6 @@ change [Support.cs](Tests/Examples/Support.cs) along with it.
 dotnet build Tests/Examples
 ```
 
-The mod's own build and deployment settings stay in its project file.
 For the real tests on macOS, close RimWorld first. The runner builds and
 stages the mod and harness, starts the game for each scenario, reports each
 check and restores the local mods and player logs. The first command below
