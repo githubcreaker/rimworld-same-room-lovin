@@ -26,7 +26,7 @@ namespace SRLTest
         private static readonly string[] PhaseNames = { "post-load", "natural", "stress" };
 
         private bool active, started, finished, quitRequested, intimacyActive;
-        private int quitFrame, phase, phaseStartTick, nightsInPhase, lastHour = -1, startTick;
+        private int quitFrame, phase, phaseStartTick, nightsInPhase, lastHour = -1;
         private DateTime realStart, phaseRealStart;
         private Map map;
 
@@ -108,7 +108,7 @@ namespace SRLTest
                 }
             }
 
-            startTick = phaseStartTick = Find.TickManager.TicksGame;
+            phaseStartTick = Find.TickManager.TicksGame;
             lastHour = GenLocalDate.HourOfDay(map);
             Log.Message(P + "start: day " + GenDate.DaysPassed + ", " + GenLocalDate.HourFloat(map).ToString("0.00") + "h on map " + map);
             Find.TickManager.CurTimeSpeed = TimeSpeed.Ultrafast;
