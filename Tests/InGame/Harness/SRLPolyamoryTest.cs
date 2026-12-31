@@ -58,7 +58,8 @@ namespace SRLTest
 
         private readonly bool active;
         private Stage stage = Stage.Start;
-        private int stageTick, runErrorBaseline, quitFrame;
+        private int stageTick, quitFrame;
+        private TestLogMark runLog = TestLogMark.FromStart;
         private bool finished, quitRequested;
         private readonly TestOutcomes testResults = new(P);
         private readonly List<Pawn> pawns = new List<Pawn>();
@@ -76,7 +77,6 @@ namespace SRLTest
 
         private static int Now => Find.TickManager.TicksGame;
         private static Type ModType(string name) => GenTypes.GetTypeInAnyAssembly(name) ?? throw new Exception("type not found: " + name);
-        private static List<LogMessage> Errors() => Log.Messages.ToList().Where(m => m.type == LogMessageType.Error).ToList();
 
         // Polyamory Beds' own error without Ideology: its patch for its slab beds stops at the missing slab double bed.
         private static bool SlabPatchError(string firstLine) =>
@@ -112,7 +112,7 @@ namespace SRLTest
             pawn.LabelShort + " got " + string.Join(", ", jobs.GroupBy(JobText).Select(x => x.Count() + "x " + x.Key)) + " in " + jobs.Count + " calls";
 
         // How many times a diagnostic line starting with text was logged since the mark.
-        private static int Logged(SRLLogMark mark, string text) => mark.Count(m => m.text.StartsWith(D + text, StringComparison.Ordinal));
+        private static int Logged(TestLogMark mark, string text) => mark.Count(m => m.text.StartsWith(D + text, StringComparison.Ordinal));
 
         // The line about the bed in the hooks part of the diagnostic report.
         private static string ReportLine() =>
@@ -192,13 +192,14 @@ namespace SRLTest
             Log.Message(P + "running mods: " + string.Join(", ", LoadedModManager.RunningModsListForReading.Select(m => m.PackageIdPlayerFacing)));
             DebugSettings.alwaysDoLovin = false;
 
-            List<string> startupErrors = Errors().Select(m => m.text.Split('\n')[0]).ToList();
+            TestErrors startupErrors = TestLogMark.FromStart.Errors();
             // Without Ideology, Polyamory Beds' own error, once.
-            int setAside = !ModsConfig.IdeologyActive && startupErrors.Count(SlabPatchError) == 1 ? 1 : 0;
-            if (setAside == 1) startupErrors.RemoveAll(SlabPatchError);
-            Outcome("startup-no-errors", startupErrors.Count == 0, startupErrors.Count + " error(s) before the test" + (startupErrors.Count == 0 ? "" : ": " + string.Join(" | ", startupErrors.Take(5)))
-                + (setAside == 1 ? "; set aside Polyamory Beds' own error for its slab beds without Ideology" : ""));
-            runErrorBaseline = Errors().Count;
+            bool IsSlabError(LogMessage message) => SlabPatchError(TestErrors.FirstLine(message));
+            bool setAside = !ModsConfig.IdeologyActive && startupErrors.Where(IsSlabError).Count == 1;
+            if (setAside) startupErrors = startupErrors.Where(m => !IsSlabError(m));
+            Outcome("startup-no-errors", startupErrors.Count == 0, startupErrors.Describe("before the test")
+                + (setAside ? "; set aside Polyamory Beds' own error for its slab beds without Ideology" : ""));
+            runLog = TestLogMark.ForErrors();
 
             List<string> defs = new List<string>();
             bool defsOk = true;
@@ -310,8 +311,8 @@ namespace SRLTest
                         + " nobody)");
                     Outcome("group-of-five", groupBed.All(p => groupBed.All(o => o == p || Remembers(p, o))),
                         string.Join(", ", groupBed.Select(RememberedList)) + " (expected each the other four)");
-                    List<string> runErrors = Errors().Skip(runErrorBaseline).Select(m => m.text.Split('\n')[0]).ToList();
-                    Outcome("no-errors", runErrors.Count == 0, runErrors.Count + " error(s) logged during the run" + (runErrors.Count == 0 ? "" : ": " + string.Join(" | ", runErrors.Take(5))));
+                    TestErrors runErrors = runLog.Errors();
+                    Outcome("no-errors", runErrors.Count == 0, runErrors.Describe("logged during the run"));
                     Finish("all stages ran");
                     return;
             }
@@ -328,7 +329,7 @@ namespace SRLTest
             int Held() => Now + 1000000;
             List<Job> Ask(Pawn pawn, int calls) => Enumerable.Range(0, calls).Select(_ => GiveLovinJob(pawn)).ToList();
             bool AllWith(List<Job> jobs, Pawn partner) => jobs.All(x => x?.def == JobDefOf.Lovin && x.targetA.Thing == partner && x.targetB.Thing == bed1);
-            int TurnedLines(SRLLogMark mark, Pawn pawn) => mark.Count(m => m.text.StartsWith(D + pawn.LabelShort + " shares a bed with ", StringComparison.Ordinal) && m.text.Contains(Turned));
+            int TurnedLines(TestLogMark mark, Pawn pawn) => mark.Count(m => m.text.StartsWith(D + pawn.LabelShort + " shares a bed with ", StringComparison.Ordinal) && m.text.Contains(Turned));
 
             foreach (Pawn p in pawns) p.mindState.canLovinTick = -1;
             SetGroupChance(0);
@@ -340,7 +341,7 @@ namespace SRLTest
                 + "; " + BedOrder() + " (expected 4 and 5 spots, in claim order, and " + b.LabelShort + ", then " + a.LabelShort + ")");
 
             // The two lovers ahead of D in the bed's list are on cooldown.
-            SRLLogMark mark = new SRLLogMark();
+            TestLogMark mark = new TestLogMark();
             b.mindState.canLovinTick = Held();
             c.mindState.canLovinTick = Held();
             List<Job> jobs = Ask(a, Calls);
@@ -351,7 +352,7 @@ namespace SRLTest
             c.mindState.canLovinTick = -1;
 
             // The same two ruled out by another mod's partner check, which vanilla's job giver doesn't know about.
-            mark = new SRLLogMark();
+            mark = new TestLogMark();
             ruled.Add((a, b));
             ruled.Add((a, c));
             jobs = Ask(a, Calls);
@@ -363,7 +364,7 @@ namespace SRLTest
                 + d.LabelShort + ", " + turned + "x that its job was turned from another lover");
 
             // The pawn on the last spot starts, and the two lovers ahead of C in the bed's list are on cooldown.
-            mark = new SRLLogMark();
+            mark = new TestLogMark();
             a.mindState.canLovinTick = Held();
             b.mindState.canLovinTick = Held();
             jobs = Ask(d, Calls);
@@ -381,7 +382,7 @@ namespace SRLTest
             // lover by its chance of lovin' with A, which vanilla works out from their ages, looks and opinions, and which
             // can differ hundreds of times over. So the game's debug setting for always lovin' is on while A asks, and
             // vanilla gives every pair the same chance. The chance scenario checks the weighted choice.
-            mark = new SRLLogMark();
+            mark = new TestLogMark();
             Pawn[] lovers = { b, c, d };
             jobs = new List<Job>();
             bool alwaysDoLovin = DebugSettings.alwaysDoLovin;
@@ -431,7 +432,7 @@ namespace SRLTest
             finished = true;
             stage = Stage.Done;
             quitRequested = true;
-            foreach (string err in Errors().Skip(runErrorBaseline).Take(5).Select(m => m.text.Split('\n')[0]))
+            foreach (string err in runLog.Errors().Lines.Take(5))
                 Log.Message(P + "error seen: " + err);
             testResults.Finish(Scenario, reason == "all stages ran", reason);
         }

@@ -24,7 +24,6 @@ namespace SRLTest
     {
         public const string SaveName = "srltest-removal", PrepSaveName = "srltest-removal-prep";
         public static string ListPath(string saveName) => Path.Combine(GenFilePaths.SaveDataFolderPath, saveName + ".txt");
-        public static List<LogMessage> Errors() => Log.Messages.ToList().Where(m => m.type == LogMessageType.Error).ToList();
         public static string Describe(Pawn p) => p.LabelShort + "=" + p.CurJobDef?.defName + "/" + p.jobs?.curDriver?.GetType().Name;
         public static int Now => Find.TickManager.TicksGame;
         public static Type ModType(string name) => GenTypes.GetTypeInAnyAssembly(name) ?? throw new Exception("type not found: " + name);
@@ -215,7 +214,8 @@ namespace SRLTest
 
         // Static, as loading the saved game makes the component anew.
         private static Stage stage = Stage.Start;
-        private static int stageTick, runErrorBaseline, quitFrame, loadedTick;
+        private static int stageTick, quitFrame, loadedTick;
+        private static TestLogMark runLog = TestLogMark.FromStart;
         private static bool finished, quitRequested, loadLogPending;
         private static readonly TestOutcomes testResults = new(P);
         // a and b share a double bed; c and d are lovers in separate beds; e is the lover of f and g.
@@ -223,7 +223,7 @@ namespace SRLTest
         private static Pawn a, b, c, d, e, f, g;
         private static int[] pawnIds;
         private static readonly Dictionary<int, Before> before = new Dictionary<int, Before>();
-        private static SRLLogMark loadMark;
+        private static TestLogMark loadMark;
 
         // A pawn's job as it was just before saving.
         private sealed class Before
@@ -285,7 +285,7 @@ namespace SRLTest
                 else if (stage == Stage.Loading)
                 {
                     Log.Message(P + "loading '" + SRLRemovalShared.SaveName + "' with this mod");
-                    loadMark = new SRLLogMark();
+                    loadMark = new TestLogMark();
                     stage = Stage.AfterLoad;
                     GameDataSaveLoader.LoadGame(SRLRemovalShared.SaveName);
                 }
@@ -320,7 +320,7 @@ namespace SRLTest
             foreach (Assembly asm in srl.assemblies.loadedAssemblies)
                 Log.Message(P + "assembly " + asm.GetName().Name + " " + asm.GetName().Version + " mvid=" + asm.ManifestModule.ModuleVersionId);
             DebugSettings.alwaysDoLovin = false;
-            runErrorBaseline = SRLRemovalShared.Errors().Count;
+            runLog = TestLogMark.ForErrors();
             string harmonyLine = HarmonyLine();
             bool shown = PrepareShown();
             SRLSaveWatch.Install();
@@ -400,7 +400,7 @@ namespace SRLTest
                         if (without.Count > 0 && t < 4000) return;
                         Outcome("finished-after-load", without.Count == 0,
                             without.Count == 0 ? "every lover got a lovin' memory after loading, " + t + " ticks in" : "no lovin' memory since loading for " + string.Join(", ", without.Select(SRLRemovalShared.Describe)));
-                        int runErrors = SRLRemovalShared.Errors().Count - runErrorBaseline;
+                        int runErrors = runLog.ErrorCount;
                         Outcome("no-errors", runErrors == 0, runErrors + " error(s) logged during the run");
                         Finish("all stages ran");
                     }
@@ -554,7 +554,7 @@ namespace SRLTest
         {
             loadLogPending = false;
             int putBackWarnings = loadMark.Count(m => m.text.Contains("couldn't be put back")), cleanups = loadMark.Count(m => m.text.Contains("Cleaning up invalid job state"));
-            int loadMessages = loadMark.Since().Count;
+            int loadMessages = loadMark.Count(_ => true);
             Outcome("load-log", putBackWarnings == 0 && cleanups == 0 && loadMessages > 0,
                 putBackWarnings + " put-back warning(s), " + cleanups + " job cleanup(s) (expected 0 and 0), among " + loadMessages + " message(s) logged while loading");
         }
@@ -565,7 +565,7 @@ namespace SRLTest
             finished = true;
             stage = Stage.Done;
             quitRequested = true;
-            foreach (string err in SRLRemovalShared.Errors().Skip(runErrorBaseline).Take(5).Select(m => m.text.Split('\n')[0]))
+            foreach (string err in runLog.Errors().Lines.Take(5))
                 Log.Message(P + "error seen: " + err);
             testResults.Finish("removal", reason == "all stages ran", reason);
         }
@@ -594,9 +594,11 @@ namespace SRLTest
         private const string OtherSaveName = "srltest-removal-prep-other";
 
         private static Stage stage = Stage.Start;
-        private static int stageTick, runErrorBaseline, quitFrame, pausedAt, endFrames, loadedAt, otherFrames;
+        private static int stageTick, quitFrame, pausedAt, endFrames, loadedAt, otherFrames;
+        private static TestLogMark runLog = TestLogMark.FromStart;
         private static bool onAfterLoad;
-        private static int titleFrames, titleErrorBaseline;
+        private static int titleFrames;
+        private static TestLogMark titleLog;
         private static TitleScreenSettingsDialog titleDialog;
         // The loadID of each job in this mod's lovin' in the other save, by pawn.
         private static readonly Dictionary<int, int> otherJobs = new Dictionary<int, int>();
@@ -606,12 +608,14 @@ namespace SRLTest
         private static readonly List<Pawn> pawns = new List<Pawn>();
         private static Pawn a, b, c, d, e, f, g;
         private static readonly List<string> sawModJob = new List<string>();
-        private static SRLLogMark endMark, watchMark;
+        private static TestLogMark endMark, watchMark;
         // The check with pawns taken off the map: the pawn whose lovin'-finished callback takes a and b off, whether it
         // ran, and the frames and errors since the setting went on.
         private static Pawn despawnFor;
         private static bool despawnRegistered, despawned;
-        private static int despawnFrames, despawnErrorBaseline;
+        private static int despawnFrames;
+        private static TestLogMark despawnLog;
+        private static TestErrors beforeDespawn;
 
         private readonly bool active;
 
@@ -632,7 +636,7 @@ namespace SRLTest
             set => PrepareField.SetValue(null, value);
         }
 
-        private static string WithReason(SRLLogMark mark) => mark.Since().LastOrDefault(m => m.text.Contains("in another bed, and " + EndReason))?.text ?? "(none)";
+        private static string WithReason(TestLogMark mark) => mark.Since().LastOrDefault(m => m.text.Contains("in another bed, and " + EndReason))?.text ?? "(none)";
 
         private void Outcome(string test, bool pass, string detail) => testResults.Record(test, pass, detail);
 
@@ -700,7 +704,7 @@ namespace SRLTest
             foreach (Assembly asm in srl.assemblies.loadedAssemblies)
                 Log.Message(P + "assembly " + asm.GetName().Name + " " + asm.GetName().Version + " mvid=" + asm.ManifestModule.ModuleVersionId);
             DebugSettings.alwaysDoLovin = false;
-            runErrorBaseline = Errors().Count;
+            runLog = TestLogMark.ForErrors();
             string harmonyLine = HarmonyLine();
             ModType("SameRoomLovin.SRL_Diagnostics").GetMethod("Report", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, null);
             string report = Log.Messages.ToList().LastOrDefault(m => m.text.StartsWith(D + "Diagnostic report"))?.text ?? "";
@@ -773,7 +777,7 @@ namespace SRLTest
             titleFrames++;
             if (titleFrames == 1)
             {
-                titleErrorBaseline = Errors().Count;
+                titleLog = TestLogMark.ForErrors();
                 Preparing = true;
                 titleDialog = new TitleScreenSettingsDialog(SrlMod());
                 Find.WindowStack.Add(titleDialog);
@@ -792,7 +796,7 @@ namespace SRLTest
                 bool open = Find.WindowStack.IsOpen(titleDialog);
                 Find.WindowStack.TryRemove(titleDialog, doCloseSound: false);
                 Preparing = false;
-                int errors = Errors().Count - titleErrorBaseline;
+                int errors = titleLog.ErrorCount;
                 bool inGame = PrepareCanTurnOn(ProgramState.Playing), atTitle = PrepareCanTurnOn(ProgramState.Entry);
                 string note = "SRL_PrepareRemoval_LoadGameFirst".Translate().Resolve().StripTags(), label = "SRL_PrepareRemoval".Translate().Resolve().StripTags();
                 // The pages drawn: the same rows, except that the last is the checkbox in a game and the load-first line,
@@ -922,7 +926,7 @@ namespace SRLTest
                         despawnFor = d;
                         despawned = false;
                         despawnFrames = 0;
-                        despawnErrorBaseline = Errors().Count;
+                        despawnLog = TestLogMark.ForErrors();
                         Preparing = true;
                     }
                     SRLTestSpeed.Hold();
@@ -947,13 +951,14 @@ namespace SRLTest
         private void DespawnEnding()
         {
             if (++despawnFrames < 3) return;
-            List<string> errors = Errors().Skip(despawnErrorBaseline).Select(m => m.text.Split('\n')[0]).ToList();
+            // This check owns just this interval. Keep earlier errors for the whole run.
+            beforeDespawn = runLog.ErrorsUntil(despawnLog);
+            runLog = TestLogMark.ForErrors();
+            TestErrors errors = despawnLog.ErrorsUntil(runLog);
             Outcome("despawn-while-ending", despawned && !a.Spawned && !b.Spawned && !ModJob(c) && !ModJob(d) && errors.Count == 0,
                 "with " + d.LabelShort + " last in the map's list, the callback despawned " + a.LabelShort + " and " + b.LabelShort + " as its lovin' ended: " + despawned
                 + " (spawned now: " + a.Spawned + ", " + b.Spawned + "); " + Describe(c) + ", " + Describe(d) + " (expected neither in this mod's lovin'); " + errors.Count
-                + " error(s) since the setting went on (0 expected)" + (errors.Count > 0 ? ": " + errors[0] : ""));
-            // Excused from the run's no-errors check, which this check already reports.
-            runErrorBaseline += errors.Count;
+                + " error(s) since the setting went on (0 expected)" + (errors.Count > 0 ? ": " + errors.Lines.First() : ""));
             ThenLoadOther();
         }
 
@@ -974,7 +979,7 @@ namespace SRLTest
             Log.Message(P + "saved '" + OtherSaveName + "'; turning the setting on, paused, during lovin': " + string.Join(", ", ModLovers.Select(Describe)));
             pausedAt = Now;
             endFrames = 0;
-            endMark = new SRLLogMark();
+            endMark = new TestLogMark();
             Preparing = true;
             stage = Stage.Ending; // checked frame by frame, with the game paused
         }
@@ -995,7 +1000,7 @@ namespace SRLTest
             Outcome("off-after-loading-another-save", !onAfterLoad && !on && paused && wrong.Count == 0 && states.Count == 5,
                 "on before loading; after loading it is " + (onAfterLoad ? "ON" : "off") + ", and " + otherFrames + " frames later, paused (" + (paused ? "no tick since" : "TICKS RAN") + "), "
                 + (wrong.Count == 0 ? "the other save's lovin' goes on: " + string.Join(", ", states) : "ended: " + string.Join(", ", wrong)));
-            int runErrors = Errors().Count - runErrorBaseline;
+            int runErrors = (beforeDespawn?.Count ?? 0) + runLog.ErrorCount;
             Outcome("no-errors", runErrors == 0, runErrors + " error(s) logged during the run");
             Finish("all stages ran");
         }
@@ -1027,7 +1032,7 @@ namespace SRLTest
                 "separate beds " + separate.Count + " job(s), group " + group.Count + " job(s) (expected 0 and 0), shared bed " + (shared?.def.defName ?? "no job") + " (expected Lovin); "
                 + d.LabelShort + "'s room check gives a mean time of " + mtb + " hours (expected -1, no lover) and logged: " + reason);
             if (shared != null) StartLovin(b, shared);
-            watchMark = new SRLLogMark();
+            watchMark = new TestLogMark();
             NextStage(Stage.Watch);
         }
 
@@ -1053,7 +1058,7 @@ namespace SRLTest
             stage = Stage.Done;
             quitRequested = true;
             Preparing = false;
-            foreach (string err in Errors().Skip(runErrorBaseline).Take(5).Select(m => m.text.Split('\n')[0]))
+            foreach (string err in (beforeDespawn?.Lines ?? Enumerable.Empty<string>()).Concat(runLog.Errors().Lines).Take(5))
                 Log.Message(P + "error seen: " + err);
             testResults.Finish("removal-prep", reason == "all stages ran", reason);
         }
@@ -1072,7 +1077,8 @@ namespace SRLTest
         private enum Stage { Start, Loading, AfterLoad, Settle, Resave, Done }
 
         private static Stage stage = Stage.Start;
-        private static int stageTick, runErrorBaseline, quitFrame;
+        private static int stageTick, quitFrame;
+        private static TestLogMark runLog = TestLogMark.FromStart;
         private static bool finished, quitRequested, loadLogPending;
         private static string scenarioName, saveName;
         private static readonly TestOutcomes testResults = new(P);
@@ -1081,7 +1087,7 @@ namespace SRLTest
         // The loadID of the Wait job each former lover was loaded with.
         private static readonly Dictionary<string, int> waitJobIds = new Dictionary<string, int>();
         private static readonly List<Pawn> lovers = new List<Pawn>();
-        private static SRLLogMark loadMark;
+        private static TestLogMark loadMark;
 
         private readonly bool active;
 
@@ -1094,9 +1100,9 @@ namespace SRLTest
         }
 
         // The game's two errors about the world component, which it can't make without this mod and leaves out.
-        private static bool WorldCompError(LogMessage m) =>
-            m.text.StartsWith("Could not find class SameRoomLovin.SRL_WorldComp ")
-            || m.text.StartsWith("SaveableFromNode exception: System.ArgumentException: Can't load abstract class RimWorld.Planet.WorldComponent");
+        private static bool MissingClass(LogMessage m) => m.text.StartsWith("Could not find class SameRoomLovin.SRL_WorldComp ");
+        private static bool AbstractClass(LogMessage m) => m.text.StartsWith("SaveableFromNode exception: System.ArgumentException: Can't load abstract class RimWorld.Planet.WorldComponent");
+        private static bool WorldCompError(LogMessage m) => MissingClass(m) || AbstractClass(m);
 
         private void Outcome(string test, bool pass, string detail) => testResults.Record(test, pass, detail);
 
@@ -1121,7 +1127,7 @@ namespace SRLTest
                 else if (stage == Stage.Loading)
                 {
                     Log.Message(P + "loading '" + saveName + "' without this mod");
-                    loadMark = new SRLLogMark();
+                    loadMark = new TestLogMark();
                     stage = Stage.AfterLoad;
                     GameDataSaveLoader.LoadGame(saveName);
                 }
@@ -1167,7 +1173,7 @@ namespace SRLTest
                 expected.Add((parts[0], parts[1], parts.Length > 2 && parts[2] == "1"));
             }
             Log.Message(P + "lovers in the save: " + string.Join(", ", expected.Select(x => x.id + " " + x.job + (x.fromGiver ? " (from this mod's job giver)" : ""))));
-            runErrorBaseline = SRLRemovalShared.Errors().Count;
+            runLog = TestLogMark.ForErrors();
             stage = Stage.Loading;
         }
 
@@ -1175,15 +1181,15 @@ namespace SRLTest
         private void CheckLoadLog()
         {
             loadLogPending = false;
-            List<LogMessage> loadErrors = SRLRemovalShared.Errors().Skip(runErrorBaseline).ToList();
-            int worldComp = loadErrors.Count(WorldCompError);
-            List<string> other = loadErrors.Where(m => !WorldCompError(m)).Select(m => m.text.Split('\n')[0]).ToList();
+            TestErrors loadErrors = runLog.Errors();
+            int missing = loadErrors.Where(MissingClass).Count, abstractClass = loadErrors.Where(AbstractClass).Count;
+            TestErrors other = loadErrors.Where(m => !WorldCompError(m));
             int cleanups = loadMark.Count(m => m.text.Contains("Cleaning up invalid job state"));
             // One warning for each job from this mod's job giver, whose think node is gone.
             int thinkNodes = loadMark.Count(m => m.type == LogMessageType.Warning && m.text.StartsWith("Could not find think node with key ")), fromGiver = expected.Count(x => x.fromGiver);
-            Outcome("load-errors", worldComp == 2 && other.Count == 0 && cleanups == 0 && thinkNodes == fromGiver,
-                worldComp + " error(s) about this mod's world component (expected 2), " + other.Count + " other error(s), " + cleanups + " job cleanup(s) (expected 0), "
-                + thinkNodes + " missing think node warning(s) (expected " + fromGiver + ", one per job from this mod's job giver)" + (other.Count > 0 ? ": " + string.Join(" | ", other.Take(3)) : ""));
+            Outcome("load-errors", missing == 1 && abstractClass == 1 && other.Count == 0 && cleanups == 0 && thinkNodes == fromGiver,
+                missing + " missing class and " + abstractClass + " abstract class error(s) about this mod's world component (expected one each), " + other.Count + " other error(s), " + cleanups + " job cleanup(s) (expected 0), "
+                + thinkNodes + " missing think node warning(s) (expected " + fromGiver + ", one per job from this mod's job giver)" + (other.Count > 0 ? ": " + string.Join(" | ", other.Lines.Take(3)) : ""));
         }
 
         // Loaded without this mod, before the first tick.
@@ -1220,7 +1226,7 @@ namespace SRLTest
                 stillWaiting.Count > 0 ? "still on the saved Wait job: " + string.Join(", ", stillWaiting)
                 : (waitJobIds.Count == 0 ? "no lover was saved on a Wait job; 120 ticks after loading: " : "120 ticks after loading, every former lover has moved on: ")
                   + string.Join(", ", lovers.Select(SRLRemovalShared.Describe)));
-            int errorsBefore = SRLRemovalShared.Errors().Count;
+            TestLogMark draftLog = TestLogMark.ForErrors();
             List<string> drafting = new List<string>();
             foreach (Pawn p in lovers)
             {
@@ -1233,7 +1239,7 @@ namespace SRLTest
                 }
                 catch (Exception ex) { drafting.Add(p.LabelShort + " threw " + ex.GetType().Name + ": " + ex.Message); }
             }
-            int draftErrors = SRLRemovalShared.Errors().Count - errorsBefore;
+            int draftErrors = draftLog.ErrorCount;
             Outcome("drafting", drafting.Count == 0 && draftErrors == 0,
                 drafting.Count == 0 && draftErrors == 0 ? "every lover drafts and undrafts without errors" : string.Join(", ", drafting) + "; " + draftErrors + " error(s)");
             SRLTestSpeed.Hold();
@@ -1246,8 +1252,8 @@ namespace SRLTest
             string xml = File.ReadAllText(GenFilePaths.FilePathForSavedGame(ResaveName));
             int mentions = Regex.Matches(xml, "SameRoomLovin").Count, jobDefs = Regex.Matches(xml, "SRL_Lovin_").Count;
             Outcome("resave-clean", mentions == 0 && jobDefs == 0, "saved again without this mod: " + mentions + " mention(s) of SameRoomLovin, " + jobDefs + " of its job defs (expected 0 and 0)");
-            List<string> other = SRLRemovalShared.Errors().Skip(runErrorBaseline).Where(m => !WorldCompError(m)).Select(m => m.text.Split('\n')[0]).ToList();
-            Outcome("no-other-errors", other.Count == 0, other.Count + " error(s) in the run other than the two about the world component" + (other.Count > 0 ? ": " + string.Join(" | ", other.Take(3)) : ""));
+            TestErrors other = runLog.Errors().Where(m => !WorldCompError(m));
+            Outcome("no-other-errors", other.Count == 0, other.Count + " error(s) in the run other than the two about the world component" + (other.Count > 0 ? ": " + string.Join(" | ", other.Lines.Take(3)) : ""));
             Finish("all stages ran");
         }
 
@@ -1257,7 +1263,7 @@ namespace SRLTest
             finished = true;
             stage = Stage.Done;
             quitRequested = true;
-            foreach (string err in SRLRemovalShared.Errors().Skip(runErrorBaseline).Where(m => !WorldCompError(m)).Take(5).Select(m => m.text.Split('\n')[0]))
+            foreach (string err in runLog.Errors().Where(m => !WorldCompError(m)).Lines.Take(5))
                 Log.Message(P + "error seen: " + err);
             testResults.Finish(scenarioName, reason == "all stages ran", reason);
         }

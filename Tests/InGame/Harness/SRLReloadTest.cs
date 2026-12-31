@@ -33,7 +33,7 @@ namespace SRLTest
         // The warning starting with `start` that calling a method of SRL_ModHooks logs, or "(none)".
         private static string WarningFrom(string start, string method, params object[] args)
         {
-            SRLLogMark mark = new SRLLogMark();
+            TestLogMark mark = new TestLogMark();
             Method(method).Invoke(null, args);
             return mark.Last(D, start);
         }
@@ -120,7 +120,8 @@ namespace SRLTest
 
         // Static, as loading the saved game makes the component anew.
         private static Stage stage = Stage.Start;
-        private static int stageTick, runErrorBaseline, quitFrame, roundStart;
+        private static int stageTick, quitFrame, roundStart;
+        private static TestLogMark runLog = TestLogMark.FromStart;
         private static bool finished, quitRequested;
         private static bool rotr, intimacy, wbr, highmate;
         private static readonly TestOutcomes testResults = new(P);
@@ -134,7 +135,7 @@ namespace SRLTest
         private static readonly Dictionary<int, string> jobsBeforeSave = new Dictionary<int, string>();
         private static readonly Dictionary<int, float[]> levelsBefore = new Dictionary<int, float[]>();
         // Where the log stood when the round's lovin' started: the round's outcome messages must come after it.
-        private static SRLLogMark roundMark;
+        private static TestLogMark roundMark;
         // a's room check before saving: how many times it was logged when asked twice, and its text.
         private static int roomCheckLinesBefore;
         private static string roomCheckBefore;
@@ -148,7 +149,6 @@ namespace SRLTest
 
         private static int Now => Find.TickManager.TicksGame;
         private static Type ModType(string name) => GenTypes.GetTypeInAnyAssembly(name) ?? throw new Exception("type not found: " + name);
-        private static List<LogMessage> Errors() => Log.Messages.ToList().Where(m => m.type == LogMessageType.Error).ToList();
         private static List<LogMessage> DiagLines() => Log.Messages.ToList().Where(m => m.text.StartsWith(D)).ToList();
         private static bool InLovin(Pawn p) => p.CurJobDef == JobDefOf.Lovin || (p.CurJobDef?.defName.StartsWith("SRL_Lovin") ?? false);
         private static Pawn[] Lovers => new[] { a, b, c, d, e, f, g };
@@ -263,7 +263,7 @@ namespace SRLTest
                          && group?.def.defName == "SRL_Lovin_Group_Primary";
             if (!right) return given;
             roundStart = Now;
-            roundMark = new SRLLogMark();
+            roundMark = new TestLogMark();
             b.jobs.StartJob(shared, JobCondition.InterruptForced);
             d.jobs.StartJob(separate, JobCondition.InterruptForced);
             e.jobs.StartJob(group, JobCondition.InterruptForced);
@@ -383,7 +383,7 @@ namespace SRLTest
             Log.Message(P + "other lovin' mods: Romance On The Rim=" + rotr + ", Intimacy=" + intimacy + ", Way Better Romance=" + wbr + ", Highmate=" + highmate);
             DebugSettings.alwaysDoLovin = false;
             SetGroupOutcomes("Everyone");
-            runErrorBaseline = Errors().Count;
+            runLog = TestLogMark.ForErrors();
 
             // Each loaded mod's hook is in use, and the others say "not active".
             bool diagOn = (bool)ModType("SameRoomLovin.SRL_Settings").GetField("diagnosticLogging").GetValue(null);
@@ -492,7 +492,7 @@ namespace SRLTest
                         if (!Lovers.All(InLovin)) { Finish("lovin' not running before saving: " + string.Join(", ", Lovers.Select(Describe))); return; }
                         jobsBeforeSave.Clear();
                         foreach (Pawn p in Lovers) jobsBeforeSave[p.thingIDNumber] = JobOf(p);
-                        SRLLogMark roomMark = new SRLLogMark();
+                        TestLogMark roomMark = new TestLogMark();
                         RoomCheck(a);
                         RoomCheck(a);
                         roomCheckLinesBefore = roomMark.Count(m => m.text.StartsWith(D + RoomCheckPrefix));
@@ -515,10 +515,10 @@ namespace SRLTest
                         i = pawns.Count > 8 ? pawns[8] : null;
                         // The same jobs, with the same partners, carry on.
                         List<string> changed = Lovers.Where(p => JobOf(p) != jobsBeforeSave[p.thingIDNumber]).Select(p => p.LabelShort + " " + jobsBeforeSave[p.thingIDNumber] + " -> " + JobOf(p)).ToList();
-                        List<string> errors = Errors().Skip(runErrorBaseline).Select(m => m.text.Split('\n')[0]).ToList();
+                        TestErrors errors = runLog.Errors();
                         Outcome("jobs-after-load", changed.Count == 0 && errors.Count == 0,
                             (changed.Count == 0 ? "the same lovin' jobs and partners: " + string.Join(", ", Lovers.Select(Describe)) : "changed: " + string.Join(", ", changed))
-                            + "; errors so far: " + errors.Count + (errors.Count == 0 ? "" : " (" + string.Join(" | ", errors.Take(3)) + ")"));
+                            + "; errors so far: " + errors.Count + (errors.Count == 0 ? "" : " (" + string.Join(" | ", errors.Lines.Take(3)) + ")"));
 
                         // Each pair job's note of whom its lovin' started with is saved, so a later change to its target
                         // can't give the outcomes to someone else.
@@ -529,7 +529,7 @@ namespace SRLTest
 
                         // Diagnostic logging logs a pawn's room check again only when it changes, but after loading every
                         // pawn's is logged again: a's, unchanged since the save, where asking twice logged it once.
-                        SRLLogMark roomMark = new SRLLogMark();
+                        TestLogMark roomMark = new TestLogMark();
                         RoomCheck(a);
                         int linesAfter = roomMark.Count(m => m.text.StartsWith(D + RoomCheckPrefix));
                         string roomCheckAfter = roomMark.Last(D, RoomCheckPrefix);
@@ -562,7 +562,7 @@ namespace SRLTest
                             // lover is off cooldown too, so without the rule it would get a job.
                             h.mindState.canLovinTick = -1;
                             i.mindState.canLovinTick = -1;
-                            SRLLogMark mark = new SRLLogMark();
+                            TestLogMark mark = new TestLogMark();
                             int hJobs = Enumerable.Range(0, Calls).Count(_ => GiveLovinJob(h, 0) != null);
                             string hLine = mark.Last(D, h.LabelShort + " starts no lovin'");
                             // Intimacy's start check is registered before Way Better Romance's, so with both loaded it
@@ -592,7 +592,7 @@ namespace SRLTest
                         if (Lovers.Any(InLovin)) { Finish("lovin' started after loading still running after 6000 ticks: " + string.Join(", ", Lovers.Select(Describe))); return; }
                         CheckRound("outcomes-of-lovin-started-after-load");
                         // The report after loading says the same of the hooks as at startup: none was turned off.
-                        SRLLogMark beforeReport = new SRLLogMark();
+                        TestLogMark beforeReport = new TestLogMark();
                         ModType("SameRoomLovin.SRL_Diagnostics").GetMethod("Report", BindingFlags.Public | BindingFlags.Static).Invoke(null, null);
                         LogMessage report = beforeReport.Since().LastOrDefault(m => m.text.StartsWith(D + "Diagnostic report"));
                         string hooks = Hooks();
@@ -600,8 +600,8 @@ namespace SRLTest
                         Outcome("report-after-load", diagOn && hooks == startupHooks && report != null && report.type == LogMessageType.Message && hooks.Split('\n').All(l => report.text.Contains(l)),
                             "diagnosticLogging=" + diagOn + "; report logged as " + report?.type + "; hooks " + (hooks == startupHooks ? "as at startup" : "changed: " + hooks.Replace("\n", " | ")));
                         if (rotr || wbr) CheckBrokenHookWarnings();
-                        List<string> runErrors = Errors().Skip(runErrorBaseline).Select(m => m.text.Split('\n')[0]).ToList();
-                        Outcome("no-errors", runErrors.Count == 0, runErrors.Count + " error(s) logged during the run" + (runErrors.Count == 0 ? "" : ": " + string.Join(" | ", runErrors.Take(5))));
+                        TestErrors runErrors = runLog.Errors();
+                        Outcome("no-errors", runErrors.Count == 0, runErrors.Describe("logged during the run"));
                     }
                     Finish("all stages ran");
                     return;
@@ -643,7 +643,7 @@ namespace SRLTest
             finished = true;
             stage = Stage.Done;
             quitRequested = true;
-            foreach (string err in Errors().Skip(runErrorBaseline).Take(5).Select(m => m.text.Split('\n')[0]))
+            foreach (string err in runLog.Errors().Lines.Take(5))
                 Log.Message(P + "error seen: " + err);
             testResults.Finish("reload", reason == "all stages ran", reason);
         }

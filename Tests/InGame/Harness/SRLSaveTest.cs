@@ -38,9 +38,9 @@ namespace SRLTest
         private readonly HashSet<Pawn>[] lovinPawns = { new HashSet<Pawn>(), new HashSet<Pawn>(), new HashSet<Pawn>() };
         private readonly int[] phaseTicks = new int[3];
         private readonly double[] phaseSeconds = new double[3];
-        private readonly HashSet<LogMessage> seenErrors = new HashSet<LogMessage>();
+        private TestLogMark lastScan = TestLogMark.FromStart;
         private readonly List<string> modErrors = new List<string>();
-        private int otherErrors, loadModErrors;
+        private int otherErrors, modErrorCount;
 
         public SRLSaveTestComponent(Game game)
         {
@@ -78,12 +78,11 @@ namespace SRLTest
             map = Find.Maps.OrderByDescending(m => m.mapPawns.FreeColonistsSpawnedCount).First();
 
             // Errors logged while loading: count the ones that mention this mod.
-            foreach (LogMessage m in Log.Messages.Where(m => m.type == LogMessageType.Error).ToList())
-            {
-                seenErrors.Add(m);
-                if (MentionsMod(m)) { loadModErrors++; modErrors.Add("[load] " + FirstLine(m.text)); }
-            }
-            int loadErrorsTotal = seenErrors.Count;
+            lastScan = TestLogMark.ForErrors();
+            TestErrors loading = TestLogMark.FromStart.ErrorsUntil(lastScan);
+            TestErrors own = loading.Where(MentionsMod);
+            modErrorCount = own.Count;
+            modErrors.AddRange(own.Lines.Select(line => "[load] " + line));
             Log.ResetMessageCount();
 
             ModContentPack mcp = LoadedModManager.RunningModsListForReading.FirstOrDefault(m => m.PackageIdPlayerFacing.ToLowerInvariant().Contains("sameroomlovin"));
@@ -94,7 +93,7 @@ namespace SRLTest
             // The mod's own answer, so the test expects what the mod decides: with Intimacy, shared beds get its job too.
             intimacyActive = (bool)(GenTypes.GetTypeInAnyAssembly("SameRoomLovin.SRL_ModHooks")?.GetField("IntimacyActive", BindingFlags.Public | BindingFlags.Static)?.GetValue(null) ?? false);
             Log.Message(P + "groupChance setting=" + settings?.GetField("groupChance", BindingFlags.Public | BindingFlags.Static)?.GetValue(null)
-                + " running mods=" + LoadedModManager.RunningModsListForReading.Count + " errors during load=" + loadErrorsTotal + " (mentioning this mod: " + loadModErrors + ")"
+                + " running mods=" + LoadedModManager.RunningModsListForReading.Count + " errors during load=" + loading.Count + " (mentioning this mod: " + modErrorCount + ")"
                 + " Intimacy active=" + intimacyActive);
 
             Census();
@@ -250,16 +249,18 @@ namespace SRLTest
             return s.Contains("SameRoomLovin") || s.Contains("SRL_");
         }
 
-        private static string FirstLine(string s) => (s ?? "").Split('\n')[0];
-
         private void ScanErrors()
         {
-            // A snapshot: Log.Messages is the live queue, and logging below adds to it.
-            foreach (LogMessage m in Log.Messages.Where(m => m.type == LogMessageType.Error).ToList())
+            TestLogMark now = TestLogMark.ForErrors();
+            TestErrors errors = lastScan.ErrorsUntil(now);
+            lastScan = now;
+            TestErrors own = errors.Where(MentionsMod);
+            modErrorCount += own.Count;
+            otherErrors += errors.Count - own.Count;
+            foreach (string line in own.Lines)
             {
-                if (!seenErrors.Add(m)) continue;
-                if (MentionsMod(m)) { modErrors.Add("[" + PhaseNames[phase] + "] " + FirstLine(m.text)); Log.Message(P + "MOD ERROR: " + FirstLine(m.text)); }
-                else otherErrors++;
+                modErrors.Add("[" + PhaseNames[phase] + "] " + line);
+                Log.Message(P + "MOD ERROR: " + line);
             }
         }
 
@@ -281,9 +282,9 @@ namespace SRLTest
             int srl = starts.Sum(d => d.Where(kv => kv.Key.StartsWith("SRL_")).Sum(kv => kv.Value));
             int wrong = wrongJob.Sum();
             bool srlExpected = separateBedCouples > 0;
-            bool pass = allPhasesRan && modErrors.Count == 0 && wrong == 0 && srl + vanilla > 0 && (!srlExpected || srl > 0);
+            bool pass = allPhasesRan && modErrorCount == 0 && wrong == 0 && srl + vanilla > 0 && (!srlExpected || srl > 0);
             Log.Message(TestLog.Result(P, "save", pass, " allPhasesRan=" + allPhasesRan + " srlJobStarts=" + srl + " vanillaLovinStarts=" + vanilla
-                + " wrongJobStarts=" + wrong + " separateBedCouples=" + separateBedCouples + " modErrors=" + modErrors.Count + " otherErrorsDuringRun=" + otherErrors, reason));
+                + " wrongJobStarts=" + wrong + " separateBedCouples=" + separateBedCouples + " modErrors=" + modErrorCount + " otherErrorsDuringRun=" + otherErrors, reason));
             quitRequested = true;
         }
     }

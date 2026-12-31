@@ -98,7 +98,7 @@ namespace SRLTest
         private static int stageTick, quitFrame, ticksSinceLoad;
         private static bool finished, quitRequested;
         private static readonly TestOutcomes testResults = new(P);
-        private static SRLLogMark runMark, stageMark, loadMark;
+        private static TestLogMark runMark, stageMark, loadMark;
         private static Pawn s, p1, p2, x, d;
         private static Building_Bed bedS, bedP1, bedP2, bedX;
         // The late-leaver stage: the first and second partner asked, the second's bed, its job once it got up, its gene.
@@ -226,10 +226,8 @@ namespace SRLTest
         // Who holds a reservation on t that `asker` respects, or "nobody".
         private static string Holder(Thing t, Pawn asker) => asker.Map.reservationManager.FirstRespectedReserver(t, asker)?.LabelShort ?? "nobody";
 
-        private static int Errors(SRLLogMark mark) => mark.Count(m => m.type == LogMessageType.Error);
-
         // How many diagnostic lines since the mark start with text.
-        private static int Lines(SRLLogMark mark, string text) => mark.Count(m => m.text.StartsWith(D + text, StringComparison.Ordinal));
+        private static int Lines(TestLogMark mark, string text) => mark.Count(m => m.text.StartsWith(D + text, StringComparison.Ordinal));
 
         private static void Outcome(string test, bool pass, string detail) => testResults.Record(test, pass, detail);
 
@@ -364,7 +362,7 @@ namespace SRLTest
                 }
                 else if (stage == Stage.Loading)
                 {
-                    loadMark = new SRLLogMark();
+                    loadMark = new TestLogMark();
                     ticksSinceLoad = 0;
                     stage = Stage.AfterLoad;
                     GameDataSaveLoader.LoadGame(SaveName);
@@ -388,7 +386,7 @@ namespace SRLTest
             foreach (Assembly asm in mcp.assemblies.loadedAssemblies)
                 Log.Message(P + "assembly " + asm.GetName().Name + " " + asm.GetName().Version + " mvid=" + asm.ManifestModule.ModuleVersionId);
             DebugSettings.alwaysDoLovin = false;
-            runMark = new SRLLogMark();
+            runMark = new TestLogMark();
             if (!vetoRegistered)
             {
                 ModType("SameRoomLovin.SameRoomLovinAPI").GetMethod("AddPartnerCheck", BindingFlags.Public | BindingFlags.Static)
@@ -450,7 +448,7 @@ namespace SRLTest
                     p1.Notify_Teleported();
                     Stand(p1);
                     d.Reserve(bedP1, d.CurJob);
-                    stageMark = new SRLLogMark();
+                    stageMark = new TestLogMark();
                     s.jobs.StartJob(group, JobCondition.InterruptForced);
                     Next(Stage.SkipCheck);
                     return;
@@ -463,7 +461,7 @@ namespace SRLTest
                     string onlyOne = D + s.LabelShort + "'s group lovin' can't start: only " + p2.LabelShort + " can still join, so the two try lovin' as a pair.";
                     int skips = stageMark.Count(m => m.text == skipped);
                     int onlyOnes = stageMark.Count(m => m.text == onlyOne);
-                    int errors = Errors(stageMark);
+                    int errors = stageMark.ErrorCount;
                     Thing sWith = s.CurJob?.targetA.Thing, p2With = p2.CurJob?.targetA.Thing;
                     bool pass = JobOf(s) == "SRL_Lovin_Standard" && sWith == p2 && JobOf(p2) == "SRL_Lovin_Standard" && p2With == s && JobOf(p1) == "Wait"
                                 && d.CanReserve(p1) && skips == 1 && onlyOnes == 1 && errors == 0;
@@ -500,7 +498,7 @@ namespace SRLTest
                         secondWait = second.CurJob;
                         d.Reserve(secondBed, d.CurJob);
                     });
-                    stageMark = new SRLLogMark();
+                    stageMark = new TestLogMark();
                     s.jobs.StartJob(group, JobCondition.InterruptForced);
                     Next(Stage.LateCheck);
                     return;
@@ -512,7 +510,7 @@ namespace SRLTest
                     List<LocalTargetInfo> queue = s.CurJob?.targetQueueA;
                     string skipped = D + second.LabelShort + " can't join " + s.LabelShort + "'s group lovin': they have left their bed.";
                     int skips = stageMark.Count(m => m.text == skipped);
-                    int errors = Errors(stageMark);
+                    int errors = stageMark.ErrorCount;
                     bool keptJob = secondWait != null && second.CurJob == secondWait && JobOf(second) == "Wait";
                     bool dHolds = d.CurJob != null && Find.CurrentMap.reservationManager.ReservedBy(secondBed, d, d.CurJob);
                     Outcome("late-leaver-keeps-job", keptJob && JobOf(s) == "SRL_Lovin_Group_Primary" && JobOf(first) == "SRL_Lovin_Group_Secondary" && queue != null && queue.Count == 1
@@ -551,7 +549,7 @@ namespace SRLTest
                         departedDone = true;
                         GetUp(first, firstBed);
                     });
-                    stageMark = new SRLLogMark();
+                    stageMark = new TestLogMark();
                     s.jobs.StartJob(group, JobCondition.InterruptForced);
                     Next(Stage.DepartedCheck);
                     return;
@@ -564,7 +562,7 @@ namespace SRLTest
                     List<LocalTargetInfo> secondGroup = second.CurJob?.targetQueueA;
                     string started = stageMark.Last(D, s.LabelShort + " starts group lovin' with ");
                     bool startNamesSecondOnly = started.StartsWith(D + s.LabelShort + " starts group lovin' with " + second.LabelShort + ", for ", StringComparison.Ordinal);
-                    int errors = Errors(stageMark);
+                    int errors = stageMark.ErrorCount;
                     bool pass = departedDone && JobOf(s) == "SRL_Lovin_Group_Primary" && JobOf(second) == "SRL_Lovin_Group_Secondary" && !InLovin(first)
                                 && queue != null && queue.Count == 1 && queue[0].Thing == second && secondGroup != null && secondGroup.Count == 2 && secondGroup[0].Thing == s
                                 && secondGroup[1].Thing == second && d.CanReserve(first) && startNamesSecondOnly && errors == 0;
@@ -597,7 +595,7 @@ namespace SRLTest
                     GetUp(p1, bedP1);
                     if (stage == Stage.WaitBedsCooldown) p2.mindState.canLovinTick = Now + 60000;
                     else vetoed = p2;
-                    stageMark = new SRLLogMark();
+                    stageMark = new TestLogMark();
                     s.jobs.StartJob(group, JobCondition.InterruptForced);
                     Next(stage == Stage.WaitBedsCooldown ? Stage.CooldownCheck : Stage.VetoCheck);
                     return;
@@ -612,7 +610,7 @@ namespace SRLTest
                     string noOne = D + s.LabelShort + "'s group lovin' can't start: no partner can join.";
                     int refusals = stageMark.Count(m => m.text.StartsWith(refused, StringComparison.Ordinal));
                     int noOnes = stageMark.Count(m => m.text == noOne);
-                    int errors = Errors(stageMark);
+                    int errors = stageMark.ErrorCount;
                     Outcome(cooldown ? "pair-cooldown-refused" : "pair-veto-refused", !InLovin(s) && !InLovin(p2) && refusals == 1 && noOnes == 1 && errors == 0,
                         "after the job giver chose P1 and P2, P1 got up and " + (cooldown ? "P2 went on lovin' cooldown" : "the test's partner check rules P2 out") + "; then S " + JobOf(s)
                         + ", P2 " + JobOf(p2) + " (no lovin' expected); \"" + refused + "...\" logged " + refusals + " time(s), \"" + noOne + "\" " + noOnes + " (1 and 1 expected); "
@@ -641,7 +639,7 @@ namespace SRLTest
                         case "lover-starving": p2.needs.food.CurLevel = 0f; break;
                         case "lover-medical": bedP2.Medical = true; break;
                     }
-                    stageMark = new SRLLogMark();
+                    stageMark = new TestLogMark();
                     s.jobs.StartJob(group, JobCondition.InterruptForced);
                     Next(Stage.RefuseCheck);
                     return;
@@ -659,7 +657,7 @@ namespace SRLTest
                     string noOne = D + s.LabelShort + "'s group lovin' can't start: no partner can join.";
                     int refusedLines = stageMark.Count(m => m.text.StartsWith(refused, StringComparison.Ordinal));
                     int noOnes = stageMark.Count(m => m.text == noOne);
-                    int errors = Errors(stageMark);
+                    int errors = stageMark.ErrorCount;
                     bool p2NoOutcome = p2.mindState.canLovinTick <= Now && !LovinMemory(p2);
                     Outcome(name + "-refused", !InLovin(s) && !InLovin(p2) && p2NoOutcome && refusedLines == 1 && noOnes == (starter ? 0 : 1) && errors == 0,
                         "after the job giver chose P1 and P2, P1 got up, then " + name + "; S " + JobOf(s) + ", P2 " + JobOf(p2) + " (no lovin' expected); P2 got no outcome: " + p2NoOutcome
@@ -691,7 +689,7 @@ namespace SRLTest
                         draftedS = true;
                         s.drafter.Drafted = true;
                     });
-                    stageMark = new SRLLogMark();
+                    stageMark = new TestLogMark();
                     s.jobs.StartJob(group, JobCondition.InterruptForced);
                     Next(Stage.InterruptCheck);
                     return;
@@ -702,7 +700,7 @@ namespace SRLTest
                     if (t < 5) return;
                     string interrupted = D + s.LabelShort + "'s group lovin' can't start: " + s.LabelShort + " was interrupted while asking its partners, and is now ";
                     int lines = stageMark.Count(m => m.text.StartsWith(interrupted, StringComparison.Ordinal));
-                    int errors = Errors(stageMark);
+                    int errors = stageMark.ErrorCount;
                     Pawn[] three = { s, first, second };
                     string outcomes = string.Join(", ", three.Where(p => LovinMemory(p) || p.mindState.canLovinTick > Now).Select(p => p.LabelShort));
                     Outcome("starter-interrupted", draftedS && s.Drafted && three.All(p => !InLovin(p)) && outcomes.Length == 0 && lines == 1 && errors == 0,
@@ -726,7 +724,7 @@ namespace SRLTest
                     // Stunned, the second partner takes its new job but can't get to its bed's lovin' step until the stun ends.
                     second.stances.stunner.StunFor(StunTicks, null, addBattleLog: false, showMote: false);
                     earlySeen = false;
-                    stageMark = new SRLLogMark();
+                    stageMark = new TestLogMark();
                     s.jobs.StartJob(group, JobCondition.InterruptForced);
                     Next(Stage.WalkerCheck);
                     return;
@@ -749,7 +747,7 @@ namespace SRLTest
                     bool firstOnly = endLine.StartsWith(ended + ";", StringComparison.Ordinal) || endLine == ended + ".";
                     string aboutSecond = string.Join(", ", new[] { s, first }.Where(p => LovinMemoryWith(p, second)).Select(p => p.LabelShort));
                     bool eachOther = LovinMemoryWith(s, first) && LovinMemoryWith(first, s);
-                    int errors = Errors(stageMark);
+                    int errors = stageMark.ErrorCount;
                     Outcome("walker-gets-no-outcome", earlyJob == "SRL_Lovin_Group_Secondary" && firstOnly && aboutSecond.Length == 0 && eachOther && !LovinMemory(second) && errors == 0,
                         "the second partner, " + second.LabelShort + ", joined while stunned (" + earlyJob + "; SRL_Lovin_Group_Secondary expected), and S was drafted before it got to its bed; "
                         + "end message: \"" + endLine + "\" (the first, " + first.LabelShort + ", only expected); a lovin' memory with the second: " + (aboutSecond.Length == 0 ? "no one" : aboutSecond)
@@ -772,7 +770,7 @@ namespace SRLTest
                     ClearLovinMemories(s, first, second);
                     Pawn leaver = groupEvents[groupEvent] == "starter" ? s : second;
                     ReservationsPatches.Watch(s, () => leaver.drafter.Drafted = true);
-                    stageMark = new SRLLogMark();
+                    stageMark = new TestLogMark();
                     s.jobs.StartJob(group, JobCondition.InterruptForced);
                     Next(Stage.GroupEventCheck);
                     return;
@@ -786,7 +784,7 @@ namespace SRLTest
                     int starts = stageMark.Count(m => m.text.StartsWith(startedLine, StringComparison.Ordinal));
                     Pawn[] three = { s, first, second };
                     string outcomes = string.Join(", ", three.Where(p => LovinMemory(p) || p.mindState.canLovinTick > Now).Select(p => p.LabelShort));
-                    int errors = Errors(stageMark);
+                    int errors = stageMark.ErrorCount;
                     if (groupEvents[groupEvent] == "starter")
                     {
                         Outcome("group-event-starter-left", s.Drafted && three.All(p => !InLovin(p)) && events == 1 && starts == 0 && outcomes.Length == 0 && errors == 0,
@@ -837,7 +835,7 @@ namespace SRLTest
                     bondGene = p2.genes.AddGene(bonding, xenogene: true);
                     Pawn leaver = pairEvents[pairEvent] == "starter" ? s : p2;
                     ReservationsPatches.Watch(s, () => leaver.drafter.Drafted = true);
-                    stageMark = new SRLLogMark();
+                    stageMark = new TestLogMark();
                     s.jobs.StartJob(group, JobCondition.InterruptForced);
                     Next(Stage.PairEventCheck);
                     return;
@@ -850,7 +848,7 @@ namespace SRLTest
                     string name = pairEvents[pairEvent];
                     Pawn leaver = name == "starter" ? s : p2;
                     string bonds = Bonds(s, p1, p2);
-                    int errors = Errors(stageMark);
+                    int errors = stageMark.ErrorCount;
                     Outcome("pair-event-" + name + "-left", events == 1 && leaver.Drafted && !InLovin(leaver) && bonds.Length == 0 && errors == 0,
                         "with only P2 left, S and P2 tried lovin' as a pair, and the hook drafted " + (name == "starter" ? "S" : "P2") + " at its InitiatedLovin (" + events
                         + " recorded for S; 1 expected); then S " + JobOf(s) + ", P2 " + JobOf(p2) + " (the drafted one out of lovin' expected); psychic bonds among S, P1 and P2: "
@@ -887,7 +885,7 @@ namespace SRLTest
                     // Stunned, the second partner takes its new job but can't start any of its steps until the stun ends.
                     second.stances.stunner.StunFor(StunTicks, null, addBattleLog: false, showMote: false);
                     earlySeen = false;
-                    stageMark = new SRLLogMark();
+                    stageMark = new TestLogMark();
                     s.jobs.StartJob(group, JobCondition.InterruptForced);
                     Next(Stage.ArriveCheck);
                     return;
@@ -911,7 +909,7 @@ namespace SRLTest
                     }
                     if (t < StunTicks + 30) return;
                     string bonds = Bonds(s, first, second);
-                    int errors = Errors(stageMark);
+                    int errors = stageMark.ErrorCount;
                     if (name == "drafted")
                     {
                         Outcome("no-bond-if-never-arrived", earlyJob == "SRL_Lovin_Group_Secondary" && !InLovin(second) && earlyBonds.Length == 0 && bonds.Length == 0 && errors == 0,
@@ -953,7 +951,7 @@ namespace SRLTest
                         draftedS = true;
                         s.drafter.Drafted = true;
                     });
-                    stageMark = new SRLLogMark();
+                    stageMark = new TestLogMark();
                     s.jobs.StartJob(group, JobCondition.InterruptForced);
                     Next(Stage.PairInterruptCheck);
                     return;
@@ -964,7 +962,7 @@ namespace SRLTest
                     if (t < 5) return;
                     string interrupted = D + s.LabelShort + "'s lovin' with " + p2.LabelShort + " can't start: " + s.LabelShort + " was interrupted while asking " + p2.LabelShort + ", and is now ";
                     int lines = stageMark.Count(m => m.text.StartsWith(interrupted, StringComparison.Ordinal));
-                    int errors = Errors(stageMark);
+                    int errors = stageMark.ErrorCount;
                     Pawn[] two = { s, p2 };
                     string outcomes = string.Join(", ", two.Where(p => LovinMemory(p) || p.mindState.canLovinTick > Now).Select(p => p.LabelShort));
                     Outcome("pair-starter-interrupted", draftedS && s.Drafted && two.All(p => !InLovin(p)) && outcomes.Length == 0 && lines == 1 && errors == 0,
@@ -986,7 +984,7 @@ namespace SRLTest
                     first = group.targetQueueA[0].Pawn;
                     second = group.targetQueueA[1].Pawn;
                     ClearLovinMemories(s, first, second);
-                    stageMark = new SRLLogMark();
+                    stageMark = new TestLogMark();
                     stageErrors0 = ErrorWatch.Errors;
                     stageAccepted0 = ErrorWatch.Accepted;
                     s.jobs.StartJob(group, JobCondition.InterruptForced);
@@ -1068,14 +1066,14 @@ namespace SRLTest
                     if (!AllInBed(t)) return;
                     s.mindState.canLovinTick = 0;
                     p2.mindState.canLovinTick = 0;
-                    SRLLogMark mark = new SRLLogMark();
+                    TestLogMark mark = new TestLogMark();
                     List<Job> jobs = Enumerable.Range(0, 30).Select(_ => GiveLovinJob(s, 0)).ToList();
                     HoldOffLovin();
                     int withP2 = jobs.Count(j => j?.def.defName == "SRL_Lovin_Standard" && j.targetA.Pawn == p2);
                     string LeftOut(Pawn p) => D + s.LabelShort + " starts no lovin' with " + p.LabelShort + ": they are on lovin' cooldown for another ";
                     int p1Lines = mark.Count(m => m.text.StartsWith(LeftOut(p1), StringComparison.Ordinal));
                     int xLines = mark.Count(m => m.text.StartsWith(LeftOut(x), StringComparison.Ordinal));
-                    int errors = Errors(mark);
+                    int errors = mark.ErrorCount;
                     Outcome("pair-chooses-free-lover", withP2 == 30 && p1Lines == 30 && xLines == 30 && errors == 0,
                         "30 calls of the job giver for S, with group lovin' never rolled, while its lovers P1 and X are on cooldown and P2 is free: " + withP2
                         + " gave S lovin' with P2 (30 expected; the rest: " + string.Join(", ", jobs.Where(j => !(j?.def.defName == "SRL_Lovin_Standard" && j.targetA.Pawn == p2))
@@ -1099,7 +1097,7 @@ namespace SRLTest
                         return;
                     }
                     ClearLovinMemories(s, p2);
-                    stageMark = new SRLLogMark();
+                    stageMark = new TestLogMark();
                     stageErrors0 = ErrorWatch.Errors;
                     stageAccepted0 = ErrorWatch.Accepted;
                     s.jobs.StartJob(pair, JobCondition.InterruptForced);
@@ -1163,7 +1161,7 @@ namespace SRLTest
                         return;
                     }
                     GetUp(lp, bedL);
-                    stageMark = new SRLLogMark();
+                    stageMark = new TestLogMark();
                     tp.jobs.StartJob(group, JobCondition.InterruptForced);
                     Next(Stage.SharedCheck);
                     return;
@@ -1176,7 +1174,7 @@ namespace SRLTest
                     string vanilla = D + tp.LabelShort + " shares a bed with " + sp.LabelShort + ", so vanilla's lovin' job giver decides: it gives vanilla's lovin' job.";
                     int onlyOnes = stageMark.Count(m => m.text == onlyOne);
                     int vanillas = stageMark.Count(m => m.text == vanilla);
-                    int errors = Errors(stageMark);
+                    int errors = stageMark.ErrorCount;
                     bool pair = JobOf(tp) == "Lovin" && tp.CurJob.targetA.Thing == sp && JobOf(sp) == "Lovin" && sp.CurJob.targetA.Thing == tp;
                     Outcome("one-left-pair-job", pair && JobOf(lp) == "Wait" && onlyOnes == 1 && vanillas == 1 && errors == 0,
                         "L got up after the job giver chose SP and L; then T " + JobOf(tp) + " with " + tp.CurJob?.targetA.Thing?.LabelShort + ", SP " + JobOf(sp) + " with "
@@ -1223,7 +1221,7 @@ namespace SRLTest
                         + " (held by " + Holder(p1, d) + "; true expected), P2, still in the group: " + d.CanReserve(p2) + " (held by " + Holder(p2, d) + "; false expected)");
                     p1.drafter.Drafted = false;
                     x.mindState.canLovinTick = 0;
-                    SRLLogMark mark = new SRLLogMark();
+                    TestLogMark mark = new TestLogMark();
                     List<Job> fromX = Enumerable.Range(0, 20).Select(_ => GiveLovinJob(x, 0)).ToList();
                     x.mindState.canLovinTick = Now + 10000000;
                     string reason = D + x.LabelShort + " starts no lovin' with " + s.LabelShort + ": they are in lovin' already.";
@@ -1297,7 +1295,7 @@ namespace SRLTest
                         + " (held by " + Holder(bedP2, d) + "; false expected)");
                     string left = D + p1.LabelShort + " leaves " + s.LabelShort + "'s group lovin': " + p1.LabelShort + "'s bed is reserved by " + d.LabelShort + ", ";
                     int leaves = loadMark.Count(m => m.text.StartsWith(left, StringComparison.Ordinal));
-                    int errors = Errors(loadMark);
+                    int errors = loadMark.ErrorCount;
                     bool dHolds = d.CurJob != null && map.reservationManager.ReservedBy(bedP1, d, d.CurJob);
                     Outcome("resume-bed-taken", JobOf(p1) != "SRL_Lovin_Group_Secondary" && JobOf(s) == "SRL_Lovin_Group_Primary" && dHolds && leaves == 1 && errors == 0,
                         "P1, whose bed D held when the game was saved, is now " + JobOf(p1) + " (out of the group expected); S " + JobOf(s) + " (the group goes on); D still holds P1's bed: "
@@ -1476,7 +1474,7 @@ namespace SRLTest
             finished = true;
             stage = Stage.Done;
             quitRequested = true;
-            foreach (string e in (runMark?.Since() ?? new List<LogMessage>()).Where(m => m.type == LogMessageType.Error).Take(5).Select(m => m.text.Split('\n')[0]))
+            foreach (string e in runMark?.Errors().Lines.Take(5) ?? Enumerable.Empty<string>())
                 Log.Message(P + "error seen: " + e);
             testResults.Finish("reservations", reason == "all stages ran", reason);
         }

@@ -47,7 +47,8 @@ namespace SRLTest
         private enum Stage { Start, Wait, Running, Done }
 
         private Stage stage = Stage.Start;
-        private int stageTick, runErrorBaseline, quitFrame;
+        private int stageTick, quitFrame;
+        private TestLogMark runLog = TestLogMark.FromStart;
         private bool finished, quitRequested;
         private readonly TestOutcomes testResults = new(P);
         private readonly List<Pawn> pawns = new List<Pawn>();
@@ -63,7 +64,7 @@ namespace SRLTest
         private float cHemogenBefore, c2HemogenBefore, e2HemogenBefore, e3HemogenBefore, e4HemogenBefore;
         private bool toilChecked, toilEffectRight;
         private int e3ToilActions = -1, f3ToilActions = -1;
-        private SRLLogMark lovinMark;
+        private TestLogMark lovinMark;
         private readonly bool active;
 
         public SRLCharmweaversTestComponent(Game game)
@@ -73,7 +74,6 @@ namespace SRLTest
 
         private static int Now => Find.TickManager.TicksGame;
         private static Type ModType(string name) => GenTypes.GetTypeInAnyAssembly(name) ?? throw new Exception("type not found: " + name);
-        private static List<LogMessage> Errors() => Log.Messages.ToList().Where(m => m.type == LogMessageType.Error).ToList();
         private static bool InLovin(Pawn p) => p.CurJobDef == JobDefOf.Lovin || (p.CurJobDef?.defName.StartsWith("SRL_Lovin") ?? false);
         private static Gene_Hemogen Hemogen(Pawn p) => p.genes?.GetFirstGeneOfType<Gene_Hemogen>();
         private static float BloodLoss(Pawn p) => p.health.hediffSet.GetFirstHediffOfDef(HediffDefOf.BloodLoss)?.Severity ?? 0f;
@@ -232,7 +232,7 @@ namespace SRLTest
             foreach (Assembly asm in srl.assemblies.loadedAssemblies)
                 Log.Message(P + "assembly " + asm.GetName().Name + " " + asm.GetName().Version + " mvid=" + asm.ManifestModule.ModuleVersionId);
             DebugSettings.alwaysDoLovin = false;
-            runErrorBaseline = Errors().Count;
+            runLog = TestLogMark.ForErrors();
 
             noLibido = DefDatabase<GeneDef>.GetNamedSilentFail("RS_Libido_None");
             XenotypeDef charmweaver = DefDatabase<XenotypeDef>.GetNamedSilentFail("RS_Charmweaver");
@@ -241,7 +241,7 @@ namespace SRLTest
             bool loaded = ModsConfig.IsActive(SRLTestPrep.CharmweaversId) && ModsConfig.IsActive(SRLTestPrep.VefId);
             Outcome("mods-loaded", loaded && noLibido != null && charmweaver != null && forHemogen != null,
                 "Charmweavers and the framework active=" + loaded + "; RS_Libido_None=" + (noLibido != null) + ", RS_Charmweaver=" + (charmweaver != null)
-                + ", RS_LovinForHemogen=" + (forHemogen != null) + "; errors while loading: " + runErrorBaseline);
+                + ", RS_LovinForHemogen=" + (forHemogen != null) + "; errors while loading: " + TestLogMark.FromStart.ErrorsUntil(runLog).Count);
             if (noLibido == null || charmweaver == null || forHemogen == null) { Finish("Charmweavers' defs are missing"); return; }
             // Lovin' approaches of the scenario's own whose workers always throw (CharmweaversPatches).
             Def failingApproach = (Def)Activator.CreateInstance(approachType), failingInGroup = (Def)Activator.CreateInstance(approachType);
@@ -360,14 +360,14 @@ namespace SRLTest
                         foreach (Pawn p in pawns) p.mindState.canLovinTick = -1;
 
                         // A shared bed: no lovin', either way round.
-                        SRLLogMark mark = new SRLLogMark();
+                        TestLogMark mark = new TestLogMark();
                         int aJobs = JobsIn(a), bJobs = JobsIn(b);
                         Outcome("no-libido-shared-bed", aJobs == 0 && bJobs == 0,
                             a.LabelShort + " (no libido) got " + aJobs + " and " + b.LabelShort + " " + bJobs + " lovin' jobs in " + Calls + " calls each; "
                             + mark.Last(D, b.LabelShort + " shares a bed with " + a.LabelShort));
 
                         // Separate beds: the same rule, either way round.
-                        mark = new SRLLogMark();
+                        mark = new TestLogMark();
                         int hJobs = JobsIn(h), iJobs = JobsIn(i);
                         Outcome("no-libido-separate-beds", hJobs == 0 && iJobs == 0,
                             h.LabelShort + " (no libido) got " + hJobs + " and " + i.LabelShort + " " + iJobs + " lovin' jobs in " + Calls + " calls each; "
@@ -375,7 +375,7 @@ namespace SRLTest
 
                         // Group lovin': the lover with no libido doesn't join, which leaves g the only partner, so the two
                         // have lovin' as a pair.
-                        mark = new SRLLogMark();
+                        mark = new TestLogMark();
                         Job group = Enumerable.Range(0, Calls).Select(_ => GiveLovinJob(e, 100)).FirstOrDefault(x => x != null);
                         ModType("SameRoomLovin.SRL_Settings").GetField("groupChance", BindingFlags.Public | BindingFlags.Static).SetValue(null, 0);
                         List<Pawn> joined = group == null ? new List<Pawn>() : group.targetQueueA?.Count > 0 ? group.targetQueueA.Select(x => x.Pawn).ToList() : new List<Pawn> { group.targetA.Pawn };
@@ -419,7 +419,7 @@ namespace SRLTest
                                                              + e4.LabelShort + " " + orderedJob?.def.defName + " with " + string.Join("/", orderedPartners.Select(p => p.LabelShort))
                                                              + " (" + f4.LabelShort + "/" + g4.LabelShort + " expected), each with their own bed=" + orderedBedsRight);
                         if (!right) { Finish("lovin' for hemogen didn't start as expected"); return; }
-                        lovinMark = new SRLLogMark();
+                        lovinMark = new TestLogMark();
                         // The failing approach first, with a shorter lovin', so that its toil change and then its effect
                         // at the end of lovin' fail before lovin' for hemogen needs them.
                         CharmweaversPatches.fixedDuration = FailingBaseTicks;
@@ -504,9 +504,9 @@ namespace SRLTest
                             + f3.LabelShort + " " + f3ToilActions + " (the same expected: no feeding effect aimed at the starter); outcome message: " + e3Line);
                         // The failing approach failed first, in both places, and was turned off on its own: one warning
                         // each, and lovin' for hemogen still changed the toil and fed the charmweavers afterward.
-                        List<LogMessage> failingWarnings = lovinMark.Since().Where(m => m.type == LogMessageType.Warning && m.text.Contains(FailingName)).ToList();
-                        int toilWarnings = failingWarnings.Where(m => m.text.Contains("failed to change this mod's lovin' toil")).Sum(m => m.repeats);
-                        int effectWarnings = failingWarnings.Where(m => m.text.Contains("failed at the end of this mod's lovin'")).Sum(m => m.repeats);
+                        bool FailingWarning(LogMessage m) => m.type == LogMessageType.Warning && m.text.Contains(FailingName);
+                        int toilWarnings = lovinMark.Count(m => FailingWarning(m) && m.text.Contains("failed to change this mod's lovin' toil"));
+                        int effectWarnings = lovinMark.Count(m => FailingWarning(m) && m.text.Contains("failed at the end of this mod's lovin'"));
                         string eLine = lovinMark.Last(D, e.LabelShort + " gets lovin' with " + g.LabelShort + ": "), gLine = lovinMark.Last(D, g.LabelShort + " gets lovin' with " + e.LabelShort + ": ");
                         string FailingEffect(Pawn partner) => EffectPrefix + FailingLabel + " with " + partner.LabelShort;
                         const string FailedNow = " failed, so it's turned off", TurnedOff = " (turned off after it failed)";
@@ -514,7 +514,7 @@ namespace SRLTest
                                           || (gLine.Contains(FailingEffect(e) + FailedNow) && eLine.Contains(FailingEffect(g) + TurnedOff));
                         bool othersFed = c2Gain >= HemogenGainAtLeast && e2Gain >= HemogenGainAtLeast && e3Fed;
                         Type diagnostics = ModType("SameRoomLovin.SRL_Diagnostics");
-                        SRLLogMark reportMark = new SRLLogMark();
+                        TestLogMark reportMark = new TestLogMark();
                         diagnostics.GetMethod("Report", BindingFlags.Public | BindingFlags.Static).Invoke(null, null);
                         LogMessage report = reportMark.Since().LastOrDefault(m => m.text.StartsWith(D + "Diagnostic report"));
                         string hookLine = report?.text.Split('\n').FirstOrDefault(l => l.Contains("Vanilla Expanded Framework [" + SRLTestPrep.VefId + "]:"))?.Trim() ?? "(missing)";
@@ -530,8 +530,8 @@ namespace SRLTest
                         // comes from e4's call alone.
                         float e4Gain = Hemogen(e4).Value - e4HemogenBefore;
                         string e4Line = lovinMark.Last(D, e4.LabelShort + "'s group lovin' outcomes.");
-                        int groupEffectWarnings = lovinMark.Since().Where(m => m.type == LogMessageType.Warning && m.text.Contains(FailingInGroupName)
-                                                                               && m.text.Contains("failed at the end of this mod's lovin'")).Sum(m => m.repeats);
+                        int groupEffectWarnings = lovinMark.Count(m => m.type == LogMessageType.Warning && m.text.Contains(FailingInGroupName)
+                                                                               && m.text.Contains("failed at the end of this mod's lovin'"));
                         string sameCall = EffectPrefix + FailingInGroupLabel + " with " + f4.LabelShort + FailedNow + ", " + HemogenLabel + " with " + g4.LabelShort + ".";
                         Outcome("failing-approach-same-call", groupEffectWarnings == 1 && e4Line.EndsWith(sameCall) && e4Gain >= HemogenGainAtLeast && BloodLoss(g4) > 0f,
                             "in " + e4.LabelShort + "'s group, " + e4.LabelShort + "'s hemogen " + e4HemogenBefore.ToString("0.000") + " to " + Hemogen(e4).Value.ToString("0.000")
@@ -539,8 +539,8 @@ namespace SRLTest
                             + BloodLoss(g4).ToString("0.000") + "; warnings for " + FailingInGroupName + " at the end of lovin': " + groupEffectWarnings
                             + " (one expected); the outcome message should end \"" + sameCall + "\": " + e4Line);
                         CheckBrokenDurations();
-                        List<string> runErrors = Errors().Skip(runErrorBaseline).Select(m => m.text.Split('\n')[0]).ToList();
-                        Outcome("no-errors", runErrors.Count == 0, runErrors.Count + " error(s) logged during the run" + (runErrors.Count == 0 ? "" : ": " + string.Join(" | ", runErrors.Take(5))));
+                        TestErrors runErrors = runLog.Errors();
+                        Outcome("no-errors", runErrors.Count == 0, runErrors.Describe("logged during the run"));
                     }
                     Finish("all stages ran");
                     return;
@@ -567,7 +567,7 @@ namespace SRLTest
                                                 ?? throw new Exception("SRL_ModHooks." + name + " not found");
             LogMessage Report()
             {
-                SRLLogMark reportMark = new SRLLogMark();
+                TestLogMark reportMark = new TestLogMark();
                 ModType("SameRoomLovin.SRL_Diagnostics").GetMethod("Report", BindingFlags.Public | BindingFlags.Static).Invoke(null, null);
                 return reportMark.Since().LastOrDefault(m => m.text.StartsWith(D + "Diagnostic report"));
             }
@@ -577,7 +577,7 @@ namespace SRLTest
             failedToils.Clear();
             LogMessage reportBefore = Report();
             SetApproach(forHemogen, h, b);
-            SRLLogMark mark = new SRLLogMark();
+            TestLogMark mark = new TestLogMark();
             List<string> steps = new List<string>(), names = new List<string>();
             bool right = true;
             foreach (float bad in new[] { 0f, -1f, float.NaN, float.PositiveInfinity })
@@ -617,7 +617,7 @@ namespace SRLTest
             finished = true;
             stage = Stage.Done;
             quitRequested = true;
-            foreach (string err in Errors().Skip(runErrorBaseline).Take(5).Select(m => m.text.Split('\n')[0]))
+            foreach (string err in runLog.Errors().Lines.Take(5))
                 Log.Message(P + "error seen: " + err);
             testResults.Finish("charmweavers", reason == "all stages ran", reason);
         }

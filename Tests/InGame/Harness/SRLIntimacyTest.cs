@@ -126,7 +126,8 @@ namespace SRLTest
 
         private readonly bool active;
         private Stage stage = Stage.Start;
-        private int stageTick, runErrorBaseline, quitFrame;
+        private int stageTick, quitFrame;
+        private TestLogMark runLog = TestLogMark.FromStart;
         private bool finished, quitRequested;
         private float gainAmount;
         private string setupProblem;
@@ -143,7 +144,6 @@ namespace SRLTest
 
         private static int Now => Find.TickManager.TicksGame;
         private static Type ModType(string name) => GenTypes.GetTypeInAnyAssembly(name) ?? throw new Exception("type not found: " + name);
-        private static List<LogMessage> Errors() => Log.Messages.ToList().Where(m => m.type == LogMessageType.Error).ToList();
         private static List<LogMessage> DiagLines() => Log.Messages.ToList().Where(m => m.text.StartsWith(D)).ToList();
         private static string LastDiag(string contains) => DiagLines().LastOrDefault(m => m.text.Contains(contains))?.text ?? "(none)";
         private static bool InLovin(Pawn p) => p.CurJobDef == JobDefOf.Lovin || (p.CurJobDef?.defName.StartsWith("SRL_Lovin") ?? false);
@@ -247,11 +247,11 @@ namespace SRLTest
             DebugSettings.alwaysDoLovin = false;
 
             // Startup: Intimacy's removal of vanilla's JobGiver_DoLovin must have found it (this mod loaded after Intimacy).
-            List<string> patchErrors = Errors().Select(m => m.text.Split('\n')[0]).Where(t => t.Contains("JobGiver_DoLovin") || t.Contains("Patch operation")).ToList();
+            List<string> patchErrors = TestLogMark.FromStart.Errors().Lines.Where(t => t.Contains("JobGiver_DoLovin") || t.Contains("Patch operation")).ToList();
             Outcome("startup-no-patch-errors", patchErrors.Count == 0,
                 "load order " + (order.IndexOf("LovelyDovey.Sex.WithEuterpe") < order.IndexOf("githubcreaker.SameRoomLovin") ? "Intimacy before this mod" : "this mod before Intimacy")
                 + "; " + (patchErrors.Count == 0 ? "no patch errors" : string.Join(" | ", patchErrors)));
-            runErrorBaseline = Errors().Count;
+            runLog = TestLogMark.ForErrors();
 
             List<string> givers = new List<string>();
             void Walk(ThinkNode node)
@@ -469,8 +469,8 @@ namespace SRLTest
                             (missing.Count == 0 ? "each outcome line reports the Intimacy need change and Intimacy's pregnancy roll" : string.Join(" | ", missing))
                             + "; e.g. " + LastDiag(lines[2].line) + " || " + LastDiag(lines[4].line));
                         CheckFailingChecksClass();
-                        List<string> runErrors = Errors().Skip(runErrorBaseline).Select(m => m.text.Split('\n')[0]).ToList();
-                        Outcome("no-errors", runErrors.Count == 0, runErrors.Count + " error(s) logged during the run" + (runErrors.Count == 0 ? "" : ": " + string.Join(" | ", runErrors.Take(5))));
+                        TestErrors runErrors = runLog.Errors();
+                        Outcome("no-errors", runErrors.Count == 0, runErrors.Describe("logged during the run"));
                     }
                     Finish("all stages ran");
                     return;
@@ -502,7 +502,7 @@ namespace SRLTest
             float first = -1f, second = -1f;
             bool readOff = false, hookOff = false;
             int gainsBefore = IntimacyWatch.Of("TryGainIntimacy", a, "srl").Count;
-            SRLLogMark mark = new SRLLogMark();
+            TestLogMark mark = new TestLogMark();
             gainField.SetValue(null, throwingField);
             hook.SetValue(null, throwingGain);
             try
@@ -542,7 +542,7 @@ namespace SRLTest
             finished = true;
             stage = Stage.Done;
             quitRequested = true;
-            foreach (string err in Errors().Skip(runErrorBaseline).Take(5).Select(m => m.text.Split('\n')[0]))
+            foreach (string err in runLog.Errors().Lines.Take(5))
                 Log.Message(P + "error seen: " + err);
             testResults.Finish("intimacy", reason == "all stages ran", reason);
         }

@@ -31,7 +31,8 @@ namespace SRLTest
         private enum Stage { Start, Wait, Done }
 
         private Stage stage = Stage.Start;
-        private int stageTick, quitFrame, runErrorBaseline;
+        private int stageTick, quitFrame;
+        private TestLogMark runLog = TestLogMark.FromStart;
         private bool quitRequested, finished;
         private readonly TestOutcomes testResults = new(P);
         // Read by the stand-in patch.
@@ -52,8 +53,6 @@ namespace SRLTest
         private static FieldInfo Setting(string name) => ModType("SameRoomLovin.SRL_Settings").GetField(name, BindingFlags.Public | BindingFlags.Static) ?? throw new Exception("setting not found: " + name);
 
         private static int Now => Find.TickManager.TicksGame;
-
-        private static int ErrorCount() => Log.Messages.Count(m => m.type == LogMessageType.Error);
 
         // The stand-in patch: the pawn's intervals with b and c, either way round, where vanilla gives a chance at all.
         public static void MtbPostfix(Pawn pawn, Pawn partner, ref float __result)
@@ -115,7 +114,7 @@ namespace SRLTest
                 List<Pawn> notInBed = pawns.Where(p => p.CurrentBed() == null).ToList();
                 if (notInBed.Count > 0) { Finish("pawns didn't lie down: " + string.Join(", ", notInBed.Select(p => p.LabelShort + "=" + p.CurJobDef?.defName))); return; }
                 if (!CheckAll()) return;
-                int runErrors = ErrorCount() - runErrorBaseline;
+                int runErrors = runLog.ErrorCount;
                 Outcome("no-errors", runErrors == 0, runErrors + " error(s) logged during the run");
                 Finish("all stages ran");
             }
@@ -128,7 +127,7 @@ namespace SRLTest
         {
             Map map = Find.CurrentMap;
             DebugSettings.alwaysDoLovin = false;
-            runErrorBaseline = ErrorCount();
+            runLog = TestLogMark.ForErrors();
             if ((bool)Setting("diagnosticLogging").GetValue(null)) { Finish("diagnostic logging is on; this scenario turns it on only for its log checks"); return; }
 
             new Harmony("srltest.chance").Patch(AccessTools.Method(typeof(LovePartnerRelationUtility), "GetLovinMtbHours", new[] { typeof(Pawn), typeof(Pawn) }),
@@ -330,7 +329,7 @@ namespace SRLTest
             bool ok = true;
             void Step(string what, Func<string, bool> expected, bool expectLogged)
             {
-                SRLLogMark mark = new SRLLogMark();
+                TestLogMark mark = new TestLogMark();
                 mtbHours(a);
                 int lines = mark.Count(m => m.text.StartsWith(D + prefix, StringComparison.Ordinal));
                 string last = mark.Last(D, prefix);
@@ -364,7 +363,7 @@ namespace SRLTest
             finished = true;
             stage = Stage.Done;
             quitRequested = true;
-            foreach (string e in Log.Messages.ToList().Where(m => m.type == LogMessageType.Error).Skip(runErrorBaseline).Take(5).Select(m => m.text.Split('\n')[0]))
+            foreach (string e in runLog.Errors().Lines.Take(5))
                 Log.Message(P + "error seen: " + e);
             testResults.Finish("chance", reason == "all stages ran", reason);
         }

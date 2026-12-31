@@ -78,7 +78,8 @@ namespace SRLTest
         private readonly bool active, wide;
         private readonly string scenario;
         private Stage stage = Stage.Start;
-        private int stageTick, runErrorBaseline, quitFrame;
+        private int stageTick, quitFrame;
+        private TestLogMark runLog = TestLogMark.FromStart;
         private bool finished, quitRequested;
         private readonly TestOutcomes testResults = new(P);
         private readonly List<Pawn> pawns = new List<Pawn>();
@@ -96,7 +97,6 @@ namespace SRLTest
 
         private static int Now => Find.TickManager.TicksGame;
         private static Type ModType(string name) => GenTypes.GetTypeInAnyAssembly(name) ?? throw new Exception("type not found: " + name);
-        private static List<LogMessage> Errors() => Log.Messages.ToList().Where(m => m.type == LogMessageType.Error).ToList();
         private static bool InLovin(Pawn p) => p.CurJobDef == JobDefOf.Lovin || (p.CurJobDef?.defName.StartsWith("SRL_Lovin") ?? false);
         private static bool Remembers(Pawn p, Pawn other) =>
             p.needs?.mood?.thoughts?.memories?.Memories.Any(m => m.def == ThoughtDefOf.GotSomeLovin && m.otherPawn == other) ?? false;
@@ -127,7 +127,7 @@ namespace SRLTest
             pawn.LabelShort + " got " + string.Join(", ", jobs.GroupBy(JobText).Select(x => x.Count() + "x " + x.Key)) + " in " + jobs.Count + " calls";
 
         // How many times a diagnostic line starting with text was logged since the mark.
-        private static int Logged(SRLLogMark mark, string text) => mark.Count(m => m.text.StartsWith(D + text, StringComparison.Ordinal));
+        private static int Logged(TestLogMark mark, string text) => mark.Count(m => m.text.StartsWith(D + text, StringComparison.Ordinal));
 
         // The line about the bed in the hooks part of the diagnostic report.
         private static string ReportLine() =>
@@ -210,9 +210,9 @@ namespace SRLTest
             Log.Message(P + "running mods: " + string.Join(", ", LoadedModManager.RunningModsListForReading.Select(m => m.PackageIdPlayerFacing)));
             DebugSettings.alwaysDoLovin = false;
 
-            List<string> startupErrors = Errors().Select(m => m.text.Split('\n')[0]).ToList();
-            Outcome("startup-no-errors", startupErrors.Count == 0, startupErrors.Count + " error(s) before the test" + (startupErrors.Count == 0 ? "" : ": " + string.Join(" | ", startupErrors.Take(5))));
-            runErrorBaseline = Errors().Count;
+            TestErrors startupErrors = TestLogMark.FromStart.Errors();
+            Outcome("startup-no-errors", startupErrors.Count == 0, startupErrors.Describe("before the test"));
+            runLog = TestLogMark.ForErrors();
             if (!checkRegistered)
             {
                 ModType("SameRoomLovin.SameRoomLovinAPI").GetMethod("AddPartnerCheck", BindingFlags.Public | BindingFlags.Static)
@@ -311,8 +311,8 @@ namespace SRLTest
                         + b.LabelShort + " nobody)");
                     Outcome("group-of-three", Remembers(g, h) && Remembers(g, i) && Remembers(h, g) && Remembers(h, i) && Remembers(i, g) && Remembers(i, h),
                         RememberedList(g) + ", " + RememberedList(h) + ", " + RememberedList(i) + " (expected each the other two)");
-                    List<string> runErrors = Errors().Skip(runErrorBaseline).Select(m => m.text.Split('\n')[0]).ToList();
-                    Outcome("no-errors", runErrors.Count == 0, runErrors.Count + " error(s) logged during the run" + (runErrors.Count == 0 ? "" : ": " + string.Join(" | ", runErrors.Take(5))));
+                    TestErrors runErrors = runLog.Errors();
+                    Outcome("no-errors", runErrors.Count == 0, runErrors.Describe("logged during the run"));
                     Finish("all stages ran");
                     return;
             }
@@ -376,7 +376,7 @@ namespace SRLTest
                 + "); the jobs given " + (Vanillas(jobs) ? "are" : "are not all") + " vanilla's own";
 
             // The first lover vanilla's job giver would decide about is on cooldown.
-            SRLLogMark mark = new SRLLogMark();
+            TestLogMark mark = new TestLogMark();
             b.mindState.canLovinTick = Held();
             GiverPatch.Reset();
             List<Job> jobs = Ask(a);
@@ -386,7 +386,7 @@ namespace SRLTest
             b.mindState.canLovinTick = -1;
 
             // The extra sleeper starts, and the lover on the first spot is on cooldown.
-            mark = new SRLLogMark();
+            mark = new TestLogMark();
             a.mindState.canLovinTick = Held();
             GiverPatch.Reset();
             jobs = Ask(c);
@@ -424,7 +424,7 @@ namespace SRLTest
             // over: one lover could then be left out, or chosen 100 times in a row, past the 99 repeats the game counts of
             // a log line. So the game's debug setting for always lovin' is on while A asks, and vanilla gives every pair the
             // same chance. The chance scenario checks the weighted choice.
-            mark = new SRLLogMark();
+            mark = new TestLogMark();
             GiverPatch.Reset();
             GiverPatch.vetoStarter = a;
             jobs = new List<Job>();
@@ -444,7 +444,7 @@ namespace SRLTest
                 + c.LabelShort + " " + withC + "x (expected no jobs, each partner chosen at least once, and vanilla's job giver deciding about the one chosen)");
 
             // The same, with the first lover ruled out by a partner check: the partner is always C.
-            mark = new SRLLogMark();
+            mark = new TestLogMark();
             ruled.Add((a, b));
             GiverPatch.Reset();
             jobs = Ask(a);
@@ -455,7 +455,7 @@ namespace SRLTest
             GiverPatch.vetoStarter = null;
 
             // The first lover is ruled out, and the patch stops vanilla's job with the partner this mod chose.
-            mark = new SRLLogMark();
+            mark = new TestLogMark();
             GiverPatch.Reset();
             GiverPatch.vetoTarget = c;
             jobs = Ask(a);
@@ -465,7 +465,7 @@ namespace SRLTest
                 + "; logged " + withC + "x that it gives no job with " + c.LabelShort);
 
             // The same, with another mod's patch on the bed's list that rebuilds it in claim order.
-            mark = new SRLLogMark();
+            mark = new TestLogMark();
             GiverPatch.Reset();
             GiverPatch.claimOrder = true;
             jobs = Ask(a);
@@ -478,7 +478,7 @@ namespace SRLTest
 
             // While vanilla's job giver is asked about A, the patch asks this mod about G in the other bed, where H is
             // ruled out for G, and stops vanilla's job with I.
-            mark = new SRLLogMark();
+            mark = new TestLogMark();
             ruled.Add((g, h));
             GiverPatch.Reset();
             GiverPatch.vetoTarget = i;
@@ -496,7 +496,7 @@ namespace SRLTest
                 + "; logged " + nestedNoJob + "x that it gives " + g.LabelShort + " no job with " + i.LabelShort);
 
             // The first lover is ruled out, and the patch gives a job with that lover in place of vanilla's.
-            mark = new SRLLogMark();
+            mark = new TestLogMark();
             GiverPatch.Reset();
             GiverPatch.giveWith = b;
             jobs = Ask(a);
@@ -519,7 +519,7 @@ namespace SRLTest
             List<Job> Ask(Pawn pawn) => Enumerable.Range(0, Calls).Select(_ => GiveLovinJob(pawn)).ToList();
 
             // The first lover vanilla's job giver decides about is on cooldown.
-            SRLLogMark mark = new SRLLogMark();
+            TestLogMark mark = new TestLogMark();
             b.mindState.canLovinTick = Held();
             List<Job> jobs = Ask(a);
             int logged = Logged(mark, a.LabelShort + " shares a bed with " + c.LabelShort + ", but vanilla's lovin' job giver decides about " + b.LabelShort + ", the first of "
@@ -529,7 +529,7 @@ namespace SRLTest
             b.mindState.canLovinTick = -1;
 
             // The pawn on the third spot starts, and the lover on the first spot is on cooldown.
-            mark = new SRLLogMark();
+            mark = new TestLogMark();
             a.mindState.canLovinTick = Held();
             jobs = Ask(c);
             logged = Logged(mark, c.LabelShort + " shares a bed with " + b.LabelShort + ", but vanilla's lovin' job giver decides about " + a.LabelShort + ", the first of "
@@ -539,7 +539,7 @@ namespace SRLTest
             a.mindState.canLovinTick = -1;
 
             // A partner check rules out the first lover, and vanilla gives its job with that lover.
-            mark = new SRLLogMark();
+            mark = new TestLogMark();
             ruled.Add((a, b));
             jobs = Ask(a);
             logged = Logged(mark, a.LabelShort + " shares a bed with " + c.LabelShort + ", and vanilla's lovin' job giver gives its lovin' job with " + b.LabelShort + ", another of "
@@ -555,7 +555,7 @@ namespace SRLTest
             finished = true;
             stage = Stage.Done;
             quitRequested = true;
-            foreach (string err in Errors().Skip(runErrorBaseline).Take(5).Select(m => m.text.Split('\n')[0]))
+            foreach (string err in runLog.Errors().Lines.Take(5))
                 Log.Message(P + "error seen: " + err);
             testResults.Finish(scenario, reason == "all stages ran", reason);
         }

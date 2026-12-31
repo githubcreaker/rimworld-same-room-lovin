@@ -28,7 +28,8 @@ namespace SRLTest
 
         private readonly bool active;
         private Stage stage = Stage.Start;
-        private int stageTick, runErrorBaseline, quitFrame;
+        private int stageTick, quitFrame;
+        private TestLogMark runLog = TestLogMark.FromStart;
         private bool finished, quitRequested;
         private readonly TestOutcomes testResults = new(P);
         private readonly List<Pawn> pawns = new List<Pawn>();
@@ -43,7 +44,6 @@ namespace SRLTest
         private static int Now => Find.TickManager.TicksGame;
         private static Type ModType(string name) => GenTypes.GetTypeInAnyAssembly(name) ?? throw new Exception("type not found: " + name);
         private static Type Wbr(string name) => ModType("BetterRomance." + name);
-        private static List<LogMessage> Errors() => Log.Messages.ToList().Where(m => m.type == LogMessageType.Error).ToList();
         private static List<LogMessage> DiagLines() => Log.Messages.ToList().Where(m => m.text.StartsWith(D)).ToList();
         private static string LastDiag(string contains) => DiagLines().LastOrDefault(m => m.text.Contains(contains))?.text ?? "(none)";
         private static bool InLovin(Pawn p) => p.CurJobDef == JobDefOf.Lovin || (p.CurJobDef?.defName.StartsWith("SRL_Lovin") ?? false);
@@ -164,9 +164,9 @@ namespace SRLTest
             DebugSettings.alwaysDoLovin = false;
 
             // Way Better Romance's newest build is for 1.6; on 1.7 it must load and patch without errors.
-            List<string> startupErrors = Errors().Select(m => m.text.Split('\n')[0]).ToList();
-            Outcome("startup-no-errors", startupErrors.Count == 0, startupErrors.Count + " error(s) before the test" + (startupErrors.Count == 0 ? "" : ": " + string.Join(" | ", startupErrors.Take(5))));
-            runErrorBaseline = Errors().Count;
+            TestErrors startupErrors = TestLogMark.FromStart.Errors();
+            Outcome("startup-no-errors", startupErrors.Count == 0, startupErrors.Describe("before the test"));
+            runLog = TestLogMark.ForErrors();
 
             (MethodBase method, string kind, string label)[] patches =
             {
@@ -341,8 +341,8 @@ namespace SRLTest
                         Pawn[] lovers = { a, b, c, d, g, h, j };
                         Outcome("cooldown-set", lovers.All(p => p.mindState.canLovinTick > Now),
                             string.Join(", ", pawns.Select(p => p.LabelShort + " " + (p.mindState.canLovinTick - Now) + " ticks")) + "; " + LastDiag(D + c.LabelShort + " gets lovin' with " + d.LabelShort));
-                        List<string> runErrors = Errors().Skip(runErrorBaseline).Select(m => m.text.Split('\n')[0]).ToList();
-                        Outcome("no-errors", runErrors.Count == 0, runErrors.Count + " error(s) logged during the run" + (runErrors.Count == 0 ? "" : ": " + string.Join(" | ", runErrors.Take(5))));
+                        TestErrors runErrors = runLog.Errors();
+                        Outcome("no-errors", runErrors.Count == 0, runErrors.Describe("logged during the run"));
                     }
                     Finish("all stages ran");
                     return;
@@ -355,7 +355,7 @@ namespace SRLTest
             finished = true;
             stage = Stage.Done;
             quitRequested = true;
-            foreach (string err in Errors().Skip(runErrorBaseline).Take(5).Select(m => m.text.Split('\n')[0]))
+            foreach (string err in runLog.Errors().Lines.Take(5))
                 Log.Message(P + "error seen: " + err);
             testResults.Finish("wbr", reason == "all stages ran", reason);
         }

@@ -21,8 +21,10 @@ namespace SRLTest
         private enum Stage { Start, Eligibility, SuspendSetup, SuspendRunning, SuspendAfter, GroupSetup, GroupRunning, GroupSaving, GroupLoading, GroupAfterLoad, GroupAfterLeave, Done }
 
         private static Stage stage = Stage.Start;
-        private static int stageTick, quitFrame, runErrorBaseline, suspendErrorBaseline;
-        private static SRLLogMark beforeSave;
+        private static int stageTick, quitFrame;
+        private static TestLogMark runLog = TestLogMark.FromStart;
+        private static TestLogMark suspendLog;
+        private static TestLogMark beforeSave;
         private static bool quitRequested, finished;
         private static readonly TestOutcomes testResults = new(P);
         private static readonly List<Pawn> stagePawns = new List<Pawn>();
@@ -57,8 +59,6 @@ namespace SRLTest
         }
 
         // ---------- helpers ----------
-
-        private static int ErrorCount() => Log.Messages.Count(m => m.type == LogMessageType.Error);
 
         private static void Outcome(string test, bool pass, string detail) => testResults.Record(test, pass, detail);
 
@@ -184,14 +184,14 @@ namespace SRLTest
                 else if (stage == Stage.GroupSaving)
                 {
                     // Save now, load on a later frame: LoadGame disposes the current game at once, so a queued save would see it torn down.
-                    beforeSave = new SRLLogMark();
+                    beforeSave = new TestLogMark();
                     GameDataSaveLoader.SaveGame(SaveName);
                     NextStage(Stage.GroupLoading);
                     return;
                 }
                 else if (stage == Stage.GroupLoading)
                 {
-                    Log.Message(P + "saved '" + SaveName + "' mid-group-lovin'; reloading it (errors so far: " + ErrorCount() + ")");
+                    Log.Message(P + "saved '" + SaveName + "' mid-group-lovin'; reloading it (errors so far: " + TestLogMark.FromStart.ErrorCount + ")");
                     gameBeforeReload = Current.Game;
                     stage = Stage.GroupAfterLoad;
                     GameDataSaveLoader.LoadGame(SaveName);
@@ -223,8 +223,8 @@ namespace SRLTest
             }
             DebugSettings.alwaysDoLovin = false;
             Find.Storyteller.difficulty.noBabiesOrChildren = false;
-            runErrorBaseline = ErrorCount();
-            Log.Message(P + "biotech=" + ModsConfig.BiotechActive + " anomaly=" + ModsConfig.AnomalyActive + " errorsBeforeRun=" + runErrorBaseline);
+            runLog = TestLogMark.ForErrors();
+            Log.Message(P + "biotech=" + ModsConfig.BiotechActive + " anomaly=" + ModsConfig.AnomalyActive + " errorsBeforeRun=" + TestLogMark.FromStart.ErrorsUntil(runLog).Count);
 
             TestCooldownFactor(map);
             TestVanillaCooldown(map);
@@ -303,14 +303,14 @@ namespace SRLTest
             Outcome("cooldown-fallback-missing", missing == copy7, "with no vanilla method: " + missing + " (copy gives " + copy7 + ")");
 
             // Fallback when the method throws: the copy's value, and vanilla's is not tried again.
-            int warningsBefore = Log.Messages.Count(m => m.type == LogMessageType.Warning && m.text.Contains("Vanilla's lovin' cooldown failed"));
+            TestLogMark before = new();
             field.SetValue(null, new Func<Pawn, int>(_ => throw new InvalidOperationException("simulated game change")));
             int thrown = Seeded(7, () => (int)pub.Invoke(null, new object[] { q }));
             bool cleared = field.GetValue(null) == null;
-            int warningsAfter = Log.Messages.Count(m => m.type == LogMessageType.Warning && m.text.Contains("Vanilla's lovin' cooldown failed"));
+            int warnings = before.Count(m => m.type == LogMessageType.Warning && m.text.Contains("Vanilla's lovin' cooldown failed"));
             field.SetValue(null, original);
-            Outcome("cooldown-fallback-throws", thrown == copy7 && cleared && warningsAfter == warningsBefore + 1,
-                "after a throwing vanilla method: " + thrown + " (copy gives " + copy7 + "), vanilla cleared=" + cleared + ", warnings logged=" + (warningsAfter - warningsBefore));
+            Outcome("cooldown-fallback-throws", thrown == copy7 && cleared && warnings == 1,
+                "after a throwing vanilla method: " + thrown + " (copy gives " + copy7 + "), vanilla cleared=" + cleared + ", warnings logged=" + warnings);
             foreach (Pawn p in pawns) if (!p.Destroyed) p.Destroy(DestroyMode.Vanish);
             foreach (Pawn p in pawns) stagePawns.Remove(p);
         }
@@ -446,8 +446,8 @@ namespace SRLTest
                         Release(stagePawns);
                         Pawn x = stagePawns[0];
                         Job job = GiveLovinJob(x, 0);
-                        if (job == null) { Outcome("bug2-suspend", false, "the giver offered no lovin' job (in bed: " + string.Join(", ", stagePawns.Select(p => p.LabelShort + "=" + (p.CurrentBed() != null))) + ")"); suspendErrorBaseline = ErrorCount(); NextStage(Stage.SuspendAfter); return; }
-                        suspendErrorBaseline = ErrorCount();
+                        if (job == null) { Outcome("bug2-suspend", false, "the giver offered no lovin' job (in bed: " + string.Join(", ", stagePawns.Select(p => p.LabelShort + "=" + (p.CurrentBed() != null))) + ")"); suspendLog = TestLogMark.ForErrors(); NextStage(Stage.SuspendAfter); return; }
+                        suspendLog = TestLogMark.ForErrors();
                         x.jobs.StartJob(job, JobCondition.InterruptForced);
                     }
                     NextStage(Stage.SuspendRunning);
@@ -469,7 +469,7 @@ namespace SRLTest
                 case Stage.SuspendAfter:
                     if (t < 300) return;
                     {
-                        int errors = ErrorCount() - suspendErrorBaseline;
+                        int errors = suspendLog.ErrorCount;
                         Outcome("bug2-suspend-aftermath", errors == 0, errors + " error(s) in the 300 ticks after vomiting; partner now " + stagePawns[1].CurJobDef?.defName);
                     }
                     ClearStagePawns();
@@ -532,7 +532,7 @@ namespace SRLTest
                     {
                         Pawn g = FindPawn(groupStarterId);
                         List<Pawn> partners = groupPartnerIds.Select(FindPawn).ToList();
-                        int loadErrors = beforeSave.Count(m => m.type == LogMessageType.Error);
+                        int loadErrors = beforeSave.ErrorCount;
                         int preceptWarnings = beforeSave.Count(m => m.type == LogMessageType.Warning
                             && (m.text.Contains("xml node name: sourcePrecept") || m.text.Contains("Could not resolve reference to object with loadID Precept_")));
                         if (g == null || partners.Any(p => p == null)) { Finish("test pawns not found after reload"); return; }
@@ -582,7 +582,7 @@ namespace SRLTest
                         bool stayersSkipDeparted = stayers.All(p => !departed.Any(LovinMemoryPartners(p).Contains));
                         Outcome("departed-count-for-nobody", departedGetNothing && stayersSkipDeparted,
                             "departed: " + string.Join("; ", departed.Select(Memories)) + " (expected nothing); stayers: " + string.Join("; ", stayers.Select(Memories)) + " (expected no departed partner)");
-                        int runErrors = ErrorCount() - runErrorBaseline;
+                        int runErrors = runLog.ErrorCount;
                         Outcome("no-errors", runErrors == 0, runErrors + " error(s) logged during the whole run");
                     }
                     Finish("all stages ran");
@@ -596,7 +596,7 @@ namespace SRLTest
             finished = true;
             stage = Stage.Done;
             quitRequested = true;
-            List<string> errors = Log.Messages.Where(m => m.type == LogMessageType.Error).Skip(runErrorBaseline).Take(5).Select(m => m.text.Split('\n')[0]).ToList();
+            List<string> errors = runLog.Errors().Lines.Take(5).ToList();
             foreach (string e in errors)
                 Log.Message(P + "error seen: " + e);
             testResults.Finish("fixes", reason == "all stages ran", reason, TestOutcomes.SkipTotals.Included);

@@ -42,7 +42,8 @@ namespace SRLTest
         private enum Stage { Start, Wait, Running, Done }
 
         private Stage stage = Stage.Start;
-        private int stageTick, runErrorBaseline, quitFrame;
+        private int stageTick, quitFrame;
+        private TestLogMark runLog = TestLogMark.FromStart;
         private bool finished, quitRequested;
         private readonly TestOutcomes testResults = new(P);
         private readonly List<Pawn> pawns = new List<Pawn>();
@@ -53,7 +54,7 @@ namespace SRLTest
         private Def forPleasure, conception;
         private ThoughtDef perfectLovin, perfectBody;
         private float pleasurePlain, conceptionPlain;
-        private SRLLogMark lovinMark;
+        private TestLogMark lovinMark;
         // The Intimacy scenario: p1 and p2 are set to psychic conception too, and p1 carries this contraceptive.
         private Thing contraceptive;
         private readonly bool active, intimacy;
@@ -69,7 +70,6 @@ namespace SRLTest
 
         private static int Now => Find.TickManager.TicksGame;
         private static Type ModType(string name) => GenTypes.GetTypeInAnyAssembly(name) ?? throw new Exception("type not found: " + name);
-        private static List<LogMessage> Errors() => Log.Messages.ToList().Where(m => m.type == LogMessageType.Error).ToList();
         private static bool InLovin(Pawn p) => p.CurJobDef == JobDefOf.Lovin || (p.CurJobDef?.defName.StartsWith("SRL_Lovin") ?? false);
         private Pawn[] Lovers => new[] { p1, p2, q1, q2, g1, g2, g3, r1, r2 };
 
@@ -194,7 +194,7 @@ namespace SRLTest
             foreach (Assembly asm in srl.assemblies.loadedAssemblies)
                 Log.Message(P + "assembly " + asm.GetName().Name + " " + asm.GetName().Version + " mvid=" + asm.ManifestModule.ModuleVersionId);
             DebugSettings.alwaysDoLovin = false;
-            runErrorBaseline = Errors().Count;
+            runLog = TestLogMark.ForErrors();
 
             Type approachType = GenTypes.GetTypeInAnyAssembly("VEF.Pawns.PregnancyApproachDef");
             forPleasure = approachType == null ? null : GenDefDatabase.GetDefSilentFail(approachType, "VRE_LovinForPleasure");
@@ -209,7 +209,7 @@ namespace SRLTest
             Outcome("mods-loaded", loaded && defsFound,
                 "Highmate and the framework active" + (intimacy ? ", with Intimacy" : ", without Intimacy") + "=" + loaded + "; VRE_LovinForPleasure=" + (forPleasure != null) + ", VRE_PsychicConception=" + (conception != null)
                 + ", genes VRE_Libido_VeryHigh=" + (highLibido != null) + ", PsychicBonding=" + (bonding != null) + ", VRE_PerfectBody=" + (perfect != null)
-                + ", memories VRE_GotSomeLovin=" + (perfectLovin != null) + ", VRE_WhatAPerfectBody=" + (perfectBody != null) + "; errors while loading: " + runErrorBaseline);
+                + ", memories VRE_GotSomeLovin=" + (perfectLovin != null) + ", VRE_WhatAPerfectBody=" + (perfectBody != null) + "; errors while loading: " + TestLogMark.FromStart.ErrorsUntil(runLog).Count);
             if (!defsFound) { Finish("Highmate's defs are missing"); return; }
             HighmatePatches.Apply();
 
@@ -317,7 +317,7 @@ namespace SRLTest
                                                      + g1.LabelShort + " " + groupJob?.def.defName + " with " + string.Join("/", groupPartners.Select(p => p.LabelShort)) + "; "
                                                      + r2.LabelShort + " " + perfectJob?.def.defName + " with " + perfectJob?.targetA.Thing?.LabelShort);
                         if (!right) { Finish("lovin' didn't start as expected"); return; }
-                        lovinMark = new SRLLogMark();
+                        lovinMark = new TestLogMark();
                         HighmatePatches.fixedDuration = BaseTicks;
                         p1.jobs.StartJob(pleasureJob, JobCondition.InterruptForced);
                         q1.jobs.StartJob(conceptionJob, JobCondition.InterruptForced);
@@ -391,8 +391,8 @@ namespace SRLTest
                         List<string> without = pairs.Where(x => Memories(x.who, ThoughtDefOf.GotSomeLovin, x.with) < 1).Select(x => x.who.LabelShort + " about " + x.with.LabelShort).ToList();
                         Outcome("lovin-memories", without.Count == 0, without.Count == 0 ? "every other lover has the lovin' memory about each partner" : "no lovin' memory: " + string.Join(", ", without));
 
-                        List<string> runErrors = Errors().Skip(runErrorBaseline).Select(m => m.text.Split('\n')[0]).ToList();
-                        Outcome("no-errors", runErrors.Count == 0, runErrors.Count + " error(s) logged during the run" + (runErrors.Count == 0 ? "" : ": " + string.Join(" | ", runErrors.Take(5))));
+                        TestErrors runErrors = runLog.Errors();
+                        Outcome("no-errors", runErrors.Count == 0, runErrors.Describe("logged during the run"));
                     }
                     Finish("all stages ran");
                     return;
@@ -415,7 +415,7 @@ namespace SRLTest
             Outcome("jobs-given", right, p1.LabelShort + " " + protectedJob?.def.defName + " with " + protectedJob?.targetA.Thing?.LabelShort + "; "
                                          + q1.LabelShort + " " + scaledJob?.def.defName + " with " + scaledJob?.targetA.Thing?.LabelShort);
             if (!right) { Finish("lovin' didn't start as expected"); return false; }
-            lovinMark = new SRLLogMark();
+            lovinMark = new TestLogMark();
             p1.jobs.StartJob(protectedJob, JobCondition.InterruptForced);
             q1.jobs.StartJob(scaledJob, JobCondition.InterruptForced);
             return true;
@@ -456,8 +456,8 @@ namespace SRLTest
                 + (rolls.Count == 0 ? "none logged" : string.Join(", ", rolls.Select(x => x.ToString("0.000")))) + " (one of " + IntimacyRoll.ToString("0.000")
                 + " expected, with its setting at " + IntimacyMultiplier.ToStringPercent() + "); both outcome messages should leave pregnancy to Intimacy: " + q1Line + " | " + q2Line);
 
-            List<string> runErrors = Errors().Skip(runErrorBaseline).Select(m => m.text.Split('\n')[0]).ToList();
-            Outcome("no-errors", runErrors.Count == 0, runErrors.Count + " error(s) logged during the run" + (runErrors.Count == 0 ? "" : ": " + string.Join(" | ", runErrors.Take(5))));
+            TestErrors runErrors = runLog.Errors();
+            Outcome("no-errors", runErrors.Count == 0, runErrors.Describe("logged during the run"));
         }
 
         private void Finish(string reason)
@@ -466,7 +466,7 @@ namespace SRLTest
             finished = true;
             stage = Stage.Done;
             quitRequested = true;
-            foreach (string err in Errors().Skip(runErrorBaseline).Take(5).Select(m => m.text.Split('\n')[0]))
+            foreach (string err in runLog.Errors().Lines.Take(5))
                 Log.Message(P + "error seen: " + err);
             testResults.Finish(ScenarioName, reason == "all stages ran", reason);
         }

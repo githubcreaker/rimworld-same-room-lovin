@@ -79,7 +79,7 @@ namespace SRLTest
         private static int stageTick, quitFrame;
         private static bool finished, quitRequested;
         private static readonly TestOutcomes testResults = new(P);
-        private static SRLLogMark runMark, stageMark;
+        private static TestLogMark runMark, stageMark;
         private static Pawn s, w1, w2, l, startPartner;
         private static List<Pawn> groupMembers;
         // Whether group outcomes turned to everyone while S, W1 and W2 were in the lovers-only group.
@@ -120,7 +120,7 @@ namespace SRLTest
         {
             stage = st;
             stageTick = Now;
-            stageMark = new SRLLogMark();
+            stageMark = new TestLogMark();
         }
 
         // Replaces the ideoligion's physical love precept. `replacing` keeps the game from adding a default in its place.
@@ -323,7 +323,7 @@ namespace SRLTest
             foreach (Assembly asm in mcp.assemblies.loadedAssemblies)
                 Log.Message(P + "assembly " + asm.GetName().Name + " " + asm.GetName().Version + " mvid=" + asm.ManifestModule.ModuleVersionId);
             DebugSettings.alwaysDoLovin = false;
-            runMark = new SRLLogMark();
+            runMark = new TestLogMark();
             ideoS = Faction.OfPlayer.ideos?.PrimaryIdeo;
             ideoL = Find.IdeoManager.IdeosListForReading.FirstOrDefault(i => i != ideoS);
             if (ideoS == null || ideoL == null) { Finish("the colony needs an ideoligion and the world another: " + (ideoS?.name ?? "none") + ", " + (ideoL?.name ?? "none")); return; }
@@ -727,7 +727,7 @@ namespace SRLTest
             stage = Stage.Done;
             quitRequested = true;
             bool sawError = false;
-            foreach (string e in (runMark?.Since() ?? new List<LogMessage>()).Where(m => m.type == LogMessageType.Error).Take(5).Select(m => m.text.Split('\n')[0]))
+            foreach (string e in runMark?.Errors().Lines.Take(5) ?? Enumerable.Empty<string>())
             {
                 sawError = true;
                 Log.Message(P + "error seen: " + e);

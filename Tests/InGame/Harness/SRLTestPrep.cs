@@ -8,31 +8,6 @@ using Verse;
 
 namespace SRLTest
 {
-    // A place in the game's log, to find what was logged after it, so that a check can't be met by an older message
-    // with the same text. Log.Messages keeps only the last 1000 entries and folds a message identical to the one before
-    // it into that entry (repeats + 1), so the mark holds each entry with its count: a message logged since is an entry
-    // the mark doesn't hold, or one repeated since.
-    public sealed class SRLLogMark
-    {
-        private readonly Dictionary<LogMessage, int> seen = new Dictionary<LogMessage, int>(ReferenceEqualityComparer.Instance);
-
-        public SRLLogMark()
-        {
-            foreach (LogMessage m in Log.Messages.ToList()) seen[m] = m.repeats;
-        }
-
-        public List<LogMessage> Since() => Log.Messages.ToList().Where(m => !seen.TryGetValue(m, out int repeats) || m.repeats > repeats).ToList();
-
-        // The last message logged since the mark that starts with prefix followed by text, or "(none)". Matched at the
-        // start, so that a pawn's name can't be found inside another's ("Kay's" in "McKay's").
-        public string Last(string prefix, string text) => Since().LastOrDefault(m => m.text.StartsWith(prefix + text, StringComparison.Ordinal))?.text ?? "(none)";
-
-        // How many times a message that passes the test was logged since the mark, repeats included: counting entries
-        // would count two identical messages in a row once. The game counts a message repeated in a row only up to 99
-        // times and drops the rest, so a check that counts more than 99 identical lines in a row gets 99.
-        public int Count(Func<LogMessage, bool> test) => Log.Messages.ToList().Where(test).Sum(m => m.repeats - (seen.TryGetValue(m, out int before) ? before : 0));
-    }
-
     // The game speed for the `-quicktest` scenarios. Ultrafast with the game's own UltraSpeedBoost tweak value (a
     // private static, set by reflection) lifts the cap from 15 to 20,000 ticks per frame, so only the frame's time
     // budget (about 45 ms) limits it, and hundreds of ticks pass between two frames. The scenarios act in

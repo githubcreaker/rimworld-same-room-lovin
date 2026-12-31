@@ -88,7 +88,6 @@ namespace SRLTest
 
         private static int Now => Find.TickManager.TicksGame;
         private static Type ModType(string name) => GenTypes.GetTypeInAnyAssembly(name) ?? throw new Exception("type not found: " + name);
-        private static List<LogMessage> Errors() => Log.Messages.ToList().Where(m => m.type == LogMessageType.Error).ToList();
         private static List<LogMessage> DiagLines() => Log.Messages.ToList().Where(m => m.text.StartsWith(D)).ToList();
         private static string LastDiag(string contains) => DiagLines().LastOrDefault(m => m.text.Contains(contains))?.text ?? "(none)";
         private static bool InLovin(Pawn p) => p.CurJobDef == JobDefOf.Lovin || (p.CurJobDef?.defName.StartsWith("SRL_Lovin") ?? false);
@@ -305,8 +304,8 @@ namespace SRLTest
                             + "; outcome lines, which shouldn't name Romance On The Rim: " + eLine + " || " + fLine);
                         // From startup on: had the exception escaped, the game would have logged SRL_ModHooks failing
                         // to load.
-                        List<string> errors = Errors().Select(m => m.text.Split('\n')[0]).ToList();
-                        Outcome("no-errors", errors.Count == 0, errors.Count + " error(s) logged since startup" + (errors.Count == 0 ? "" : ": " + string.Join(" | ", errors.Take(5))));
+                        TestErrors errors = TestLogMark.FromStart.Errors();
+                        Outcome("no-errors", errors.Count == 0, errors.Describe("logged since startup"));
                     }
                     Finish("all stages ran");
                     return;
@@ -319,7 +318,7 @@ namespace SRLTest
             finished = true;
             stage = Stage.Done;
             quitRequested = true;
-            foreach (string err in Errors().Take(5).Select(m => m.text.Split('\n')[0]))
+            foreach (string err in TestLogMark.FromStart.Errors().Lines.Take(5))
                 Log.Message(P + "error seen: " + err);
             testResults.Finish("brokensetup", reason == "all stages ran", reason);
         }

@@ -202,7 +202,8 @@ namespace SRLTest
 
         // Static, as loading the saved game makes the component anew.
         private static Stage stage = Stage.Start;
-        private static int stageTick, runErrorBaseline, quitFrame;
+        private static int stageTick, quitFrame;
+        private static TestLogMark runLog = TestLogMark.FromStart;
         private static bool finished, quitRequested;
         private static readonly TestOutcomes testResults = new(P);
         private static readonly List<Pawn> pawns = new List<Pawn>();
@@ -211,9 +212,9 @@ namespace SRLTest
         private static int[] pawnIds;
         private static Game gameBeforeReload;
         // Where the log stood when a round's lovin' started: the round's outcome messages must come after it.
-        private static SRLLogMark roundMark;
+        private static TestLogMark roundMark;
         // The broken callbacks' warnings, collected as the run goes: the log keeps only its last 1000 messages.
-        private static readonly HashSet<LogMessage> brokenWarnings = new HashSet<LogMessage>();
+        private static readonly HashSet<LogMessage> brokenWarnings = new(ReferenceEqualityComparer.Instance);
 
         private readonly bool active;
 
@@ -224,7 +225,6 @@ namespace SRLTest
 
         private static int Now => Find.TickManager.TicksGame;
         private static Type ModType(string name) => GenTypes.GetTypeInAnyAssembly(name) ?? throw new Exception("type not found: " + name);
-        private static List<LogMessage> Errors() => Log.Messages.ToList().Where(m => m.type == LogMessageType.Error).ToList();
         private static List<LogMessage> DiagLines() => Log.Messages.ToList().Where(m => m.text.StartsWith(D)).ToList();
         private static bool InLovin(Pawn p) => p.CurJobDef == JobDefOf.Lovin || (p.CurJobDef?.defName.StartsWith("SRL_Lovin") ?? false);
         private static string Names(IEnumerable<Pawn> ps) => string.Join("/", ps.Select(p => p.LabelShort));
@@ -249,7 +249,7 @@ namespace SRLTest
         // Logs a fresh diagnostic report and returns its lines on the API, its header included.
         private static List<string> ApiReportLines(out LogMessage report)
         {
-            SRLLogMark mark = new SRLLogMark();
+            TestLogMark mark = new TestLogMark();
             ModType("SameRoomLovin.SRL_Diagnostics").GetMethod("Report", BindingFlags.Public | BindingFlags.Static).Invoke(null, null);
             report = mark.Since().LastOrDefault(m => m.text.StartsWith(D + "Diagnostic report"));
             return report?.text.Split('\n').SkipWhile(l => l != ApiHeader).Take(ApiLineCount).ToList() ?? new List<string>();
@@ -301,7 +301,7 @@ namespace SRLTest
             Job group = Enumerable.Range(0, Calls).Select(_ => GiveLovinJob(e, 100)).FirstOrDefault(x => x != null);
             ModType("SameRoomLovin.SRL_Settings").GetField("groupChance", BindingFlags.Public | BindingFlags.Static).SetValue(null, 0);
             if (shared == null || separate == null || group == null) return false;
-            roundMark = new SRLLogMark();
+            roundMark = new TestLogMark();
             ApiTestRegistration.finishedCalls.Clear();
             ApiTestRegistration.pregnancyCalls.Clear();
             ApiTestRegistration.otherPregnancyCalls.Clear();
@@ -432,7 +432,7 @@ namespace SRLTest
             // Everyone in a group gets the full outcome with everyone else, so each gets the callbacks with all of them.
             FieldInfo groupOutcomes = ModType("SameRoomLovin.SRL_Settings").GetField("groupOutcomes", BindingFlags.Public | BindingFlags.Static);
             groupOutcomes.SetValue(null, Enum.Parse(groupOutcomes.FieldType, "Everyone"));
-            runErrorBaseline = Errors().Count;
+            runLog = TestLogMark.ForErrors();
 
             Outcome("api-registered", ApiTestRegistration.result == "registered", "registration by reflection at startup: " + (ApiTestRegistration.result ?? "never ran"));
             if (ApiTestRegistration.result != "registered") { Finish("nothing to test without the API"); return; }
@@ -511,14 +511,14 @@ namespace SRLTest
                         ApiTestRegistration.partnerCalls.Clear();
 
                         // The start check rules a out, though a shares a bed and would otherwise get vanilla's job.
-                        SRLLogMark mark = new SRLLogMark();
+                        TestLogMark mark = new TestLogMark();
                         int aJobs = Enumerable.Range(0, Calls).Count(_ => GiveLovinJob(a, 0) != null);
                         string aLine = mark.Last(D, a.LabelShort + " starts no lovin'");
                         Outcome("start-check", aJobs == 0 && aLine.Contains(a.LabelShort + " starts no lovin': " + ApiTestRegistration.StartReason + " (srltest.api)."),
                             a.LabelShort + " (sharing a bed) got " + aJobs + " lovin' jobs in " + Calls + " calls; " + aLine);
 
                         // The partner check rules d out as c's partner, and gets both pawns.
-                        mark = new SRLLogMark();
+                        mark = new TestLogMark();
                         int cJobs = Enumerable.Range(0, Calls).Count(_ => GiveLovinJob(c, 0) != null);
                         string cLine = mark.Last(D, c.LabelShort + " starts no lovin' with " + d.LabelShort);
                         bool pairsRight = ApiTestRegistration.partnerCalls.Count(x => x.pawn == c) == Calls && ApiTestRegistration.partnerCalls.Where(x => x.pawn == c).All(x => x.partner == d);
@@ -623,9 +623,9 @@ namespace SRLTest
                         List<string> apiLines = ApiReportLines(out LogMessage report);
                         List<string> expectedLines = ExpectedApiLines(string.Join(", ", Kinds.Select(k => k + " (failed, turned off)")));
                         bool eachOnce = Kinds.All(k => ApiTestRegistration.brokenCalls.TryGetValue(k, 0) == 1
-                                                       && brokenWarnings.Count(m => m.type == LogMessageType.Warning && m.text.StartsWith(D + "srltest.api.broken's " + k + " failed and is turned off.")) == 1);
+                                                       && brokenWarnings.Where(m => m.type == LogMessageType.Warning && m.text.StartsWith(D + "srltest.api.broken's " + k + " failed and is turned off.")).Sum(m => m.repeats) == 1);
                         Outcome("failing-callbacks-each-kind", eachOnce && brokenWarnings.Count == Kinds.Length && apiLines.SequenceEqual(expectedLines),
-                            "broken calls: " + BrokenCounts() + "; " + brokenWarnings.Count + " warning(s): " + string.Join(" | ", brokenWarnings.Select(m => m.type + " " + m.text.Substring(D.Length).Split(new[] { " failed" }, StringSplitOptions.None)[0]))
+                            "broken calls: " + BrokenCounts() + "; " + brokenWarnings.Sum(m => m.repeats) + " warning(s): " + string.Join(" | ", brokenWarnings.Select(m => m.type + " " + m.text.Substring(D.Length).Split(new[] { " failed" }, StringSplitOptions.None)[0]))
                             + "; report: " + (apiLines.Count == ApiLineCount ? apiLines[BrokenLine] : "(missing)"));
 
                         // In the call in which each broken callback threw, the callback after it still ran: the next
@@ -714,7 +714,7 @@ namespace SRLTest
                         // and the broken callbacks stay off.
                         SetCallbackPawns();
                         string brokenBefore = BrokenCounts();
-                        SRLLogMark mark = new SRLLogMark();
+                        TestLogMark mark = new TestLogMark();
                         int aJobs = Enumerable.Range(0, Calls).Count(_ => GiveLovinJob(a, 0) != null);
                         int cJobs = Enumerable.Range(0, Calls).Count(_ => GiveLovinJob(c, 0) != null);
                         string aLine = mark.Last(D, a.LabelShort + " starts no lovin'");
@@ -744,8 +744,8 @@ namespace SRLTest
                         Outcome("callbacks-after-reload", finishedRight && rollsRight && brokenStayedOff,
                             "lovin'-finished: " + finishedDetail + "; srltest.apiother's handler " + Rolls(ApiTestRegistration.otherPregnancyCalls) + "; srltest.api's handler "
                             + Rolls(ApiTestRegistration.pregnancyCalls) + "; broken calls " + BrokenCounts());
-                        List<string> runErrors = Errors().Skip(runErrorBaseline).Select(m => m.text.Split('\n')[0]).ToList();
-                        Outcome("no-errors", runErrors.Count == 0, runErrors.Count + " error(s) logged during the run" + (runErrors.Count == 0 ? "" : ": " + string.Join(" | ", runErrors.Take(5))));
+                        TestErrors runErrors = runLog.Errors();
+                        Outcome("no-errors", runErrors.Count == 0, runErrors.Describe("logged during the run"));
                     }
                     Finish("all stages ran");
                     return;
@@ -758,7 +758,7 @@ namespace SRLTest
             finished = true;
             stage = Stage.Done;
             quitRequested = true;
-            foreach (string err in Errors().Skip(runErrorBaseline).Take(5).Select(m => m.text.Split('\n')[0]))
+            foreach (string err in runLog.Errors().Lines.Take(5))
                 Log.Message(P + "error seen: " + err);
             testResults.Finish("api", reason == "all stages ran", reason);
         }

@@ -34,7 +34,10 @@ namespace SRLTest
 
         private static Stage stage = Stage.Start;
         // `phase`: how far the stage has got (0 = not started); `actTick`: when it last acted on the pawns.
-        private static int stageTick, quitFrame, runErrorBaseline, stageErrorBaseline, loadErrorBaseline, phase, actTick;
+        private static int stageTick, quitFrame, phase, actTick;
+        private static TestLogMark runLog = TestLogMark.FromStart;
+        private static TestLogMark stageLog;
+        private static TestLogMark loadLog;
         private static bool quitRequested, finished, reloadChecked;
         // The group-retarget stage's state 5 ticks after the first partner's job was changed, for its outcome.
         private static bool retargetedLeft, strayLeft;
@@ -62,8 +65,8 @@ namespace SRLTest
         private static readonly List<List<Pawn>> pairStartRooms = new List<List<Pawn>>();
         // Set before the zero-chance room's pawns lie down: the pawn's first room check, whether its own hourly check or
         // the test's call makes it, comes after it. Diagnostic logging logs a room check only when it changes.
-        private static SRLLogMark chanceMark;
-        private static SRLLogMark stageMark;
+        private static TestLogMark chanceMark;
+        private static TestLogMark stageMark;
         private static string starterId, departedId, endedStarterId;
         private static readonly List<string> stayerIds = new List<string>(), endedIds = new List<string>();
         // Each room's pawns, the pawn starting lovin' first.
@@ -110,8 +113,6 @@ namespace SRLTest
 
         private static int Now => Find.TickManager.TicksGame;
 
-        private static int ErrorCount() => Log.Messages.Count(m => m.type == LogMessageType.Error);
-
         private static void Outcome(string test, bool pass, string detail) => testResults.Record(test, pass, detail);
 
         private static void Skip(string test, string reason) => testResults.Skip(test, reason);
@@ -134,7 +135,7 @@ namespace SRLTest
             stage = s;
             stageTick = Now;
             phase = 0;
-            stageErrorBaseline = ErrorCount();
+            stageLog = TestLogMark.ForErrors();
         }
 
         private static List<Building_Bed> MakeRoom(Map map, int beds, ThingDef bedDef = null)
@@ -355,7 +356,7 @@ namespace SRLTest
                 {
                     olderRemoved = MakeOlderSave(GenFilePaths.FilePathForSavedGame(SaveName), olderPairIds.Concat(olderGroupIds).ToList(), "lovinPartner", "inFinalGroup");
                     Log.Message(P + "took out of the older-save pawns' saved jobs: " + string.Join(", ", olderRemoved.Select(kv => kv.Key + " " + kv.Value)));
-                    loadErrorBaseline = ErrorCount();
+                    loadLog = TestLogMark.ForErrors();
                     Log.Message(P + "saved '" + SaveName + "' with a departed partner still in the group's list; reloading it");
                     gameBeforeReload = Current.Game;
                     stage = Stage.AfterLoad;
@@ -378,12 +379,12 @@ namespace SRLTest
         {
             Map map = Find.CurrentMap;
             DebugSettings.alwaysDoLovin = false;
-            runErrorBaseline = ErrorCount();
+            runLog = TestLogMark.ForErrors();
             Faction visitors = Find.FactionManager.RandomNonHostileFaction(allowHidden: false, allowDefeated: false, allowNonHumanlike: false);
-            Log.Message(P + "ideology=" + ModsConfig.IdeologyActive + " biotech=" + ModsConfig.BiotechActive + " visitors' faction=" + visitors?.Name + " errorsBeforeRun=" + runErrorBaseline);
+            Log.Message(P + "ideology=" + ModsConfig.IdeologyActive + " biotech=" + ModsConfig.BiotechActive + " visitors' faction=" + visitors?.Name + " errorsBeforeRun=" + TestLogMark.FromStart.ErrorsUntil(runLog).Count);
 
             // A pawn with an adult lover and one aged 13, each in their own bed; and a pawn whose only lover is 13.
-            chanceMark = new SRLLogMark();
+            chanceMark = new TestLogMark();
             chanceRoom = MakeLovers(map, 3);
             chanceRoom[2].ageTracker.AgeBiologicalTicks = 13L * GenDate.TicksPerYear;
             soloRoom = MakeLovers(map, 2);
@@ -453,7 +454,7 @@ namespace SRLTest
                     {
                         phase = 1;
                         actTick = Now;
-                        stageMark = new SRLLogMark();
+                        stageMark = new TestLogMark();
                         for (int k = 0; k < PairStartCases.Length; k++)
                         {
                             var c = PairStartCases[k];
@@ -468,7 +469,7 @@ namespace SRLTest
                         return;
                     }
                     if (Now - actTick < 5) return;
-                    int errors = ErrorCount() - stageErrorBaseline;
+                    int errors = stageLog.ErrorCount;
                     for (int k = 0; k < PairStartCases.Length; k++)
                     {
                         var c = PairStartCases[k];
@@ -516,7 +517,7 @@ namespace SRLTest
                     }
                     if (JobOf(a) == Pair && Now - actTick < 6000) return;
                     bool stayed = Now - actTick >= 595;
-                    int errors = ErrorCount() - stageErrorBaseline;
+                    int errors = stageLog.ErrorCount;
                     bool remembered = LovinMemoryPartners(a).Contains(q) && LovinMemoryPartners(q).Contains(a);
                     Outcome("quest-ends-mid-lovin", remembered && q.Faction != Faction.OfPlayer && q.GetLord() != null && errors == 0,
                         q.LabelShort + "'s quest ended " + (Now - actTick) + " ticks before the lovin' ended (600 if it stayed to the end), so it stayed " + stayed + "; " + Memories(a) + ", " + Memories(q)
@@ -549,7 +550,7 @@ namespace SRLTest
                         return;
                     }
                     if (Now - actTick < 5) return;
-                    int errors = ErrorCount() - stageErrorBaseline;
+                    int errors = stageLog.ErrorCount;
                     bool remembered = LovinMemoryPartners(a).Contains(b) && LovinMemoryPartners(b).Contains(a);
                     Outcome("partner-leaves-map-mid-lovin", JobOf(a) != Pair && remembered && a.mindState.canLovinTick > Now && errors == 0,
                         "5 ticks after " + b.LabelShort + " left: " + a.LabelShort + "'s job " + JobOf(a) + ", on cooldown " + (a.mindState.canLovinTick > Now) + "; "
@@ -580,7 +581,7 @@ namespace SRLTest
                         return;
                     }
                     if (Now - actTick < 5) return;
-                    int errors = ErrorCount() - stageErrorBaseline;
+                    int errors = stageLog.ErrorCount;
                     Outcome("partner-dies-mid-lovin", JobOf(a) != Pair && b.Dead && LovinMemoryPartners(a).Contains(b) && errors == 0,
                         "5 ticks after " + b.LabelShort + " died: " + a.LabelShort + "'s job " + JobOf(a) + "; " + Memories(a) + " (as vanilla's lovin' gives it); errors " + errors);
                     NextStage(Stage.PartnerLost);
@@ -616,7 +617,7 @@ namespace SRLTest
                         }
                         phase = 2;
                         actTick = Now;
-                        stageErrorBaseline = ErrorCount();
+                        stageLog = TestLogMark.ForErrors();
                         b.CurJob.targetA = c;
                         Log.Message(P + b.LabelShort + "'s lovin' job now names " + c.LabelShort + " as its partner, not " + a.LabelShort);
                         return;
@@ -624,7 +625,7 @@ namespace SRLTest
                     if (phase == 2)
                     {
                         if (Now - actTick < 5) return;
-                        int errors = ErrorCount() - stageErrorBaseline;
+                        int errors = stageLog.ErrorCount;
                         int withB = LovinMemoryPartners(a).Count(p => p == b);
                         int bWithA = LovinMemoryPartners(b).Count(p => p == a), bWithC = LovinMemoryPartners(b).Count(p => p == c);
                         bool othersGoOn = Running(otherPairRoom);
@@ -636,7 +637,7 @@ namespace SRLTest
                         EndSoon(c, 60);
                         phase = 3;
                         actTick = Now;
-                        stageErrorBaseline = ErrorCount();
+                        stageLog = TestLogMark.ForErrors();
                         lone.CurJob.targetA = LocalTargetInfo.Invalid;
                         lone.jobs.curDriver.GetType().GetField("lovinPartner", BindingFlags.NonPublic | BindingFlags.Instance)?.SetValue(lone.jobs.curDriver, null);
                         Log.Message(P + lone.LabelShort + "'s lovin' job now has no partner, as a partner that didn't load leaves it");
@@ -644,12 +645,12 @@ namespace SRLTest
                     }
                     if (Now - actTick < 5) return;
                     {
-                        int errors = ErrorCount() - stageErrorBaseline;
+                        TestErrors errors = stageLog.Errors();
                         bool noOutcome = !LovinMemoryPartners(lone).Any() && lone.mindState.canLovinTick < Now;
-                        Outcome("pair-partner-gone", JobOf(lone) != Pair && noOutcome && errors == 0,
+                        Outcome("pair-partner-gone", JobOf(lone) != Pair && noOutcome && errors.Count == 0,
                             "5 ticks after its partner was gone: " + lone.LabelShort + "=" + JobOf(lone) + " (expected its lovin' over), " + Memories(lone) + " (expected nobody), on cooldown "
-                            + (lone.mindState.canLovinTick >= Now) + " (expected not); errors " + errors
-                            + (errors > 0 ? ": " + Log.Messages.Where(m => m.type == LogMessageType.Error).Last().text.Split('\n')[0] : ""));
+                            + (lone.mindState.canLovinTick >= Now) + " (expected not); errors " + errors.Count
+                            + (errors.Count > 0 ? ": " + errors.Lines.Last() : ""));
                     }
                     NextStage(Stage.StarterDies);
                     return;
@@ -677,7 +678,7 @@ namespace SRLTest
                         return;
                     }
                     if (Now - actTick < 5) return;
-                    int errors = ErrorCount() - stageErrorBaseline;
+                    int errors = stageLog.ErrorCount;
                     List<Pawn> partners = starterRoom.Skip(1).ToList();
                     Outcome("group-starter-dies", partners.All(p => JobOf(p) != GroupPartner && LovinMemoryPartners(p).Contains(g)) && errors == 0,
                         "5 ticks after " + g.LabelShort + " died: " + string.Join(", ", partners.Select(p => p.LabelShort + "=" + JobOf(p))) + "; "
@@ -714,7 +715,7 @@ namespace SRLTest
                         }
                         phase = 2;
                         actTick = Now;
-                        stageErrorBaseline = ErrorCount();
+                        stageLog = TestLogMark.ForErrors();
                         early.CurJob.targetA = named;
                         stray.CurJob.targetA = g;
                         Log.Message(P + early.LabelShort + "'s group lovin' job now names " + named.LabelShort + " as its starter, not " + g.LabelShort + "; " + stray.LabelShort + "'s names "
@@ -739,7 +740,7 @@ namespace SRLTest
                     }
                     if (Now - actTick < 5) return;
                     {
-                        int errors = ErrorCount() - stageErrorBaseline;
+                        int errors = stageLog.ErrorCount;
                         bool earlyForNobody = !LovinMemoryPartners(early).Any() && retargetRoom.All(p => !LovinMemoryPartners(p).Contains(early));
                         bool lateCounted = LovinMemoryPartners(late).Contains(g) && LovinMemoryPartners(g).Contains(late);
                         bool namedDone = LovinMemoryPartners(named).Contains(g) && LovinMemoryPartners(g).Contains(named);
@@ -791,9 +792,10 @@ namespace SRLTest
                     if (Now - actTick < 5) return;
                     List<Pawn> stayers = groupRoom.Skip(2).ToList();
                     bool goesOn = JobOf(g) == GroupStarter && stayers.All(p => JobOf(p) == GroupPartner) && g.CurJob.targetQueueA.Any(x => x.Pawn == leaver);
-                    Outcome("group-partner-leaves-map", goesOn && ErrorCount() - stageErrorBaseline == 0,
+                    int leavingErrors = stageLog.ErrorCount;
+                    Outcome("group-partner-leaves-map", goesOn && leavingErrors == 0,
                         "5 ticks after " + leaver.LabelShort + " left: " + string.Join(", ", groupRoom.Select(p => p.LabelShort + "=" + JobOf(p))) + "; still in the starter's list "
-                        + g.CurJob?.targetQueueA.Any(x => x.Pawn == leaver) + "; errors " + (ErrorCount() - stageErrorBaseline));
+                        + g.CurJob?.targetQueueA.Any(x => x.Pawn == leaver) + "; errors " + leavingErrors);
                     if (!goesOn) { Finish("group lovin' didn't go on after a partner left"); return; }
                     starterId = g.ThingID;
                     departedId = leaver.ThingID;
@@ -830,7 +832,7 @@ namespace SRLTest
                     {
                         // First tick after loading.
                         reloadChecked = true;
-                        int loadErrors = ErrorCount() - loadErrorBaseline;
+                        int loadErrors = loadLog.ErrorCount;
                         bool listed = leaver != null && g.CurJob?.targetQueueA?.Any(x => x.Pawn == leaver) == true;
                         bool worldPawn = leaver != null && !leaver.Spawned && Find.WorldPawns.Contains(leaver);
                         Outcome("group-reload-with-departed-partner", JobOf(g) == GroupStarter && stayers.All(p => JobOf(p) == GroupPartner) && worldPawn && listed && loadErrors == 0,
@@ -839,7 +841,7 @@ namespace SRLTest
                             + ", still in the starter's list " + listed + "; errors during save and reload " + loadErrors);
                         EndSoon(g, 120);
                         stageTick = Now;
-                        stageErrorBaseline = ErrorCount();
+                        stageLog = TestLogMark.ForErrors();
                         olderChanged = ChangeOlderSaveJobs();
                         return;
                     }
@@ -855,7 +857,7 @@ namespace SRLTest
                     // The partners' jobs end on their own ticks, up to a tick after the starter's.
                     bool olderGoesOn = olderChanged && (!olderRecorded || olderGroup.Any(p => JobOf(p) == GroupStarter || JobOf(p) == GroupPartner));
                     if ((JobOf(g) == GroupStarter || stayers.Any(p => JobOf(p) == GroupPartner) || olderGoesOn) && Now - stageTick < 4000) return;
-                    int errors = ErrorCount() - stageErrorBaseline;
+                    int errors = stageLog.ErrorCount;
                     bool stayersRemember = stayers.All(p => LovinMemoryPartners(p).Contains(g)) && stayers.All(p => LovinMemoryPartners(g).Contains(p));
                     bool departedForNobody = !LovinMemoryPartners(g).Any(p => p?.ThingID == departedId) && stayers.All(p => !LovinMemoryPartners(p).Any(o => o?.ThingID == departedId))
                                              && (leaver == null || !LovinMemoryPartners(leaver).Any());
@@ -872,7 +874,7 @@ namespace SRLTest
                         !endedFound ? "the ended group's pawns not found after reload"
                             : Memories(endedStarter) + ", " + string.Join(", ", ended.Select(Memories)) + " (expected each partner with the starter, both ways); jobs " + string.Join(", ", ended.Select(JobOf)));
                     CheckOlderSave(endedStarter);
-                    int runErrors = ErrorCount() - runErrorBaseline;
+                    int runErrors = runLog.ErrorCount;
                     Outcome("no-errors", runErrors == 0, runErrors + " error(s) logged during the whole run");
                     Finish("all stages ran");
                     return;
@@ -966,7 +968,7 @@ namespace SRLTest
             finished = true;
             stage = Stage.Done;
             quitRequested = true;
-            foreach (string e in Log.Messages.ToList().Where(m => m.type == LogMessageType.Error).Skip(runErrorBaseline).Take(5).Select(m => m.text.Split('\n')[0]))
+            foreach (string e in runLog.Errors().Lines.Take(5))
                 Log.Message(P + "error seen: " + e);
             testResults.Finish("departures", reason == "all stages ran", reason, TestOutcomes.SkipTotals.Included);
         }

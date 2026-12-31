@@ -25,7 +25,7 @@ namespace SRLTest
         private readonly Dictionary<Pawn, Building_Bed> bedOf = new Dictionary<Pawn, Building_Bed>();
         private readonly Dictionary<Pawn, JobDef> lastJob = new Dictionary<Pawn, JobDef>();
         private readonly Dictionary<Pawn, List<string>> jobsSeen = new Dictionary<Pawn, List<string>>();
-        private int errorsBefore;
+        private TestLogMark runLog = TestLogMark.FromStart;
 
         public SRLTestComponent(Game game)
         {
@@ -147,7 +147,7 @@ namespace SRLTest
                 + string.Join(", ", pawns.Select(p => p.LabelShort + "(" + p.gender + ", bed " + bedOf[p].Position + ")")) + (cleared.Length > 0 ? "; " + cleared.TrimEnd(' ', ';') : ""));
             if (pawns.Select(p => bedOf[p].GetRoom()).Distinct().Count() != 1) { Finish(false, "beds are not in one room"); return; }
 
-            errorsBefore = ErrorCount();
+            runLog = TestLogMark.ForErrors();
             setupTick = Find.TickManager.TicksGame;
             SRLTestSpeed.RunFast();
         }
@@ -214,21 +214,19 @@ namespace SRLTest
         private static IEnumerable<Thought_Memory> LovinMemories(Pawn p) =>
             p.needs?.mood?.thoughts?.memories?.Memories.Where(m => m.def == ThoughtDefOf.GotSomeLovin) ?? Enumerable.Empty<Thought_Memory>();
 
-        private static int ErrorCount() => Log.Messages.Count(m => m.type == LogMessageType.Error);
-
         private void Finish(bool pass, string reason)
         {
             finished = true;
             int t = setupTick > 0 ? Find.TickManager.TicksGame - setupTick : 0;
-            List<LogMessage> errors = Log.Messages.Where(m => m.type == LogMessageType.Error).Skip(errorsBefore).ToList();
+            TestErrors errors = runLog.Errors();
             foreach (Pawn p in pawns)
             {
                 Log.Message(P + "pawn " + p.LabelShort + " jobs=[" + string.Join(", ", jobsSeen[p]) + "] lovinMemories="
                     + string.Join(", ", LovinMemories(p).Select(m => m.otherPawn?.LabelShort ?? "?")) + " canLovinTick=" + p.mindState.canLovinTick
                     + " pregnant=" + (HediffDefOf.PregnantHuman != null && p.health.hediffSet.HasHediff(HediffDefOf.PregnantHuman)));
             }
-            foreach (LogMessage e in errors.Take(5))
-                Log.Message(P + "error seen: " + e.text.Split('\n')[0]);
+            foreach (string e in errors.Lines.Take(5))
+                Log.Message(P + "error seen: " + e);
             if (pass && errors.Count > 0) { pass = false; reason += ", but " + errors.Count + " error(s) were logged"; }
             // The result's checks, each on its own line, as the other scenarios log theirs, so that the runner counts them.
             // None before the setup has finished, as then nothing was tried.

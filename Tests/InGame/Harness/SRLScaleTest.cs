@@ -26,7 +26,8 @@ namespace SRLTest
         private enum Stage { Start, Wait, WarmUp, Measure, Done }
 
         private Stage stage = Stage.Start;
-        private int stageTick, quitFrame, runErrorBaseline;
+        private int stageTick, quitFrame;
+        private TestLogMark runLog = TestLogMark.FromStart;
         private bool quitRequested, finished;
         private readonly TestOutcomes testResults = new(P);
         private readonly List<CellRect> usedRects = new List<CellRect>();
@@ -48,8 +49,6 @@ namespace SRLTest
         private static FieldInfo Setting(string name) => ModType("SameRoomLovin.SRL_Settings").GetField(name, BindingFlags.Public | BindingFlags.Static) ?? throw new Exception("setting not found: " + name);
 
         private static int Now => Find.TickManager.TicksGame;
-
-        private static int ErrorCount() => Log.Messages.Count(m => m.type == LogMessageType.Error);
 
         private void Outcome(string test, bool pass, string detail) => testResults.Record(test, pass, detail);
 
@@ -89,7 +88,7 @@ namespace SRLTest
         {
             Map map = Find.CurrentMap;
             DebugSettings.alwaysDoLovin = false;
-            runErrorBaseline = ErrorCount();
+            runLog = TestLogMark.ForErrors();
             bool diagOn = (bool)Setting("diagnosticLogging").GetValue(null);
             if (diagOn) { Finish("diagnostic logging is on; this scenario times the mod as players run it"); return; }
 
@@ -247,7 +246,7 @@ namespace SRLTest
 
                 case Stage.Measure:
                     MeasureAll();
-                    int runErrors = ErrorCount() - runErrorBaseline;
+                    int runErrors = runLog.ErrorCount;
                     Outcome("no-errors", runErrors == 0, runErrors + " error(s) logged during the run");
                     Finish("all stages ran");
                     return;
@@ -370,7 +369,7 @@ namespace SRLTest
             finished = true;
             stage = Stage.Done;
             quitRequested = true;
-            foreach (string e in Log.Messages.ToList().Where(m => m.type == LogMessageType.Error).Skip(runErrorBaseline).Take(5).Select(m => m.text.Split('\n')[0]))
+            foreach (string e in runLog.Errors().Lines.Take(5))
                 Log.Message(P + "error seen: " + e);
             testResults.Finish("scale", reason == "all stages ran", reason);
         }

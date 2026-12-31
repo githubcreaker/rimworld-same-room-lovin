@@ -105,7 +105,8 @@ namespace SRLTest
 
         private readonly bool active;
         private Stage stage = Stage.Start;
-        private int stageTick, runErrorBaseline, quitFrame;
+        private int stageTick, quitFrame;
+        private TestLogMark runLog = TestLogMark.FromStart;
         private bool finished, quitRequested;
         private readonly TestOutcomes testResults = new(P);
         private readonly List<Pawn> pawns = new List<Pawn>();
@@ -133,11 +134,10 @@ namespace SRLTest
         private static string Tally(IEnumerable<Job> jobs) =>
             string.Join(", ", jobs.GroupBy(j => j == null ? "null" : j.def.defName + ":" + j.targetA.Pawn?.LabelShort + "@" + (j.targetB.Thing?.def.defName ?? "-")).Select(g => g.Key + "=" + g.Count()));
 
-        private static int ErrorCount() => Log.Messages.ToList().Count(m => m.type == LogMessageType.Error);
-
         // Diagnostic lines: each LogMessage counts its identical repeats in `repeats` (1 for a single message).
         private static List<LogMessage> DiagLines() => Log.Messages.ToList().Where(m => m.text.StartsWith(D)).ToList();
-        private static int DiagCount(string contains) => DiagLines().Where(m => m.text.Contains(contains)).Sum(m => m.repeats);
+        private static int DiagCount(string contains, TestLogMark since = null) =>
+            (since ?? TestLogMark.FromStart).Count(m => m.text.StartsWith(D) && m.text.Contains(contains));
         private static string LastDiag(string contains) => DiagLines().LastOrDefault(m => m.text.Contains(contains))?.text ?? "(none)";
 
         private static float MtbHours(Pawn pawn)
@@ -220,7 +220,7 @@ namespace SRLTest
                 Log.Message(P + "assembly " + asm.GetName().Name + " mvid=" + asm.ManifestModule.ModuleVersionId);
             Log.Message(P + "running mods: " + string.Join(", ", LoadedModManager.RunningModsListForReading.Select(m => m.PackageIdPlayerFacing)));
             DebugSettings.alwaysDoLovin = false;
-            runErrorBaseline = ErrorCount();
+            runLog = TestLogMark.ForErrors();
             // The run script saves diagnosticLogging=True in the scratch settings before launch, so the report ran at startup.
             bool diagOn = (bool)ModType("SameRoomLovin.SRL_Settings").GetField("diagnosticLogging").GetValue(null);
             LogMessage startup = DiagLines().FirstOrDefault(m => m.text.StartsWith(D + "Diagnostic report"));
@@ -360,13 +360,15 @@ namespace SRLTest
                         string roomA = D + "Room check: " + a.LabelShort + " lies in ", roomC = D + "Room check: " + c.LabelShort + " lies in ";
                         float mtbA = MtbHours(a);
                         int linesA = DiagCount(roomA);
+                        TestLogMark roomMark = new();
                         MtbHours(a);
                         float mtbC = MtbHours(c);
                         string lastA = LastDiag(roomA), lastC = LastDiag(roomC);
-                        bool roomOk = mtbA > 0f && mtbC > 0f && linesA >= 1 && DiagCount(roomA) == linesA
+                        bool unchanged = DiagCount(roomA, roomMark) == 0;
+                        bool roomOk = mtbA > 0f && mtbC > 0f && linesA >= 1 && unchanged
                                       && lastA.Contains("Lovers here who could have lovin' with them: " + b.LabelShort + " (same bed)") && lastA.Contains(e.LabelShort + " (not on this map)")
                                       && lastA.Contains("Chance to start: on average once every") && lastC.Contains(d.LabelShort + " (another bed)");
-                        Outcome("diagnostics-room-check", roomOk, "unchanged check not logged again=" + (DiagCount(roomA) == linesA) + "; " + lastA + " || " + lastC);
+                        Outcome("diagnostics-room-check", roomOk, "unchanged check not logged again=" + unchanged + "; " + lastA + " || " + lastC);
 
                         // Only the chance changes (the same lovers in the same beds), through the stand-in patch on vanilla's
                         // GetLovinMtbHours: to none and back, then by a tenth (not logged) and by a half (logged). With no
@@ -378,9 +380,9 @@ namespace SRLTest
                         {
                             CompatPatches.mtbFactor = factor;
                             CompatPatches.mtbInfinite = infinite;
-                            int before = DiagCount(roomA);
+                            TestLogMark before = new();
                             float mtb = MtbHours(a);
-                            bool logged = DiagCount(roomA) > before;
+                            bool logged = DiagCount(roomA, before) > 0;
                             string last = LastDiag(roomA);
                             bool right = infinite
                                 ? mtb < 0f && last.Contains("No lover here can have lovin' with them now")
@@ -415,24 +417,26 @@ namespace SRLTest
                         // couple in the shared bed get vanilla's job through vanilla's job giver, and the pair in separate
                         // beds this mod's pair job.
                         string loneLine = a.LabelShort + " rolled group lovin' (100% chance). " + b.LabelShort + " joins. Only " + b.LabelShort + " can join, so the two try lovin' as a pair.";
-                        int giverBeforeLone = CompatPatches.Calls(CompatPatches.giverCalls, a), loneLinesBefore = DiagCount(loneLine);
+                        int giverBeforeLone = CompatPatches.Calls(CompatPatches.giverCalls, a);
+                        TestLogMark loneMark = new();
                         List<Job> loneShared = GiveMany(a, 100), loneSeparate = GiveMany(c, 100);
+                        int loneCount = DiagCount(loneLine, loneMark);
                         bool loneOk = loneShared.All(j => j != null && j.def == JobDefOf.Lovin && j.targetA.Pawn == b && j.targetB.Thing == doubleBed)
                                       && loneSeparate.All(j => j != null && j.def.defName == "SRL_Lovin_Standard" && j.targetA.Pawn == d)
-                                      && CompatPatches.Calls(CompatPatches.giverCalls, a) - giverBeforeLone == Calls && DiagCount(loneLine) - loneLinesBefore == Calls;
+                                      && CompatPatches.Calls(CompatPatches.giverCalls, a) - giverBeforeLone == Calls && loneCount == Calls;
                         Outcome("lone-partner-group-roll", loneOk,
                             "at a group chance of 100%, " + Calls + " calls each: " + a.LabelShort + " gets " + Tally(loneShared) + "; " + c.LabelShort + " gets " + Tally(loneSeparate)
                             + "; vanilla JobGiver_DoLovin patch ran " + (CompatPatches.Calls(CompatPatches.giverCalls, a) - giverBeforeLone) + " times for " + a.LabelShort
-                            + "; diagnostic lines \"" + loneLine + "\": " + (DiagCount(loneLine) - loneLinesBefore) + "; last: " + LastDiag(a.LabelShort + " rolled group lovin'"));
+                            + "; diagnostic lines \"" + loneLine + "\": " + loneCount + "; last: " + LastDiag(a.LabelShort + " rolled group lovin'"));
 
                         // The same roll while a mod patching vanilla's job giver refuses a: no job, and no message says the
                         // two have lovin'. The roll's message only says they try, and vanilla's giver's message says no job.
                         string noJobLine = sharedLine + "it gives no job, so no lovin'.";
-                        int loneVetoBefore = DiagCount(loneLine), noJobBefore = DiagCount(noJobLine);
+                        TestLogMark vetoMark = new();
                         CompatPatches.vetoed.Add(a);
                         List<Job> loneVetoed = GiveMany(a, 100);
                         CompatPatches.vetoed.Clear();
-                        int loneVetoLines = DiagCount(loneLine) - loneVetoBefore, noJobLines = DiagCount(noJobLine) - noJobBefore;
+                        int loneVetoLines = DiagCount(loneLine, vetoMark), noJobLines = DiagCount(noJobLine, vetoMark);
                         Outcome("lone-partner-veto", loneVetoed.All(j => j == null) && loneVetoLines == Calls && noJobLines == Calls,
                             "at a group chance of 100%, with the stand-in patch refusing " + a.LabelShort + ", " + Calls + " calls: " + Tally(loneVetoed) + " (expected only null); \""
                             + loneLine + "\" logged " + loneVetoLines + " times and \"" + noJobLine + "\" " + noJobLines + " times (" + Calls + " each expected); last: "
@@ -466,7 +470,8 @@ namespace SRLTest
                         // gives the pair job, with no exception. The exception is caught here, so that a build without the
                         // fix fails only this check.
                         Building_Bed bedOfC = c.CurrentBed(), bedOfDNow = d.CurrentBed();
-                        int occupantsListed = 0, doubleErrorsBefore = ErrorCount();
+                        int occupantsListed = 0;
+                        TestLogMark doubleLog = TestLogMark.ForErrors();
                         float doubledMtbA = 0f, doubledMtbC = 0f;
                         Dictionary<Pawn, Building_Bed> doubledA = null, doubledC = null;
                         List<Job> doubledJobs = null;
@@ -494,7 +499,7 @@ namespace SRLTest
                         {
                             CompatPatches.UnpatchBeds();
                         }
-                        int doubleErrors = ErrorCount() - doubleErrorsBefore;
+                        int doubleErrors = doubleLog.ErrorCount;
                         bool doubledOk = doubledProblem == null && occupantsListed == 4 && doubleBed.CurOccupants.Count() == 2
                                          && doubledA != null && doubledA.Count == 1 && doubledA.TryGetValue(b, out Building_Bed doubledBedOfB) && doubledBedOfB == doubleBed
                                          && doubledC != null && doubledC.Count == 1 && doubledC.TryGetValue(d, out Building_Bed doubledBedOfD) && doubledBedOfD == bedOfDNow
@@ -521,7 +526,7 @@ namespace SRLTest
                         Pawn overlapStarter = cFirst ? c : d, overlapLover = cFirst ? d : c;
                         Building_Bed starterBed = cFirst ? bedOfC : bedOfDNow, loverBed = cFirst ? bedOfDNow : bedOfC;
                         bool overlapListed = false;
-                        int overlapErrorsBefore = ErrorCount();
+                        TestLogMark overlapLog = TestLogMark.ForErrors();
                         Dictionary<Pawn, Building_Bed> overlapFound = null;
                         List<Job> overlapJobs = null;
                         string overlapProblem = null;
@@ -542,7 +547,7 @@ namespace SRLTest
                         {
                             CompatPatches.UnpatchBeds();
                         }
-                        int overlapErrors = ErrorCount() - overlapErrorsBefore;
+                        int overlapErrors = overlapLog.ErrorCount;
                         bool indoors = overlapRoom.ProperRoom && !overlapRoom.PsychologicallyOutdoors;
                         bool overlapOk = overlapProblem == null && indoors && overlapListed && !starterBed.CurOccupants.Contains(overlapLover)
                                          && overlapFound != null && overlapFound.Count == 1 && overlapFound.TryGetValue(overlapLover, out Building_Bed overlapBed) && overlapBed == loverBed
@@ -575,7 +580,7 @@ namespace SRLTest
                             hospitalListed = doubleBed.Medical && doubleBed.CurOccupants.Contains(overlapLover);
                             findPartners.Invoke(null, new object[] { a, patientRuledOut, null });
                             hospitalFound = (Dictionary<Pawn, Building_Bed>)findPartners.Invoke(null, new object[] { overlapStarter, hospitalRuledOut, null });
-                            SRLLogMark hospitalMark = new SRLLogMark();
+                            TestLogMark hospitalMark = new TestLogMark();
                             // An interval unlike any real one: the room check is logged only when its text or its chance changes.
                             ModType("SameRoomLovin.SRL_Diagnostics").GetMethod("RoomCheck", BindingFlags.Public | BindingFlags.Static)
                                 .Invoke(null, new object[] { overlapStarter, hospitalFound, hospitalRuledOut, null, 100000f });
@@ -666,7 +671,7 @@ namespace SRLTest
                             (missingLines.Count == 0 ? "start, end and outcome lines logged" : "missing: " + string.Join(" | ", missingLines))
                             + "; e.g. " + LastDiag(c.LabelShort + " gets lovin' with ") + " || " + LastDiag(d.LabelShort + "'s lovin' with "));
                         ModType("SameRoomLovin.SRL_Settings").GetField("diagnosticLogging").SetValue(null, false);
-                        int runErrors = ErrorCount() - runErrorBaseline;
+                        int runErrors = runLog.ErrorCount;
                         Outcome("no-errors", runErrors == 0, runErrors + " error(s) logged during the run");
                     }
                     Finish("all stages ran");
@@ -680,7 +685,7 @@ namespace SRLTest
             finished = true;
             stage = Stage.Done;
             quitRequested = true;
-            foreach (string e in Log.Messages.ToList().Where(m => m.type == LogMessageType.Error).Skip(runErrorBaseline).Take(5).Select(m => m.text.Split('\n')[0]))
+            foreach (string e in runLog.Errors().Lines.Take(5))
                 Log.Message(P + "error seen: " + e);
             testResults.Finish("compat", reason == "all stages ran", reason);
         }

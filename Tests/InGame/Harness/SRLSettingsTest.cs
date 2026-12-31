@@ -50,7 +50,9 @@ namespace SRLTest
         private readonly string scenario;
         private Stage stage = Stage.Start;
         private float hoverStart;
-        private int stageTick, uiFrames, uiErrorBaseline, runErrorBaseline, groupModeIndex, lovinBefore, nonSpouseBefore, heardBefore, quitFrame;
+        private int stageTick, uiFrames, groupModeIndex, lovinBefore, nonSpouseBefore, heardBefore, quitFrame;
+        private TestLogMark uiLog;
+        private TestLogMark runLog = TestLogMark.FromStart;
         private bool finished, quitRequested;
         private CountingSettingsDialog dialog;
         private ShortSettingsWindow shortWindow;
@@ -63,7 +65,8 @@ namespace SRLTest
         private Pawn outdoorPawn, indoorPawn, indoorPartner, sharedA, sharedB;
         private Building_Bed sharedBed;
         private const string D = "[Same Room Lovin'] ";
-        private int diagBeforeWindow = -1, diagInWindow = -1;
+        private int diagBeforeWindow = -1;
+        private TestLogMark diagOff;
         private readonly List<Pawn> outdoorPartners = new List<Pawn>();
         private readonly List<Building_Bed> outdoorBeds = new List<Building_Bed>();
 
@@ -108,12 +111,10 @@ namespace SRLTest
 
         // ---------- helpers ----------
 
-        private static int ErrorCount() => Log.Messages.ToList().Count(m => m.type == LogMessageType.Error);
-
         // Diagnostic lines: each LogMessage counts its identical repeats in `repeats` (1 for a single message).
         private static List<LogMessage> DiagLines() => Log.Messages.ToList().Where(m => m.text.StartsWith(D)).ToList();
-        private static int DiagTotal() => DiagLines().Sum(m => m.repeats);
-        private static int DiagCount(string contains) => DiagLines().Where(m => m.text.Contains(contains)).Sum(m => m.repeats);
+        private static int DiagTotal(TestLogMark mark) => mark.Count(m => m.text.StartsWith(D));
+        private static int DiagCount(string contains) => TestLogMark.FromStart.Count(m => m.text.StartsWith(D) && m.text.Contains(contains));
         private static string LastDiag(string contains) => DiagLines().LastOrDefault(m => m.text.Contains(contains))?.text ?? "(none)";
         private static void SetDiagnostics(bool on) => SettingField("diagnosticLogging").SetValue(null, on);
 
@@ -498,7 +499,7 @@ namespace SRLTest
                 + " supportedVersions=" + string.Join(",", meta.SupportedVersionsReadOnly.Select(v => v.ToString())) + " incompatibleWith=" + string.Join(",", meta.IncompatibleWith)
                 + " PublishedFileId.txt present=" + File.Exists(Path.Combine(meta.RootDir.FullName, "About", "PublishedFileId.txt")) + " folder=" + mcp.FolderName);
             DebugSettings.alwaysDoLovin = false;
-            runErrorBaseline = ErrorCount();
+            runLog = TestLogMark.ForErrors();
             string groupDefault = GetSetting("groupOutcomes"), outdoorDefault = GetSetting("outdoorBeds"), diagDefault = GetSetting("diagnosticLogging");
             string ideoDefault = GetSetting("ideoligions"), penaltiesDefault = GetSetting("noPreceptPenalties"), chanceDefault = GetSetting("groupChance");
             Outcome("settings-defaults", groupDefault == "Everyone" && outdoorDefault == "AnyDistance" && diagDefault == "False" && ideoDefault == "Ignore" && penaltiesDefault == "False"
@@ -766,7 +767,7 @@ namespace SRLTest
             uiFrames++;
             if (uiFrames == 1)
             {
-                uiErrorBaseline = ErrorCount();
+                uiLog = TestLogMark.ForErrors();
                 dialog = new CountingSettingsDialog(SrlMod());
                 Find.WindowStack.Add(dialog);
             }
@@ -808,13 +809,13 @@ namespace SRLTest
                 pageRoom = dialog.Inner.height - 40f - Window.CloseButSize.y;
                 pageScroll = CanScroll ? Scroll() : 0f;
                 Find.WindowStack.TryRemove(dialog, doCloseSound: false);
-                int errors = ErrorCount() - uiErrorBaseline;
+                int errors = uiLog.ErrorCount;
                 Outcome("settings-page", open && dialog.Drawn > 0 && errors == 0, "settings dialog " + (open ? "was open" : "was NOT open")
                     + " throughout; its contents were drawn " + dialog.Drawn + " time(s); errors while drawing it=" + errors);
                 Outcome("settings-page-fits", CanScroll && pageHeight > 200f && pageHeight < pageRoom && pageScroll == 0f, !CanScroll ? NoScroll
                     : "the page is " + pageHeight.ToString("0.#") + " units tall in " + pageRoom.ToString("0.#") + " units of room (more than 200, and less than the room, expected); "
                     + "asked to scroll far down, it is at " + pageScroll.ToString("0.#") + " (0 expected: nothing to scroll)");
-                uiErrorBaseline = ErrorCount();
+                uiLog = TestLogMark.ForErrors();
                 shortWindow = new ShortSettingsWindow(SrlMod());
                 Find.WindowStack.Add(shortWindow);
             }
@@ -831,7 +832,7 @@ namespace SRLTest
             {
                 bool open = Find.WindowStack.IsOpen(shortWindow);
                 Find.WindowStack.TryRemove(shortWindow, doCloseSound: false);
-                int errors = ErrorCount() - uiErrorBaseline;
+                int errors = uiLog.ErrorCount;
                 if (!CanScroll)
                 {
                     Outcome("settings-page-scrolls", false, NoScroll + "; in a window " + shortWindow.Inner.height.ToString("0.#") + " units tall inside (drawn " + shortWindow.Drawn
@@ -971,7 +972,7 @@ namespace SRLTest
                         if (groupModeIndex == 1)
                         {
                             // Diagnostic logging is on for this group run only; the rest of the run checks it stays silent while off.
-                            diagBeforeWindow = DiagTotal();
+                            diagBeforeWindow = DiagTotal(TestLogMark.FromStart);
                             SetDiagnostics(true);
                             // This scenario runs without Harmony, so the report should say so.
                             CallStatic("SameRoomLovin.SRL_Diagnostics", "Report");
@@ -1086,7 +1087,7 @@ namespace SRLTest
                         if (groupModeIndex == 2)
                         {
                             SetDiagnostics(false);
-                            diagInWindow = DiagTotal();
+                            diagOff = new TestLogMark();
                             // What the group's end wrote: one outcome message and one job-end line per member, plus the starter's
                             // summary. The per-pair version wrote n(n-1) outcome lines instead of n.
                             string G = g.LabelShort;
@@ -1126,9 +1127,10 @@ namespace SRLTest
                                        && xml.Contains("<SRL_ideoligions>AvoidPenalizedLovin</SRL_ideoligions>") && xml.Contains("<SRL_no_precept_penalties>True</SRL_no_precept_penalties>");
                         bool removalWritten = xml.IndexOf("remov", StringComparison.OrdinalIgnoreCase) >= 0 || xml.IndexOf("prepar", StringComparison.OrdinalIgnoreCase) >= 0;
                         Outcome("prepare-removal-not-saved", !removalWritten, "the settings file " + (removalWritten ? "mentions" : "doesn't mention") + " Prepare to remove this mod, written while it was on");
-                        bool quietWhileOff = diagBeforeWindow == 0 && diagInWindow >= 0 && DiagTotal() == diagInWindow;
+                        int after = diagOff == null ? -1 : DiagTotal(diagOff);
+                        bool quietWhileOff = diagBeforeWindow == 0 && after == 0;
                         Outcome("diagnostics-off-quiet", quietWhileOff,
-                            "diagnostic lines before switching it on=" + diagBeforeWindow + " (expected 0); after switching it off again=" + (DiagTotal() - diagInWindow) + " (expected 0)");
+                            "diagnostic lines before switching it on=" + diagBeforeWindow + " (expected 0); after switching it off again=" + after + " (expected 0)");
                         SetDiagnostics(true);
                         mod.WriteSettings();
                         bool diagWritten = File.ReadAllText(file).Contains("<SRL_diagnostic_logging>True</SRL_diagnostic_logging>");
@@ -1172,7 +1174,7 @@ namespace SRLTest
                         SetSetting("ideoligions", "IdeoligionMode", "Ignore");
                         SettingField("noPreceptPenalties").SetValue(null, false);
                         mod.WriteSettings();
-                        int runErrors = ErrorCount() - runErrorBaseline;
+                        int runErrors = runLog.ErrorCount;
                         Outcome("no-errors", runErrors == 0, runErrors + " error(s) logged during the whole run");
                     }
                     Finish("all stages ran");
@@ -1186,7 +1188,7 @@ namespace SRLTest
             finished = true;
             stage = Stage.Done;
             quitRequested = true;
-            List<string> errors = Log.Messages.ToList().Where(m => m.type == LogMessageType.Error).Skip(runErrorBaseline).Take(5).Select(m => m.text.Split('\n')[0]).ToList();
+            List<string> errors = runLog.Errors().Lines.Take(5).ToList();
             foreach (string e in errors)
                 Log.Message(P + "error seen: " + e);
             testResults.Finish(scenario, reason == "all stages ran", reason);

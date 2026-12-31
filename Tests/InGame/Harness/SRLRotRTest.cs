@@ -86,7 +86,8 @@ namespace SRLTest
 
         private readonly bool active;
         private Stage stage = Stage.Start;
-        private int stageTick, runErrorBaseline, quitFrame;
+        private int stageTick, quitFrame;
+        private TestLogMark runLog = TestLogMark.FromStart;
         private bool finished, quitRequested;
         private readonly TestOutcomes testResults = new(P);
         private readonly List<Pawn> pawns = new List<Pawn>();
@@ -100,7 +101,6 @@ namespace SRLTest
 
         private static int Now => Find.TickManager.TicksGame;
         private static Type ModType(string name) => GenTypes.GetTypeInAnyAssembly(name) ?? throw new Exception("type not found: " + name);
-        private static int ErrorCount() => Log.Messages.ToList().Count(m => m.type == LogMessageType.Error);
         private static List<LogMessage> DiagLines() => Log.Messages.ToList().Where(m => m.text.StartsWith(D)).ToList();
         private static string LastDiag(string contains) => DiagLines().LastOrDefault(m => m.text.Contains(contains))?.text ?? "(none)";
         private static bool InLovin(Pawn p) => p.CurJobDef == JobDefOf.Lovin || (p.CurJobDef?.defName.StartsWith("SRL_Lovin") ?? false);
@@ -185,7 +185,7 @@ namespace SRLTest
             Log.Message(P + "Romance On The Rim " + rotr.ModMetaData.ModVersion + " root=" + rotr.RootDir + " folders=" + string.Join(" | ", rotr.foldersToLoadDescendingOrder));
             Log.Message(P + "running mods: " + string.Join(", ", LoadedModManager.RunningModsListForReading.Select(m => m.PackageIdPlayerFacing)));
             DebugSettings.alwaysDoLovin = false;
-            runErrorBaseline = ErrorCount();
+            runLog = TestLogMark.ForErrors();
 
             MethodInfo lambda = typeof(JobDriver_Lovin).GetMethod("<MakeNewToils>b__12_4", BindingFlags.Instance | BindingFlags.NonPublic);
             List<string> owners = lambda == null ? new List<string>() : RotRWatch.TranspilerOwners(lambda);
@@ -325,7 +325,7 @@ namespace SRLTest
                         Outcome("diagnostics-outcome-lines", missing.Count == 0,
                             (missing.Count == 0 ? "each outcome line reports its pawn's Romance need change" : string.Join(" | ", missing))
                             + "; e.g. " + LastDiag(lines[0].line) + " || " + LastDiag(lines[2].line));
-                        int runErrors = ErrorCount() - runErrorBaseline;
+                        int runErrors = runLog.ErrorCount;
                         Outcome("no-errors", runErrors == 0, runErrors + " error(s) logged during the run");
                     }
                     Finish("all stages ran");
@@ -339,7 +339,7 @@ namespace SRLTest
             finished = true;
             stage = Stage.Done;
             quitRequested = true;
-            foreach (string err in Log.Messages.ToList().Where(m => m.type == LogMessageType.Error).Skip(runErrorBaseline).Take(5).Select(m => m.text.Split('\n')[0]))
+            foreach (string err in runLog.Errors().Lines.Take(5))
                 Log.Message(P + "error seen: " + err);
             testResults.Finish("rotr", reason == "all stages ran", reason);
         }
