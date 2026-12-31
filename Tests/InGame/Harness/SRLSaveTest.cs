@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using RimWorld;
+using RimWorldTests;
 using Verse;
 using Verse.AI;
 
@@ -281,8 +282,8 @@ namespace SRLTest
             int wrong = wrongJob.Sum();
             bool srlExpected = separateBedCouples > 0;
             bool pass = allPhasesRan && modErrors.Count == 0 && wrong == 0 && srl + vanilla > 0 && (!srlExpected || srl > 0);
-            Log.Message(P + "RESULT " + (pass ? "PASS" : "FAIL") + " scenario=save allPhasesRan=" + allPhasesRan + " srlJobStarts=" + srl + " vanillaLovinStarts=" + vanilla
-                + " wrongJobStarts=" + wrong + " separateBedCouples=" + separateBedCouples + " modErrors=" + modErrors.Count + " otherErrorsDuringRun=" + otherErrors + " : " + reason);
+            Log.Message(TestLog.Result(P, "save", pass, " allPhasesRan=" + allPhasesRan + " srlJobStarts=" + srl + " vanillaLovinStarts=" + vanilla
+                + " wrongJobStarts=" + wrong + " separateBedCouples=" + separateBedCouples + " modErrors=" + modErrors.Count + " otherErrorsDuringRun=" + otherErrors, reason));
             quitRequested = true;
         }
     }

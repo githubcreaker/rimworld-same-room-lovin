@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using RimWorld;
+using RimWorldTests;
 using Verse;
 
 namespace SRLTest
@@ -264,17 +265,16 @@ namespace SRLTest
             // The runner waits for this line to know that the game reached the scenario, and reads from it where this
             // mod's DLL was loaded from (none in the scenarios without it), to confirm that the game loaded the copy it
             // put in Mods.
-            if (!started && RimWorldTests.TestBatch.Scenario("srltest", out string name))
+            if (!started && TestBatch.Scenario("srltest", out string name))
             {
                 started = true;
-                string run = RimWorldTests.TestBatch.RunId("srltest");
-                List<string> dll = AppDomain.CurrentDomain.GetAssemblies().Where(a => a.GetName().Name == "SameRoomLovin").Select(a => a.Location).ToList();
-                Log.Message("[SRLTEST] start scenario=" + name + " run=" + run + " srl=" + (dll.Count == 0 ? "none" : string.Join("|", dll)));
+                string run = TestBatch.RunId("srltest");
+                TestLog.Start("[SRLTEST] ", name, run, "srl", "SameRoomLovin", includeMods: false);
                 // The German launch also uses -srltest=settings. The fixture identifies it independently of the active language.
                 bool german = name == "language" || (name == "settings" && ModsConfig.IsActive("srltest.german"));
-                var problems = RimWorldTests.TestLanguage.Active("[SRLTEST] ", run, german ? "German (Deutsch)" : "English");
+                var problems = TestLanguage.Active("[SRLTEST] ", run, german ? "German (Deutsch)" : "English");
                 if (problems.Count != 0 && !SRLTestPrereq.Skipped)
-                    Log.Message("[SRLTEST] TEST active-language FAIL: " + string.Join("; ", problems));
+                    TestLog.Test("[SRLTEST] ", "active-language", false, string.Join("; ", problems));
             }
             if (!SRLTestPrereq.Skipped) return;
             if (logged)
@@ -286,9 +286,9 @@ namespace SRLTest
             logged = true;
             GenCommandLine.TryGetCommandLineArg("srltest", out string scenario);
             if (SRLTestPrereq.NotLoaded != null)
-                Log.Message("[SRLTEST] RESULT FAIL scenario=" + scenario + " : mods this run should load aren't active: " + SRLTestPrereq.NotLoaded);
+                Log.Message(TestLog.Result("[SRLTEST] ", scenario, false, reason: "mods this run should load aren't active: " + SRLTestPrereq.NotLoaded));
             else
-                Log.Message("[SRLTEST] RESULT SKIP scenario=" + scenario + " : " + SRLTestPrereq.Missing);
+                TestLog.SkipScenario("[SRLTEST] ", scenario, SRLTestPrereq.Missing);
         }
     }
 
@@ -301,7 +301,7 @@ namespace SRLTest
         public override void StartedNewGame()
         {
             if (!GenCommandLine.TryGetCommandLineArg("srltest", out string scenario) || scenario.NullOrEmpty()) return;
-            RimWorldTests.TestWorldIdeos.CheckRemovalQueue("[SRLTEST] ");
+            TestWorldIdeos.CheckRemovalQueue("[SRLTEST] ");
         }
     }
 }

@@ -7,6 +7,7 @@ using System.Text.RegularExpressions;
 using System.Xml;
 using HarmonyLib;
 using RimWorld;
+using RimWorldTests;
 using Verse;
 using Verse.AI;
 using static SRLTest.SRLRemovalShared;
@@ -215,8 +216,8 @@ namespace SRLTest
         // Static, as loading the saved game makes the component anew.
         private static Stage stage = Stage.Start;
         private static int stageTick, runErrorBaseline, quitFrame, loadedTick;
-        private static bool anyFail, finished, quitRequested, loadLogPending;
-        private static readonly List<string> outcomes = new List<string>();
+        private static bool finished, quitRequested, loadLogPending;
+        private static readonly TestOutcomes testResults = new(P);
         // a and b share a double bed; c and d are lovers in separate beds; e is the lover of f and g.
         private static readonly List<Pawn> pawns = new List<Pawn>();
         private static Pawn a, b, c, d, e, f, g;
@@ -251,13 +252,7 @@ namespace SRLTest
             string.Join("/", ((IReadOnlyList<Pawn>)ModType("SameRoomLovin.SameRoomLovinAPI").GetMethod("CurrentLovinPartners", BindingFlags.Public | BindingFlags.Static)
                 .Invoke(null, new object[] { p })).Select(x => x.thingIDNumber).OrderBy(x => x));
 
-        private void Outcome(string test, bool pass, string detail)
-        {
-            if (!pass) anyFail = true;
-            string line = test + " " + (pass ? "PASS" : "FAIL") + ": " + detail;
-            outcomes.Add(line);
-            Log.Message(P + "TEST " + line);
-        }
+        private void Outcome(string test, bool pass, string detail) => testResults.Record(test, pass, detail);
 
         private static void NextStage(Stage s)
         {
@@ -570,10 +565,9 @@ namespace SRLTest
             finished = true;
             stage = Stage.Done;
             quitRequested = true;
-            if (reason != "all stages ran") anyFail = true;
             foreach (string err in SRLRemovalShared.Errors().Skip(runErrorBaseline).Take(5).Select(m => m.text.Split('\n')[0]))
                 Log.Message(P + "error seen: " + err);
-            Log.Message(P + "RESULT " + (anyFail ? "FAIL" : "PASS") + " scenario=removal tests=" + outcomes.Count + " failed=" + outcomes.Count(o => o.Contains(" FAIL: ")) + " : " + reason);
+            testResults.Finish("removal", reason == "all stages ran", reason);
         }
     }
 
@@ -606,8 +600,8 @@ namespace SRLTest
         private static TitleScreenSettingsDialog titleDialog;
         // The loadID of each job in this mod's lovin' in the other save, by pawn.
         private static readonly Dictionary<int, int> otherJobs = new Dictionary<int, int>();
-        private static bool anyFail, finished, quitRequested;
-        private static readonly List<string> outcomes = new List<string>();
+        private static bool finished, quitRequested;
+        private static readonly TestOutcomes testResults = new(P);
         // a and b share a double bed; c and d are lovers in separate beds; e is the lover of f and g.
         private static readonly List<Pawn> pawns = new List<Pawn>();
         private static Pawn a, b, c, d, e, f, g;
@@ -640,13 +634,7 @@ namespace SRLTest
 
         private static string WithReason(SRLLogMark mark) => mark.Since().LastOrDefault(m => m.text.Contains("in another bed, and " + EndReason))?.text ?? "(none)";
 
-        private void Outcome(string test, bool pass, string detail)
-        {
-            if (!pass) anyFail = true;
-            string line = test + " " + (pass ? "PASS" : "FAIL") + ": " + detail;
-            outcomes.Add(line);
-            Log.Message(P + "TEST " + line);
-        }
+        private void Outcome(string test, bool pass, string detail) => testResults.Record(test, pass, detail);
 
         private static void NextStage(Stage s)
         {
@@ -1065,10 +1053,9 @@ namespace SRLTest
             stage = Stage.Done;
             quitRequested = true;
             Preparing = false;
-            if (reason != "all stages ran") anyFail = true;
             foreach (string err in Errors().Skip(runErrorBaseline).Take(5).Select(m => m.text.Split('\n')[0]))
                 Log.Message(P + "error seen: " + err);
-            Log.Message(P + "RESULT " + (anyFail ? "FAIL" : "PASS") + " scenario=removal-prep tests=" + outcomes.Count + " failed=" + outcomes.Count(o => o.Contains(" FAIL: ")) + " : " + reason);
+            testResults.Finish("removal-prep", reason == "all stages ran", reason);
         }
     }
 
@@ -1086,9 +1073,9 @@ namespace SRLTest
 
         private static Stage stage = Stage.Start;
         private static int stageTick, runErrorBaseline, quitFrame;
-        private static bool anyFail, finished, quitRequested, loadLogPending;
+        private static bool finished, quitRequested, loadLogPending;
         private static string scenarioName, saveName;
-        private static readonly List<string> outcomes = new List<string>();
+        private static readonly TestOutcomes testResults = new(P);
         // Each lover's ThingID, and the job it should have when loaded without this mod.
         private static readonly List<(string id, string job, bool fromGiver)> expected = new List<(string, string, bool)>();
         // The loadID of the Wait job each former lover was loaded with.
@@ -1111,13 +1098,7 @@ namespace SRLTest
             m.text.StartsWith("Could not find class SameRoomLovin.SRL_WorldComp ")
             || m.text.StartsWith("SaveableFromNode exception: System.ArgumentException: Can't load abstract class RimWorld.Planet.WorldComponent");
 
-        private void Outcome(string test, bool pass, string detail)
-        {
-            if (!pass) anyFail = true;
-            string line = test + " " + (pass ? "PASS" : "FAIL") + ": " + detail;
-            outcomes.Add(line);
-            Log.Message(P + "TEST " + line);
-        }
+        private void Outcome(string test, bool pass, string detail) => testResults.Record(test, pass, detail);
 
         private static void NextStage(Stage s)
         {
@@ -1276,10 +1257,9 @@ namespace SRLTest
             finished = true;
             stage = Stage.Done;
             quitRequested = true;
-            if (reason != "all stages ran") anyFail = true;
             foreach (string err in SRLRemovalShared.Errors().Skip(runErrorBaseline).Where(m => !WorldCompError(m)).Take(5).Select(m => m.text.Split('\n')[0]))
                 Log.Message(P + "error seen: " + err);
-            Log.Message(P + "RESULT " + (anyFail ? "FAIL" : "PASS") + " scenario=" + scenarioName + " tests=" + outcomes.Count + " failed=" + outcomes.Count(o => o.Contains(" FAIL: ")) + " : " + reason);
+            testResults.Finish(scenarioName, reason == "all stages ran", reason);
         }
     }
 }

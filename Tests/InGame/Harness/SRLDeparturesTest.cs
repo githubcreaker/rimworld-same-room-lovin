@@ -6,6 +6,7 @@ using System.Reflection;
 using System.Xml;
 using RimWorld;
 using RimWorld.Planet;
+using RimWorldTests;
 using Verse;
 using Verse.AI;
 using Verse.AI.Group;
@@ -34,7 +35,7 @@ namespace SRLTest
         private static Stage stage = Stage.Start;
         // `phase`: how far the stage has got (0 = not started); `actTick`: when it last acted on the pawns.
         private static int stageTick, quitFrame, runErrorBaseline, stageErrorBaseline, loadErrorBaseline, phase, actTick;
-        private static bool anyFail, quitRequested, finished, reloadChecked;
+        private static bool quitRequested, finished, reloadChecked;
         // The group-retarget stage's state 5 ticks after the first partner's job was changed, for its outcome.
         private static bool retargetedLeft, strayLeft;
         private static string retargetState, strayState;
@@ -44,7 +45,7 @@ namespace SRLTest
         private static Dictionary<string, int> olderRemoved = new Dictionary<string, int>();
         private static bool olderChanged, olderRecorded, olderPairOver, olderMemberLeft;
         private static string olderState;
-        private static readonly List<string> outcomes = new List<string>();
+        private static readonly TestOutcomes testResults = new(P);
         private static readonly List<CellRect> usedRects = new List<CellRect>();
         private static Game gameBeforeReload;
         // Lovers told to leave as lovin' in separate beds starts, by a finish action on the starter's or the partner's
@@ -111,20 +112,9 @@ namespace SRLTest
 
         private static int ErrorCount() => Log.Messages.Count(m => m.type == LogMessageType.Error);
 
-        private static void Outcome(string test, bool pass, string detail)
-        {
-            if (!pass) anyFail = true;
-            string line = test + " " + (pass ? "PASS" : "FAIL") + ": " + detail;
-            outcomes.Add(line);
-            Log.Message(P + "TEST " + line);
-        }
+        private static void Outcome(string test, bool pass, string detail) => testResults.Record(test, pass, detail);
 
-        private static void Skip(string test, string reason)
-        {
-            string line = test + " SKIP: " + reason;
-            outcomes.Add(line);
-            Log.Message(P + "TEST " + line);
-        }
+        private static void Skip(string test, string reason) => testResults.Skip(test, reason);
 
         private static string JobOf(Pawn p) => p == null ? "(gone)" : p.CurJobDef?.defName ?? "none";
 
@@ -976,11 +966,9 @@ namespace SRLTest
             finished = true;
             stage = Stage.Done;
             quitRequested = true;
-            if (reason != "all stages ran") anyFail = true;
             foreach (string e in Log.Messages.ToList().Where(m => m.type == LogMessageType.Error).Skip(runErrorBaseline).Take(5).Select(m => m.text.Split('\n')[0]))
                 Log.Message(P + "error seen: " + e);
-            Log.Message(P + "RESULT " + (anyFail ? "FAIL" : "PASS") + " scenario=departures tests=" + outcomes.Count + " failed=" + outcomes.Count(o => o.Contains(" FAIL: "))
-                        + " skipped=" + outcomes.Count(o => o.Contains(" SKIP: ")) + " : " + reason);
+            testResults.Finish("departures", reason == "all stages ran", reason, TestOutcomes.SkipTotals.Included);
         }
     }
 }

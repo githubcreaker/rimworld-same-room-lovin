@@ -6,6 +6,7 @@ using System.Runtime.CompilerServices;
 using HarmonyLib;
 using RimWorld;
 using UnityEngine;
+using RimWorldTests;
 using Verse;
 using Verse.AI;
 using Verse.AI.Group;
@@ -20,7 +21,8 @@ namespace SRLTest
         private readonly bool active;
         private Pawn[] pawns;
         private const int LargeStarter = 7, GroupSize = 40;
-        private int since, tests, failed, quit;
+        private int since, quit;
+        private readonly TestOutcomes testResults = new("[SRLTEST] ");
         private bool started, ready;
 
         public SRLPartnerReportTest(Game game)
@@ -87,12 +89,7 @@ namespace SRLTest
             return group;
         }
 
-        private void Check(string test, bool ok, string detail)
-        {
-            if (!ok) failed++;
-            tests++;
-            Log.Message($"[SRLTEST] TEST {test} {(ok ? "PASS" : "FAIL")}: {detail}");
-        }
+        private void Check(string test, bool ok, string detail) => testResults.Record(test, ok, detail);
 
         // Stop the second lookup ourselves on a broken build, before the recursion can crash the game.
         private sealed class JobTab : ITab
@@ -375,7 +372,7 @@ namespace SRLTest
         private void Finish(Exception error)
         {
             quit = 1;
-            Log.Message($"[SRLTEST] RESULT {(failed == 0 && error == null ? "PASS" : "FAIL")} scenario=partners tests={tests} failed={failed} : {error?.ToString() ?? "all stages ran"}");
+            testResults.Finish("partners", error == null, error?.ToString() ?? "all stages ran");
         }
     }
 }

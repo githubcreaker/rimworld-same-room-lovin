@@ -51,13 +51,13 @@ namespace SRLTest
         private Stage stage = Stage.Start;
         private float hoverStart;
         private int stageTick, uiFrames, uiErrorBaseline, runErrorBaseline, groupModeIndex, lovinBefore, nonSpouseBefore, heardBefore, quitFrame;
-        private bool anyFail, finished, quitRequested;
+        private bool finished, quitRequested;
         private CountingSettingsDialog dialog;
         private ShortSettingsWindow shortWindow;
         // The settings page's height as drawn, the room the settings window gives it, and where it was scrolled to
         // after asking for far past its end.
         private float pageHeight, pageRoom, pageScroll;
-        private readonly List<string> outcomes = new List<string>();
+        private readonly TestOutcomes testResults = new(P);
         private readonly List<Pawn> stagePawns = new List<Pawn>();
         private readonly List<CellRect> usedRects = new List<CellRect>();
         private Pawn outdoorPawn, indoorPawn, indoorPartner, sharedA, sharedB;
@@ -119,13 +119,7 @@ namespace SRLTest
 
         private static int EventCount(HistoryEventDef def) => Find.HistoryEventsManager.GetRecentCountWithinTicks(def, Find.TickManager.TicksGame + 1000);
 
-        private void Outcome(string test, bool pass, string detail)
-        {
-            if (!pass) anyFail = true;
-            string line = test + " " + (pass ? "PASS" : "FAIL") + ": " + detail;
-            outcomes.Add(line);
-            Log.Message(P + "TEST " + line);
-        }
+        private void Outcome(string test, bool pass, string detail) => testResults.Record(test, pass, detail);
 
         private static int Now => Find.TickManager.TicksGame;
 
@@ -254,7 +248,7 @@ namespace SRLTest
 
             private static void Abort(Exception error) => LongEventHandler.ExecuteWhenFinished(() =>
             {
-                Log.Error(P + "RESULT FAIL scenario=language : " + error);
+                Log.Error(TestLog.Result(P, "language", false, reason: error.ToString()));
                 Root.Shutdown();
             });
         }
@@ -1192,11 +1186,10 @@ namespace SRLTest
             finished = true;
             stage = Stage.Done;
             quitRequested = true;
-            if (reason != "all stages ran") anyFail = true;
             List<string> errors = Log.Messages.ToList().Where(m => m.type == LogMessageType.Error).Skip(runErrorBaseline).Take(5).Select(m => m.text.Split('\n')[0]).ToList();
             foreach (string e in errors)
                 Log.Message(P + "error seen: " + e);
-            Log.Message(P + "RESULT " + (anyFail ? "FAIL" : "PASS") + " scenario=" + scenario + " tests=" + outcomes.Count + " failed=" + outcomes.Count(o => o.Contains(" FAIL: ")) + " : " + reason);
+            testResults.Finish(scenario, reason == "all stages ran", reason);
         }
     }
 }

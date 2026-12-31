@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reflection;
 using RimWorld;
 using RimWorld.Planet;
+using RimWorldTests;
 using Verse;
 using Verse.AI;
 
@@ -36,7 +37,8 @@ namespace SRLTest
         private readonly List<Lovers> all = new List<Lovers>();
         private Stage stage = Stage.Start;
         private bool finished;
-        private int stageTick, quitFrame, tests, failed;
+        private int stageTick, quitFrame;
+        private readonly TestOutcomes testResults = new(P);
         private SRLLogCounter log;
         private Func<Pawn, Job> give;
         private Building_GravEngine engine;
@@ -53,12 +55,7 @@ namespace SRLTest
         private List<Pawn> Behind => all.SelectMany(l => l.Behind).ToList();
         private Lovers Named(string name) => all.First(l => l.name == name);
 
-        private void Outcome(string test, bool pass, string detail)
-        {
-            tests++;
-            if (!pass) failed++;
-            Log.Message(P + "TEST " + test + " " + (pass ? "PASS" : "FAIL") + ": " + detail);
-        }
+        private void Outcome(string test, bool pass, string detail) => testResults.Record(test, pass, detail);
 
         private void Next(Stage s)
         {
@@ -278,7 +275,7 @@ namespace SRLTest
         {
             if (finished) return;
             finished = true;
-            Log.Message(P + "RESULT " + (failed > 0 || reason != "all stages ran" ? "FAIL" : "PASS") + " scenario=gravship tests=" + tests + " failed=" + failed + " : " + reason);
+            testResults.Finish("gravship", reason == "all stages ran", reason);
         }
     }
 }

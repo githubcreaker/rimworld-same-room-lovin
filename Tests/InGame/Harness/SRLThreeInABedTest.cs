@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using HarmonyLib;
 using RimWorld;
+using RimWorldTests;
 using Verse;
 using Verse.AI;
 
@@ -78,8 +79,8 @@ namespace SRLTest
         private readonly string scenario;
         private Stage stage = Stage.Start;
         private int stageTick, runErrorBaseline, quitFrame;
-        private bool anyFail, finished, quitRequested;
-        private readonly List<string> outcomes = new List<string>();
+        private bool finished, quitRequested;
+        private readonly TestOutcomes testResults = new(P);
         private readonly List<Pawn> pawns = new List<Pawn>();
         private Pawn a, b, c, g, h, i;
         private Building_Bed bed1, bed2;
@@ -135,13 +136,7 @@ namespace SRLTest
 
         private bool AllWith(List<Job> jobs, Pawn partner) => jobs.Count == Calls && jobs.All(j => j?.def == JobDefOf.Lovin && j.targetA.Thing == partner && j.targetB.Thing == bed1);
 
-        private void Outcome(string test, bool pass, string detail)
-        {
-            if (!pass) anyFail = true;
-            string line = test + " " + (pass ? "PASS" : "FAIL") + ": " + detail;
-            outcomes.Add(line);
-            Log.Message(P + "TEST " + line);
-        }
+        private void Outcome(string test, bool pass, string detail) => testResults.Record(test, pass, detail);
 
         private void NextStage(Stage s)
         {
@@ -560,10 +555,9 @@ namespace SRLTest
             finished = true;
             stage = Stage.Done;
             quitRequested = true;
-            if (reason != "all stages ran") anyFail = true;
             foreach (string err in Errors().Skip(runErrorBaseline).Take(5).Select(m => m.text.Split('\n')[0]))
                 Log.Message(P + "error seen: " + err);
-            Log.Message(P + "RESULT " + (anyFail ? "FAIL" : "PASS") + " scenario=" + scenario + " tests=" + outcomes.Count + " failed=" + outcomes.Count(o => o.Contains(" FAIL: ")) + " : " + reason);
+            testResults.Finish(scenario, reason == "all stages ran", reason);
         }
 
         // A postfix on vanilla's JobGiver_DoLovin.TryGiveJob: gives its job with `giveWith` in place of vanilla's, with

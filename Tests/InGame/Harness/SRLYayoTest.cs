@@ -6,6 +6,7 @@ using System.Runtime.CompilerServices;
 using HarmonyLib;
 using RimWorld;
 using UnityEngine;
+using RimWorldTests;
 using Verse;
 using Verse.AI;
 
@@ -39,8 +40,8 @@ namespace SRLTest
 
         private Stage stage = Stage.Start;
         private int stageTick, runErrorBaseline, quitFrame, roundStart, frame, sampleStart, sampled;
-        private bool anyFail, finished, quitRequested;
-        private readonly List<string> outcomes = new List<string>();
+        private bool finished, quitRequested;
+        private readonly TestOutcomes testResults = new(P);
         // a and b share a double bed; c and d are lovers in separate beds; e is the lover of f and g.
         private readonly List<Pawn> pawns = new List<Pawn>();
         private Pawn a, b, c, d, e, f, g;
@@ -124,13 +125,7 @@ namespace SRLTest
             return (Job)tryGiveJob.Invoke(giver, new object[] { pawn });
         }
 
-        private void Outcome(string test, bool pass, string detail)
-        {
-            if (!pass) anyFail = true;
-            string line = test + " " + (pass ? "PASS" : "FAIL") + ": " + detail;
-            outcomes.Add(line);
-            Log.Message(P + "TEST " + line);
-        }
+        private void Outcome(string test, bool pass, string detail) => testResults.Record(test, pass, detail);
 
         private void NextStage(Stage s)
         {
@@ -493,10 +488,9 @@ namespace SRLTest
             finished = true;
             stage = Stage.Done;
             quitRequested = true;
-            if (reason != "all stages ran") anyFail = true;
             foreach (string err in Errors().Skip(runErrorBaseline).Take(5).Select(m => m.text.Split('\n')[0]))
                 Log.Message(P + "error seen: " + err);
-            Log.Message(P + "RESULT " + (anyFail ? "FAIL" : "PASS") + " scenario=yayo tests=" + outcomes.Count + " failed=" + outcomes.Count(o => o.Contains(" FAIL: ")) + " : " + reason);
+            testResults.Finish("yayo", reason == "all stages ran", reason);
         }
     }
 }

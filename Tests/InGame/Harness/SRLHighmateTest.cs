@@ -6,6 +6,7 @@ using System.Linq;
 using System.Reflection;
 using HarmonyLib;
 using RimWorld;
+using RimWorldTests;
 using Verse;
 using Verse.AI;
 
@@ -42,8 +43,8 @@ namespace SRLTest
 
         private Stage stage = Stage.Start;
         private int stageTick, runErrorBaseline, quitFrame;
-        private bool anyFail, finished, quitRequested;
-        private readonly List<string> outcomes = new List<string>();
+        private bool finished, quitRequested;
+        private readonly TestOutcomes testResults = new(P);
         private readonly List<Pawn> pawns = new List<Pawn>();
         // Woman p1 and man p2: lovers in separate beds, set to lovin' for pleasure. Woman q1 and man q2: lovers in
         // separate beds, set to psychic conception. Man g1, the lover of women g2 (lovin' for pleasure with him) and g3
@@ -96,13 +97,7 @@ namespace SRLTest
         private static float PlainChance(Pawn woman, Pawn man) =>
             (float)typeof(PregnancyUtility).GetMethod("PregnancyChanceForPartnersWithoutPregnancyApproach", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, new object[] { woman, man });
 
-        private void Outcome(string test, bool pass, string detail)
-        {
-            if (!pass) anyFail = true;
-            string line = test + " " + (pass ? "PASS" : "FAIL") + ": " + detail;
-            outcomes.Add(line);
-            Log.Message(P + "TEST " + line);
-        }
+        private void Outcome(string test, bool pass, string detail) => testResults.Record(test, pass, detail);
 
         private void NextStage(Stage s)
         {
@@ -471,10 +466,9 @@ namespace SRLTest
             finished = true;
             stage = Stage.Done;
             quitRequested = true;
-            if (reason != "all stages ran") anyFail = true;
             foreach (string err in Errors().Skip(runErrorBaseline).Take(5).Select(m => m.text.Split('\n')[0]))
                 Log.Message(P + "error seen: " + err);
-            Log.Message(P + "RESULT " + (anyFail ? "FAIL" : "PASS") + " scenario=" + ScenarioName + " tests=" + outcomes.Count + " failed=" + outcomes.Count(o => o.Contains(" FAIL: ")) + " : " + reason);
+            testResults.Finish(ScenarioName, reason == "all stages ran", reason);
         }
     }
 

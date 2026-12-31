@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using RimWorld;
+using RimWorldTests;
 using Verse;
 using Verse.AI;
 
@@ -87,7 +88,8 @@ namespace SRLTest
         private readonly bool active;
         private readonly string scenario;
         private bool started, finished;
-        private int quitFrame, tests, failed, frame, lastFrame = -1;
+        private int quitFrame, frame, lastFrame = -1;
+        private readonly TestOutcomes testResults = new(P);
         private long lastStamp;
         // The time between ticks run in the same frame, and the lovin' started, since the stage began.
         private readonly List<double> tickMs = new List<double>();
@@ -112,12 +114,7 @@ namespace SRLTest
         protected abstract void Begin();
         protected abstract void Step();
 
-        protected void Outcome(string test, bool pass, string detail)
-        {
-            tests++;
-            if (!pass) failed++;
-            Log.Message(P + "TEST " + test + " " + (pass ? "PASS" : "FAIL") + ": " + detail);
-        }
+        protected void Outcome(string test, bool pass, string detail) => testResults.Record(test, pass, detail);
 
         protected void ResetStage()
         {
@@ -250,7 +247,7 @@ namespace SRLTest
             finished = true;
             // The game stops logging after 10,000 messages, and the result must be logged.
             Log.ResetMessageCount();
-            Log.Message(P + "RESULT " + (failed > 0 || reason != "all stages ran" ? "FAIL" : "PASS") + " scenario=" + scenario + " tests=" + tests + " failed=" + failed + " : " + reason);
+            testResults.Finish(scenario, reason == "all stages ran", reason);
         }
     }
 
@@ -592,7 +589,8 @@ namespace SRLTest
 
         // Static, as loading the saved game makes the component anew.
         private static Stage stage = Stage.Start;
-        private static int stageTick, quitFrame, tests, failed;
+        private static int stageTick, quitFrame;
+        private static readonly TestOutcomes testResults = new(P);
         private static bool finished;
         private static SRLLogCounter log;
         private static SRLLargeColony colony;
@@ -612,12 +610,7 @@ namespace SRLTest
 
         private static int Now => Find.TickManager.TicksGame;
 
-        private static void Outcome(string test, bool pass, string detail)
-        {
-            tests++;
-            if (!pass) failed++;
-            Log.Message(P + "TEST " + test + " " + (pass ? "PASS" : "FAIL") + ": " + detail);
-        }
+        private static void Outcome(string test, bool pass, string detail) => testResults.Record(test, pass, detail);
 
         private static void Next(Stage s)
         {
@@ -823,7 +816,7 @@ namespace SRLTest
         {
             if (finished) return;
             finished = true;
-            Log.Message(P + "RESULT " + (failed > 0 || reason != "all stages ran" ? "FAIL" : "PASS") + " scenario=large-save tests=" + tests + " failed=" + failed + " : " + reason);
+            testResults.Finish("large-save", reason == "all stages ran", reason);
         }
     }
 }

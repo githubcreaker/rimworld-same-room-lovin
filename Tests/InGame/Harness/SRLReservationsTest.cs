@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reflection;
 using HarmonyLib;
 using RimWorld;
+using RimWorldTests;
 using Verse;
 using Verse.AI;
 
@@ -95,8 +96,8 @@ namespace SRLTest
         private readonly bool active;
         private static Stage stage = Stage.Start;
         private static int stageTick, quitFrame, ticksSinceLoad;
-        private static bool finished, quitRequested, anyFail;
-        private static readonly List<string> outcomes = new List<string>();
+        private static bool finished, quitRequested;
+        private static readonly TestOutcomes testResults = new(P);
         private static SRLLogMark runMark, stageMark, loadMark;
         private static Pawn s, p1, p2, x, d;
         private static Building_Bed bedS, bedP1, bedP2, bedX;
@@ -230,13 +231,7 @@ namespace SRLTest
         // How many diagnostic lines since the mark start with text.
         private static int Lines(SRLLogMark mark, string text) => mark.Count(m => m.text.StartsWith(D + text, StringComparison.Ordinal));
 
-        private static void Outcome(string test, bool pass, string detail)
-        {
-            if (!pass) anyFail = true;
-            string line = test + " " + (pass ? "PASS" : "FAIL") + ": " + detail;
-            outcomes.Add(line);
-            Log.Message(P + "TEST " + line);
-        }
+        private static void Outcome(string test, bool pass, string detail) => testResults.Record(test, pass, detail);
 
         private static void Next(Stage st)
         {
@@ -532,7 +527,7 @@ namespace SRLTest
                             "the second partner, with the psychic-bonding gene, never joined; psychic bonds among S and the two: " + (bonds.Length == 0 ? "none" : bonds) + " (none expected)");
                         second.genes.RemoveGene(bondGene);
                     }
-                    else Log.Message(P + "TEST no-bond-with-non-member SKIP: Biotech isn't active");
+                    else testResults.Skip("no-bond-with-non-member", "Biotech isn't active");
                     ResetRoom();
                     Next(Stage.WaitBedsDeparted);
                     return;
@@ -586,7 +581,7 @@ namespace SRLTest
                             + " (none expected)");
                         first.genes.RemoveGene(bondGene);
                     }
-                    else Log.Message(P + "TEST departed-member-no-bond SKIP: Biotech isn't active");
+                    else testResults.Skip("departed-member-no-bond", "Biotech isn't active");
                     ResetRoom();
                     Next(Stage.WaitBedsCooldown);
                     return;
@@ -829,7 +824,7 @@ namespace SRLTest
                     GeneDef bonding = ModsConfig.BiotechActive ? DefDatabase<GeneDef>.GetNamedSilentFail("PsychicBonding") : null;
                     if (bonding == null || p2.genes == null)
                     {
-                        foreach (string name in pairEvents) Log.Message(P + "TEST pair-event-" + name + "-left SKIP: Biotech isn't active");
+                        foreach (string name in pairEvents) testResults.Skip("pair-event-" + name + "-left", "Biotech isn't active");
                         arrival = 0;
                         Next(Stage.WaitBedsArrive);
                         return;
@@ -879,7 +874,7 @@ namespace SRLTest
                     if (bonding == null)
                     {
                         foreach (string test in new[] { "no-bond-before-arrival", "no-bond-if-never-arrived", "bond-on-arrival" })
-                            Log.Message(P + "TEST " + test + " SKIP: Biotech isn't active");
+                            testResults.Skip(test, "Biotech isn't active");
                         Next(Stage.WaitBedsPairInterrupt);
                         return;
                     }
@@ -1481,10 +1476,9 @@ namespace SRLTest
             finished = true;
             stage = Stage.Done;
             quitRequested = true;
-            if (reason != "all stages ran") anyFail = true;
             foreach (string e in (runMark?.Since() ?? new List<LogMessage>()).Where(m => m.type == LogMessageType.Error).Take(5).Select(m => m.text.Split('\n')[0]))
                 Log.Message(P + "error seen: " + e);
-            Log.Message(P + "RESULT " + (anyFail ? "FAIL" : "PASS") + " scenario=reservations tests=" + outcomes.Count + " failed=" + outcomes.Count(o => o.Contains(" FAIL: ")) + " : " + reason);
+            testResults.Finish("reservations", reason == "all stages ran", reason);
         }
     }
 }

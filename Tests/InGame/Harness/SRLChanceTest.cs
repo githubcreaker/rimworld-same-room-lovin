@@ -5,6 +5,7 @@ using System.Linq;
 using System.Reflection;
 using HarmonyLib;
 using RimWorld;
+using RimWorldTests;
 using Verse;
 using Verse.AI;
 
@@ -31,8 +32,8 @@ namespace SRLTest
 
         private Stage stage = Stage.Start;
         private int stageTick, quitFrame, runErrorBaseline;
-        private bool anyFail, quitRequested, finished;
-        private readonly List<string> outcomes = new List<string>();
+        private bool quitRequested, finished;
+        private readonly TestOutcomes testResults = new(P);
         // Read by the stand-in patch.
         private static Pawn a, b, c;
         private static float hoursWithB = HoursWithB, hoursWithC = HoursWithC;
@@ -78,13 +79,7 @@ namespace SRLTest
             return float.TryParse(number, NumberStyles.Float, CultureInfo.InvariantCulture, out float logged) && Math.Abs(logged - hours) <= 0.051f;
         }
 
-        private void Outcome(string test, bool pass, string detail)
-        {
-            if (!pass) anyFail = true;
-            string line = test + " " + (pass ? "PASS" : "FAIL") + ": " + detail;
-            outcomes.Add(line);
-            Log.Message(P + "TEST " + line);
-        }
+        private void Outcome(string test, bool pass, string detail) => testResults.Record(test, pass, detail);
 
         private void NextStage(Stage s)
         {
@@ -369,10 +364,9 @@ namespace SRLTest
             finished = true;
             stage = Stage.Done;
             quitRequested = true;
-            if (reason != "all stages ran") anyFail = true;
             foreach (string e in Log.Messages.ToList().Where(m => m.type == LogMessageType.Error).Skip(runErrorBaseline).Take(5).Select(m => m.text.Split('\n')[0]))
                 Log.Message(P + "error seen: " + e);
-            Log.Message(P + "RESULT " + (anyFail ? "FAIL" : "PASS") + " scenario=chance tests=" + outcomes.Count + " failed=" + outcomes.Count(o => o.Contains(" FAIL: ")) + " : " + reason);
+            testResults.Finish("chance", reason == "all stages ran", reason);
         }
     }
 }

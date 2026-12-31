@@ -221,6 +221,13 @@ Each scenario's checks are described at the top of its file in `Harness/`.
 
 ## Writing a scenario
 
+Use the [shared reporting helpers](https://github.com/githubcreaker/rimworld-common/blob/main/Tests/InGame/README.md#report-checks-from-c)
+for the `TEST` and `RESULT` lines. Keep the same `TestOutcomes` counter across
+a save and reload within one scenario. Pass each verdict to `Record` and each
+skipped check to `Skip`. The reason can quote another check without changing
+the totals. The `fixes` and `departures` totals include skips. The
+`edge-cases` total lists them separately.
+
 A scenario is a `GameComponent` in `Harness/` that stays inert unless the game was started with `-srltest=<name>`. If it needs a DLC, add that to `SRLTestPrereq` (in `Harness/SRLTestPrep.cs`) and its `needs` list in `runner.toml`. Keep the scenario inert while `SRLTestPrereq.Skipped`. Once the map is ready (`ProgramState.Playing`, no long event running), set up the pawns, log each check as `[SRLTEST] TEST <check> PASS|FAIL: <details>` and finish with `[SRLTEST] RESULT PASS|FAIL scenario=<name> ...`. About 30 frames later call `Root.Shutdown()`. Use warnings for deliberate failures.
 
 `SRLTestColony` has shared helpers for scenarios with many pawns: clearing land, rooms, beds, sleeping pawns, what is reserved, and which outcomes a group's members got.

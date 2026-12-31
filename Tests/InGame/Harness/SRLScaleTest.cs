@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Linq;
 using System.Reflection;
 using RimWorld;
+using RimWorldTests;
 using Verse;
 using Verse.AI;
 
@@ -26,8 +27,8 @@ namespace SRLTest
 
         private Stage stage = Stage.Start;
         private int stageTick, quitFrame, runErrorBaseline;
-        private bool anyFail, quitRequested, finished;
-        private readonly List<string> outcomes = new List<string>();
+        private bool quitRequested, finished;
+        private readonly TestOutcomes testResults = new(P);
         private readonly List<CellRect> usedRects = new List<CellRect>();
         private readonly List<Pawn> barracks = new List<Pawn>(), couples = new List<Pawn>();
         private readonly Dictionary<Pawn, Pawn> loverOf = new Dictionary<Pawn, Pawn>();
@@ -50,13 +51,7 @@ namespace SRLTest
 
         private static int ErrorCount() => Log.Messages.Count(m => m.type == LogMessageType.Error);
 
-        private void Outcome(string test, bool pass, string detail)
-        {
-            if (!pass) anyFail = true;
-            string line = test + " " + (pass ? "PASS" : "FAIL") + ": " + detail;
-            outcomes.Add(line);
-            Log.Message(P + "TEST " + line);
-        }
+        private void Outcome(string test, bool pass, string detail) => testResults.Record(test, pass, detail);
 
         private void NextStage(Stage s)
         {
@@ -375,10 +370,9 @@ namespace SRLTest
             finished = true;
             stage = Stage.Done;
             quitRequested = true;
-            if (reason != "all stages ran") anyFail = true;
             foreach (string e in Log.Messages.ToList().Where(m => m.type == LogMessageType.Error).Skip(runErrorBaseline).Take(5).Select(m => m.text.Split('\n')[0]))
                 Log.Message(P + "error seen: " + e);
-            Log.Message(P + "RESULT " + (anyFail ? "FAIL" : "PASS") + " scenario=scale tests=" + outcomes.Count + " failed=" + outcomes.Count(o => o.Contains(" FAIL: ")) + " : " + reason);
+            testResults.Finish("scale", reason == "all stages ran", reason);
         }
     }
 }

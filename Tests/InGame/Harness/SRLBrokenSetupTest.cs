@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reflection;
 using HarmonyLib;
 using RimWorld;
+using RimWorldTests;
 using Verse;
 using Verse.AI;
 
@@ -75,8 +76,8 @@ namespace SRLTest
         private readonly bool active;
         private Stage stage = Stage.Start;
         private int stageTick, quitFrame;
-        private bool anyFail, finished, quitRequested;
-        private readonly List<string> outcomes = new List<string>();
+        private bool finished, quitRequested;
+        private readonly TestOutcomes testResults = new(P);
         private readonly List<Pawn> pawns = new List<Pawn>();
         private Pawn c, d, e, f;
 
@@ -118,13 +119,7 @@ namespace SRLTest
             return (Job)tryGiveJob.Invoke(giver, new object[] { pawn });
         }
 
-        private void Outcome(string test, bool pass, string detail)
-        {
-            if (!pass) anyFail = true;
-            string line = test + " " + (pass ? "PASS" : "FAIL") + ": " + detail;
-            outcomes.Add(line);
-            Log.Message(P + "TEST " + line);
-        }
+        private void Outcome(string test, bool pass, string detail) => testResults.Record(test, pass, detail);
 
         private void NextStage(Stage s)
         {
@@ -324,10 +319,9 @@ namespace SRLTest
             finished = true;
             stage = Stage.Done;
             quitRequested = true;
-            if (reason != "all stages ran") anyFail = true;
             foreach (string err in Errors().Take(5).Select(m => m.text.Split('\n')[0]))
                 Log.Message(P + "error seen: " + err);
-            Log.Message(P + "RESULT " + (anyFail ? "FAIL" : "PASS") + " scenario=brokensetup tests=" + outcomes.Count + " failed=" + outcomes.Count(o => o.Contains(" FAIL: ")) + " : " + reason);
+            testResults.Finish("brokensetup", reason == "all stages ran", reason);
         }
     }
 }

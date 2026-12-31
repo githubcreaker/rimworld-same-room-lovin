@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using RimWorld;
+using RimWorldTests;
 using Verse;
 using Verse.AI;
 
@@ -202,8 +203,8 @@ namespace SRLTest
         // Static, as loading the saved game makes the component anew.
         private static Stage stage = Stage.Start;
         private static int stageTick, runErrorBaseline, quitFrame;
-        private static bool anyFail, finished, quitRequested;
-        private static readonly List<string> outcomes = new List<string>();
+        private static bool finished, quitRequested;
+        private static readonly TestOutcomes testResults = new(P);
         private static readonly List<Pawn> pawns = new List<Pawn>();
         private static Pawn a, b, c, d, e, f, g;
         private static Building_Bed[] beds;
@@ -347,13 +348,7 @@ namespace SRLTest
             }
         }
 
-        private void Outcome(string test, bool pass, string detail)
-        {
-            if (!pass) anyFail = true;
-            string line = test + " " + (pass ? "PASS" : "FAIL") + ": " + detail;
-            outcomes.Add(line);
-            Log.Message(P + "TEST " + line);
-        }
+        private void Outcome(string test, bool pass, string detail) => testResults.Record(test, pass, detail);
 
         private void NextStage(Stage s)
         {
@@ -763,10 +758,9 @@ namespace SRLTest
             finished = true;
             stage = Stage.Done;
             quitRequested = true;
-            if (reason != "all stages ran") anyFail = true;
             foreach (string err in Errors().Skip(runErrorBaseline).Take(5).Select(m => m.text.Split('\n')[0]))
                 Log.Message(P + "error seen: " + err);
-            Log.Message(P + "RESULT " + (anyFail ? "FAIL" : "PASS") + " scenario=api tests=" + outcomes.Count + " failed=" + outcomes.Count(o => o.Contains(" FAIL: ")) + " : " + reason);
+            testResults.Finish("api", reason == "all stages ran", reason);
         }
     }
 }

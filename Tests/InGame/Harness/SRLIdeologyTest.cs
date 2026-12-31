@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using RimWorld;
+using RimWorldTests;
 using Verse;
 using Verse.AI;
 
@@ -76,8 +77,8 @@ namespace SRLTest
         private readonly bool active;
         private static Stage stage = Stage.Start;
         private static int stageTick, quitFrame;
-        private static bool finished, quitRequested, anyFail;
-        private static readonly List<string> outcomes = new List<string>();
+        private static bool finished, quitRequested;
+        private static readonly TestOutcomes testResults = new(P);
         private static SRLLogMark runMark, stageMark;
         private static Pawn s, w1, w2, l, startPartner;
         private static List<Pawn> groupMembers;
@@ -113,13 +114,7 @@ namespace SRLTest
         private static string Names(IEnumerable<Pawn> pawns) => "[" + string.Join(", ", pawns.Select(p => p?.LabelShort ?? "null")) + "]";
         private static List<Pawn> Targets(Job job) => job?.targetQueueA?.Select(t => t.Pawn).ToList() ?? new List<Pawn>();
 
-        private static void Outcome(string test, bool pass, string detail)
-        {
-            if (!pass) anyFail = true;
-            string line = test + " " + (pass ? "PASS" : "FAIL") + ": " + detail;
-            outcomes.Add(line);
-            Log.Message(P + "TEST " + line);
-        }
+        private static void Outcome(string test, bool pass, string detail) => testResults.Record(test, pass, detail);
 
         private static void Next(Stage st)
         {
@@ -731,13 +726,13 @@ namespace SRLTest
             finished = true;
             stage = Stage.Done;
             quitRequested = true;
-            if (reason != "all stages ran") anyFail = true;
+            bool sawError = false;
             foreach (string e in (runMark?.Since() ?? new List<LogMessage>()).Where(m => m.type == LogMessageType.Error).Take(5).Select(m => m.text.Split('\n')[0]))
             {
-                anyFail = true;
+                sawError = true;
                 Log.Message(P + "error seen: " + e);
             }
-            Log.Message(P + "RESULT " + (anyFail ? "FAIL" : "PASS") + " scenario=ideology tests=" + outcomes.Count + " failed=" + outcomes.Count(o => o.Contains(" FAIL: ")) + " : " + reason);
+            testResults.Finish("ideology", reason == "all stages ran" && !sawError, reason);
         }
     }
 }

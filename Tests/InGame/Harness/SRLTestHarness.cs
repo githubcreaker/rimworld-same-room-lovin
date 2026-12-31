@@ -235,14 +235,15 @@ namespace SRLTest
             if (setupTick > 0)
             {
                 bool jobs = RanExpectedJobs(out string detail);
-                Log.Message(P + "TEST lovin-jobs " + (jobs ? "PASS" : "FAIL") + ": " + detail);
+                TestLog.Test(P, "lovin-jobs", jobs, detail);
                 int remembered = pawns.Count(p => LovinMemories(p).Any());
-                Log.Message(P + "TEST lovin-memories " + (AllGotMemory() ? "PASS" : "FAIL") + ": " + remembered + " of "
+                TestLog.Test(P, "lovin-memories", AllGotMemory(), remembered + " of "
                     + pawns.Count + " pawns got the lovin' memory");
-                Log.Message(P + "TEST no-errors " + (errors.Count == 0 ? "PASS" : "FAIL") + ": " + errors.Count
+                TestLog.Test(P, "no-errors", errors.Count == 0, errors.Count
                     + " error(s) logged during the run");
             }
-            Log.Message(P + "RESULT " + (pass ? "PASS" : "FAIL") + " scenario=" + scenario + TestBatch.ResultId("srltest", pass) + " ticks=" + t + " errors=" + errors.Count + " : " + reason);
+            Log.Message(TestLog.Result(P, scenario, pass, TestBatch.ResultId("srltest", pass)
+                + " ticks=" + t + " errors=" + errors.Count, reason));
             if (GenCommandLine.TryGetCommandLineArg("srltestnext", out _)) chanceField?.SetValue(null, oldChance);
             quitRequested = true;
         }

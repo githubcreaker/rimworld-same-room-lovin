@@ -5,6 +5,7 @@ using System.Linq;
 using System.Reflection;
 using HarmonyLib;
 using RimWorld;
+using RimWorldTests;
 using Verse;
 using Verse.AI;
 
@@ -47,8 +48,8 @@ namespace SRLTest
 
         private Stage stage = Stage.Start;
         private int stageTick, runErrorBaseline, quitFrame;
-        private bool anyFail, finished, quitRequested;
-        private readonly List<string> outcomes = new List<string>();
+        private bool finished, quitRequested;
+        private readonly TestOutcomes testResults = new(P);
         private readonly List<Pawn> pawns = new List<Pawn>();
         // a (no libido) and b share a double bed; h (no libido) and i are lovers in separate beds; e is the lover of f (no
         // libido) and g; charmweaver c and d share a double bed and charmweaver c2 and d2 are lovers in separate beds,
@@ -115,13 +116,7 @@ namespace SRLTest
             return ((IDictionary)data.GetType().GetField("partners").GetValue(data)).Contains(y);
         }
 
-        private void Outcome(string test, bool pass, string detail)
-        {
-            if (!pass) anyFail = true;
-            string line = test + " " + (pass ? "PASS" : "FAIL") + ": " + detail;
-            outcomes.Add(line);
-            Log.Message(P + "TEST " + line);
-        }
+        private void Outcome(string test, bool pass, string detail) => testResults.Record(test, pass, detail);
 
         private void NextStage(Stage s)
         {
@@ -622,10 +617,9 @@ namespace SRLTest
             finished = true;
             stage = Stage.Done;
             quitRequested = true;
-            if (reason != "all stages ran") anyFail = true;
             foreach (string err in Errors().Skip(runErrorBaseline).Take(5).Select(m => m.text.Split('\n')[0]))
                 Log.Message(P + "error seen: " + err);
-            Log.Message(P + "RESULT " + (anyFail ? "FAIL" : "PASS") + " scenario=charmweavers tests=" + outcomes.Count + " failed=" + outcomes.Count(o => o.Contains(" FAIL: ")) + " : " + reason);
+            testResults.Finish("charmweavers", reason == "all stages ran", reason);
         }
     }
 

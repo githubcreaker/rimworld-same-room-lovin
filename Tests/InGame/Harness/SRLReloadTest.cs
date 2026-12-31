@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reflection;
 using HarmonyLib;
 using RimWorld;
+using RimWorldTests;
 using Verse;
 using Verse.AI;
 
@@ -120,9 +121,9 @@ namespace SRLTest
         // Static, as loading the saved game makes the component anew.
         private static Stage stage = Stage.Start;
         private static int stageTick, runErrorBaseline, quitFrame, roundStart;
-        private static bool anyFail, finished, quitRequested;
+        private static bool finished, quitRequested;
         private static bool rotr, intimacy, wbr, highmate;
-        private static readonly List<string> outcomes = new List<string>();
+        private static readonly TestOutcomes testResults = new(P);
         // a and b share a double bed; c and d are lovers in separate beds; e is the lover of f and g; with Intimacy or
         // Way Better Romance, h is asexual and i is h's lover.
         private static readonly List<Pawn> pawns = new List<Pawn>();
@@ -190,13 +191,7 @@ namespace SRLTest
             return (Job)tryGiveJob.Invoke(giver, new object[] { pawn });
         }
 
-        private void Outcome(string test, bool pass, string detail)
-        {
-            if (!pass) anyFail = true;
-            string line = test + " " + (pass ? "PASS" : "FAIL") + ": " + detail;
-            outcomes.Add(line);
-            Log.Message(P + "TEST " + line);
-        }
+        private void Outcome(string test, bool pass, string detail) => testResults.Record(test, pass, detail);
 
         private static void NextStage(Stage s)
         {
@@ -648,10 +643,9 @@ namespace SRLTest
             finished = true;
             stage = Stage.Done;
             quitRequested = true;
-            if (reason != "all stages ran") anyFail = true;
             foreach (string err in Errors().Skip(runErrorBaseline).Take(5).Select(m => m.text.Split('\n')[0]))
                 Log.Message(P + "error seen: " + err);
-            Log.Message(P + "RESULT " + (anyFail ? "FAIL" : "PASS") + " scenario=reload tests=" + outcomes.Count + " failed=" + outcomes.Count(o => o.Contains(" FAIL: ")) + " : " + reason);
+            testResults.Finish("reload", reason == "all stages ran", reason);
         }
     }
 }

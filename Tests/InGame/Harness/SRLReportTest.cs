@@ -1,5 +1,6 @@
 using System.Linq;
 using RimWorld;
+using RimWorldTests;
 using Verse;
 using Verse.AI;
 
@@ -75,14 +76,14 @@ namespace SRLTest
                 string Kids(ThinkNode n) => n == null ? "(none)" : "[" + string.Join(", ", n.subNodes.Select(k => k.GetType().Name + (k.subNodes.Count == 0 ? " (empty)" : ""))) + "]";
                 bool structureOk = wrapper != null && wrapper.GetType() == typeof(ThinkNode_Priority) && wrapper.subNodes.Count == 2
                                    && wrapper.subNodes[0].GetType().Name == "SRL_ThinkNode_ChancePerHour" && wrapper.subNodes[1].GetType() == typeof(ThinkNode_Priority) && wrapper.subNodes[1].subNodes.Count == 0;
-                Log.Message(P + "TEST wraptree-structure " + (structureOk ? "PASS" : "FAIL") + ": lying-down nodes " + Kids(lyingDown) + ", the wrapper's " + Kids(wrapper)
+                TestLog.Test(P, "wraptree-structure", structureOk, "lying-down nodes " + Kids(lyingDown) + ", the wrapper's " + Kids(wrapper)
                             + " (expected one ThinkNode_Priority holding SRL_ThinkNode_ChancePerHour and an empty ThinkNode_Priority)");
                 ok &= structureOk;
             }
-            Log.Message(P + "TEST " + scenario + "-report " + (ok ? "PASS" : "FAIL") + ": " + (report == null ? "no report" : "logged as " + report.type + ", PROBLEM " + (report.text.Contains("PROBLEM") ? "flagged" : "not flagged") + " (expected " + (expectProblem ? "flagged" : "not flagged") + ")")
+            TestLog.Test(P, scenario + "-report", ok, (report == null ? "no report" : "logged as " + report.type + ", PROBLEM " + (report.text.Contains("PROBLEM") ? "flagged" : "not flagged") + " (expected " + (expectProblem ? "flagged" : "not flagged") + ")")
                         + (missing.Length == 0 ? "" : "; missing: " + string.Join(" | ", missing.Select(x => x.Trim()))));
             if (report != null) Log.Message(P + "report as logged:\n" + report.text);
-            Log.Message(P + "RESULT " + (ok ? "PASS" : "FAIL") + " scenario=" + scenario);
+            Log.Message(TestLog.Result(P, scenario, ok));
         }
     }
 }

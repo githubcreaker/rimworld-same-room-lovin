@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using RimWorld;
+using RimWorldTests;
 using Verse;
 using Verse.AI;
 
@@ -41,7 +42,8 @@ namespace SRLTest
         private readonly bool active;
         private readonly List<Case> cases = new List<Case>();
         private bool finished;
-        private int tests, failed, skipped, quitFrame, toBed = -1, start = -1;
+        private int quitFrame, toBed = -1, start = -1;
+        private readonly TestOutcomes testResults = new(P);
         private SRLLogCounter log;
         private Func<Pawn, Job> give;
 
@@ -52,12 +54,7 @@ namespace SRLTest
 
         private static int Now => Find.TickManager.TicksGame;
 
-        private void Outcome(string test, bool pass, string detail)
-        {
-            tests++;
-            if (!pass) failed++;
-            Log.Message(P + "TEST " + test + " " + (pass ? "PASS" : "FAIL") + ": " + detail);
-        }
+        private void Outcome(string test, bool pass, string detail) => testResults.Record(test, pass, detail);
 
         private static bool Remembers(Pawn p) => SRLTestColony.Memories(p) > 0;
 
@@ -96,8 +93,7 @@ namespace SRLTest
             {
                 foreach (string name in new[] { "partner-in-labor", "deathresting-partner", "deathresting-starter", "group-with-a-lover-in-deathrest", "partner-starts-deathrest" })
                 {
-                    skipped++;
-                    Log.Message(P + "TEST " + name + " SKIP: needs Biotech");
+                    testResults.Skip(name, "needs Biotech");
                 }
                 return;
             }
@@ -272,7 +268,7 @@ namespace SRLTest
         {
             if (finished) return;
             finished = true;
-            Log.Message(P + "RESULT " + (failed > 0 || reason != "all stages ran" ? "FAIL" : "PASS") + " scenario=edge-cases tests=" + tests + " failed=" + failed + " skipped=" + skipped + " : " + reason);
+            testResults.Finish("edge-cases", reason == "all stages ran", reason, TestOutcomes.SkipTotals.Separate);
         }
     }
 }

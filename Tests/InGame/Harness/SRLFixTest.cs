@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using RimWorld;
+using RimWorldTests;
 using Verse;
 using Verse.AI;
 
@@ -22,8 +23,8 @@ namespace SRLTest
         private static Stage stage = Stage.Start;
         private static int stageTick, quitFrame, runErrorBaseline, suspendErrorBaseline;
         private static SRLLogMark beforeSave;
-        private static bool anyFail, quitRequested, finished;
-        private static readonly List<string> outcomes = new List<string>();
+        private static bool quitRequested, finished;
+        private static readonly TestOutcomes testResults = new(P);
         private static readonly List<Pawn> stagePawns = new List<Pawn>();
         private static string groupStarterId, leaverId, sleeperId;
         private static Game gameBeforeReload;
@@ -59,21 +60,10 @@ namespace SRLTest
 
         private static int ErrorCount() => Log.Messages.Count(m => m.type == LogMessageType.Error);
 
-        private static void Outcome(string test, bool pass, string detail)
-        {
-            if (!pass) anyFail = true;
-            string line = test + " " + (pass ? "PASS" : "FAIL") + ": " + detail;
-            outcomes.Add(line);
-            Log.Message(P + "TEST " + line);
-        }
+        private static void Outcome(string test, bool pass, string detail) => testResults.Record(test, pass, detail);
 
         // A check that can't run here, such as one needing a DLC that isn't active. Not a failure.
-        private static void Skip(string test, string reason)
-        {
-            string line = test + " SKIP: " + reason;
-            outcomes.Add(line);
-            Log.Message(P + "TEST " + line);
-        }
+        private static void Skip(string test, string reason) => testResults.Skip(test, reason);
 
         // The partners a lovin' job is with: a group job's queue, or a pair job's target.
         private static List<Pawn> JobPartners(Job job) =>
@@ -606,12 +596,10 @@ namespace SRLTest
             finished = true;
             stage = Stage.Done;
             quitRequested = true;
-            if (reason != "all stages ran") anyFail = true;
             List<string> errors = Log.Messages.Where(m => m.type == LogMessageType.Error).Skip(runErrorBaseline).Take(5).Select(m => m.text.Split('\n')[0]).ToList();
             foreach (string e in errors)
                 Log.Message(P + "error seen: " + e);
-            Log.Message(P + "RESULT " + (anyFail ? "FAIL" : "PASS") + " scenario=fixes tests=" + outcomes.Count + " failed=" + outcomes.Count(o => o.Contains(" FAIL: "))
-                        + " skipped=" + outcomes.Count(o => o.Contains(" SKIP: ")) + " : " + reason);
+            testResults.Finish("fixes", reason == "all stages ran", reason, TestOutcomes.SkipTotals.Included);
             quitRequested = true;
         }
     }
