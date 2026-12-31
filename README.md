@@ -350,6 +350,11 @@ change [Support.cs](Tests/Examples/Support.cs) along with it.
 dotnet build Tests/Examples
 ```
 
+The examples and in-game tests import build settings from the shared
+checkout. For a checkout elsewhere, add
+`-p:RimWorldCommonTests=/path/to/rimworld-common/Tests` to a direct build.
+The game runner supplies this path automatically.
+
 For the real tests on macOS, close RimWorld first. The runner builds and
 stages the mod and harness, starts the game for each scenario, reports each
 check and restores the local mods and player logs. The first command below

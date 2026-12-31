@@ -85,6 +85,34 @@ class GameProfile(unittest.TestCase):
             for name in self.tests["scenarios"]
         }
 
+    def test_harness_loads_harmony_without_a_project_reference_to_the_mod(self):
+        project = ET.parse(GAME / "Harness/SRLTestHarness.csproj")
+        self.assertFalse(project.findall(".//ProjectReference"))
+        self.assertEqual(
+            [
+                (item.get("Include"), item.get("HintPath"), item.get("Private"))
+                for item in project.iter("Reference")
+            ],
+            [("0Harmony", "$(HarmonyDll)", "false")],
+        )
+
+    def test_examples_compile_the_readme_with_local_support(self):
+        project = ET.parse(TESTS / "Examples/SRLExamples.csproj")
+        self.assertEqual(
+            [item.get("Include") for item in project.iter("Example")],
+            ["../../README.md"],
+        )
+        self.assertEqual(
+            project.findtext(".//ExampleUsings"),
+            "System,System.Collections.Generic,RimWorld,Verse",
+        )
+        self.assertEqual(
+            project.findtext(".//ExampleModDll"),
+            "$(MSBuildThisFileDirectory)../../Same Room Lovin/1.7/Assemblies/SameRoomLovin.dll",
+        )
+        self.assertTrue((TESTS / "Examples/Support.cs").is_file())
+        self.assertFalse(project.findall(".//ProjectReference"))
+
     def test_selected_icon_artwork(self):
         self.assertEqual(
             self.mod["copies"]["About/ModIcon.png"],
