@@ -113,6 +113,16 @@ class GameProfile(unittest.TestCase):
         self.assertTrue((TESTS / "Examples/Support.cs").is_file())
         self.assertFalse(project.findall(".//ProjectReference"))
 
+    def test_publication_metadata(self):
+        self.assertEqual(
+            self.mod["metadata"],
+            {
+                "name": "Same Room Lovin' (Continued)",
+                "github": "githubcreaker/rimworld-same-room-lovin",
+                "preview_ratio": [16, 9],
+            },
+        )
+
     def test_selected_icon_artwork(self):
         self.assertEqual(
             self.mod["copies"]["About/ModIcon.png"],
@@ -128,18 +138,11 @@ class GameProfile(unittest.TestCase):
         self.assertEqual(self.profile["timeout"], 600)
 
     def test_release_runs_the_whole_group_with_all_expansions(self):
-        self.assertEqual(
-            self.tests["runner"], ["{python}", "-I", "{common}/run.py", "game"]
-        )
+        self.assertIs(self.tests["standard_configs"], True)
         self.assertEqual(
             self.tests["groups"], [{"name": "baseline", "configs": ["all"]}]
         )
         self.assertFalse(self.tests.get("base_mods"))
-        self.assertEqual(self.tests["configs"]["core"], [])
-        self.assertEqual(
-            self.tests["configs"]["all"],
-            ["Royalty", "Ideology", "Biotech", "Anomaly", "Odyssey"],
-        )
         self.assertEqual(self.tests["scenarios"], list(LAUNCHES))
         for name, mods in LAUNCHES.items():
             with self.subTest(name=name):

@@ -28,6 +28,11 @@ files = [
 "About/ModIcon.png" = "Assets/Icons/ModIcon-PinkHearts.png"
 "LICENSE" = "LICENSE"
 
+[mod.metadata]
+name = "Same Room Lovin' (Continued)"
+github = "githubcreaker/rimworld-same-room-lovin"
+preview_ratio = [16, 9]
+
 # What the game reads from About.xml about the game and other mods, for every
 # supported version, as reviewed. A change, also one made only for one version
 # with a <...ByVersion> element, fails the check until it is reviewed and made
@@ -72,6 +77,7 @@ test_languages = "Tests/InGame/Languages"
 JobDef = ["reportString"]
 
 [tests]
+standard_configs = true
 # The pinned runner reads this mod's scenario settings from Tests/InGame/runner.toml.
 runner = ["{python}", "-I", "{common}/run.py", "game"]
 scenarios = [
