@@ -129,6 +129,24 @@ class GameProfile(unittest.TestCase):
             "Assets/Icons/ModIcon-PinkHearts.png",
         )
 
+    def test_first_frame_tree_reports_start_before_their_checks(self):
+        harness = GAME / "Harness"
+        report = (harness / "SRLReportTest.cs").read_text(encoding="utf-8")
+        start = report.index("SRLTestPrereqComponent.EnsureStarted();")
+        self.assertLess(start, report.index("TestLog.Test("))
+        self.assertLess(start, report.index("TestLog.Result("))
+        # Both update orders must emit a single start and run the same language check.
+        code = (harness / "SRLTestPrep.cs").read_text(encoding="utf-8")
+        component = code.split("class SRLTestPrereqComponent", 1)[1]
+        ensure, update = component.split("internal static void EnsureStarted()", 1)[
+            1
+        ].split("public override void GameComponentUpdate()", 1)
+        self.assertIn("!started", ensure)
+        self.assertIn("started = true;", ensure)
+        self.assertIn("TestLog.Start(", ensure)
+        self.assertIn("TestLanguage.Active(", ensure)
+        self.assertIn("EnsureStarted();", update)
+
     def test_only_single_and_group_share_a_process(self):
         self.assertEqual(self.profile["batch"], [{"scenarios": ["single", "group"]}])
         start = self.tests["scenarios"].index("single")

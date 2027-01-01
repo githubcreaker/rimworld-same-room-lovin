@@ -235,7 +235,7 @@ namespace SRLTest
         {
         }
 
-        public override void GameComponentUpdate()
+        internal static void EnsureStarted()
         {
             // The runner waits for this line to know that the game reached the scenario, and reads from it where this
             // mod's DLL was loaded from (none in the scenarios without it), to confirm that the game loaded the copy it
@@ -251,6 +251,11 @@ namespace SRLTest
                 if (problems.Count != 0 && !SRLTestPrereq.Skipped)
                     TestLog.Test("[SRLTEST] ", "active-language", false, string.Join("; ", problems));
             }
+        }
+
+        public override void GameComponentUpdate()
+        {
+            EnsureStarted();
             if (!SRLTestPrereq.Skipped) return;
             if (logged)
             {

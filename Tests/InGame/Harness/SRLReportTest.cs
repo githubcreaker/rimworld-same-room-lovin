@@ -38,6 +38,8 @@ namespace SRLTest
                 return;
             }
             if (Current.ProgramState != ProgramState.Playing || Find.CurrentMap == null || LongEventHandler.ShouldWaitForEvent) return;
+            // These four reports can finish on the first frame, before the prerequisite component updates.
+            SRLTestPrereqComponent.EnsureStarted();
             done = true;
             LogMessage report = Log.Messages.ToList().FirstOrDefault(m => m.text.StartsWith("[Same Room Lovin'] Diagnostic report"));
             string[] expected;
