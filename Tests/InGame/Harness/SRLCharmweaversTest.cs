@@ -547,9 +547,9 @@ namespace SRLTest
             }
         }
 
-        // Lovin' approaches whose duration factor isn't a number above 0, as only a broken def could have: the factor is
-        // ignored (lovin' lasts as long as without it), with one warning and a line in the diagnostic report for each
-        // approach, and lovin' for hemogen's factor still counts beside it. Asked of the mod's duration factor directly,
+        // Ask the mod for the duration with a fixed roll. It ignores factors that give no usable tick count,
+        // with one warning and a line in the report for each approach. Lovin' for hemogen still counts beside
+        // a broken approach, whichever partner comes first. Check the duration and the factor it will log
         // for h (who has no libido, so starts no lovin') with i and b, at the end of the run. The report is logged as a
         // plain message before the broken factors and as a warning after; the approach that failed earlier in the run
         // would make it a warning anyway, so the mod's record of it is set aside until then.
@@ -560,9 +560,18 @@ namespace SRLTest
             Def forHemogen = GenDefDatabase.GetDefSilentFail(approachType, "RS_LovinForHemogen");
             float hemogenFactor = (float)multiplier.GetValue(forHemogen);
             Type hooks = ModType("SameRoomLovin.SRL_ModHooks");
-            MethodInfo factorOf = hooks.GetMethod("LovinDurationFactor", BindingFlags.NonPublic | BindingFlags.Static)
-                                  ?? throw new Exception("SRL_ModHooks.LovinDurationFactor not found");
-            float Factor(params Pawn[] partners) => (float)factorOf.Invoke(null, new object[] { h, partners });
+            MethodInfo duration = hooks.GetMethod("LovinDuration", BindingFlags.NonPublic | BindingFlags.Static)
+                                  ?? throw new Exception("SRL_ModHooks.LovinDuration not found");
+            (int ticks, float factor) Duration(params Pawn[] partners)
+            {
+                int previous = CharmweaversPatches.fixedDuration;
+                try
+                {
+                    CharmweaversPatches.fixedDuration = BaseTicks;
+                    return ((int, float))duration.Invoke(null, new object[] { h, partners });
+                }
+                finally { CharmweaversPatches.fixedDuration = previous; }
+            }
             HashSet<Def> Failed(string name) => hooks.GetField(name, BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null) as HashSet<Def>
                                                 ?? throw new Exception("SRL_ModHooks." + name + " not found");
             LogMessage Report()
@@ -580,7 +589,7 @@ namespace SRLTest
             TestLogMark mark = new TestLogMark();
             List<string> steps = new List<string>(), names = new List<string>();
             bool right = true;
-            foreach (float bad in new[] { 0f, -1f, float.NaN, float.PositiveInfinity })
+            foreach (float bad in new[] { 0f, -1f, float.NaN, float.PositiveInfinity, float.Epsilon, 10_000_000f, float.MaxValue })
             {
                 Def broken = (Def)Activator.CreateInstance(approachType);
                 broken.defName = "SRLTest_BrokenDuration" + names.Count;
@@ -589,11 +598,15 @@ namespace SRLTest
                 multiplier.SetValue(broken, bad);
                 names.Add(broken.defName);
                 SetApproach(broken, h, i);
-                float alone = Factor(i), again = Factor(i), beside = Factor(i, b);
+                var alone = Duration(i);
+                var again = Duration(i);
+                var beside = Duration(i, b);
+                var reversed = Duration(b, i);
                 int warnings = mark.Count(m => m.type == LogMessageType.Warning && m.text.Contains(broken.defName));
-                bool ok = alone == 1f && again == 1f && Math.Abs(beside - hemogenFactor) < 0.0001f && warnings == 1;
+                bool ok = alone == (BaseTicks, 1f) && again == alone && beside == (LongerTicks, hemogenFactor)
+                          && reversed == beside && warnings == 1;
                 right &= ok;
-                steps.Add(bad + ": " + alone + ", again " + again + ", beside lovin' for hemogen " + beside + ", " + warnings + " warning(s)" + (ok ? "" : " WRONG"));
+                steps.Add(bad + ": " + alone + ", again " + again + ", beside lovin' for hemogen " + beside + ", reversed " + reversed + ", " + warnings + " warning(s)" + (ok ? "" : " WRONG"));
             }
             LogMessage reportAfter = Report();
             failedEffects.UnionWith(setAsideEffects);
@@ -602,8 +615,8 @@ namespace SRLTest
                 .FirstOrDefault(l => l.Contains("Vanilla Expanded Framework [" + SRLTestPrep.VefId + "]:"))?.Trim() ?? "(missing)";
             List<string> unreported = names.Where(n => !hookLine.Contains(n + "'s lovin' duration factor, ")).ToList();
             Outcome("broken-approach-duration", right && unreported.Count == 0,
-                "factors for 0, -1, NaN and infinity, each with its own approach, alone and asked again (1 expected each time), and beside lovin' for hemogen ("
-                + hemogenFactor + " expected), with one warning each: " + string.Join("; ", steps) + "; not in the diagnostic report: "
+                "invalid durations, alone and repeated (" + BaseTicks + " ticks at 1), and beside lovin' for hemogen in both orders ("
+                + LongerTicks + " ticks at " + hemogenFactor + "), with one warning each: " + string.Join("; ", steps) + "; not in the diagnostic report: "
                 + (unreported.Count == 0 ? "none" : string.Join(", ", unreported)));
             string Level(LogMessage report) => report == null ? "missing" : report.type == LogMessageType.Warning ? "a warning" : "a plain message";
             Outcome("broken-approach-report-warning", reportBefore?.type == LogMessageType.Message && reportAfter?.type == LogMessageType.Warning,

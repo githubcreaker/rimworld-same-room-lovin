@@ -186,7 +186,7 @@ namespace SameRoomLovin
         /// <summary>Lovin' approaches whose change to the lovin' toil failed, each turned off on its own in the same way.</summary>
         private static readonly HashSet<Def> failedApproachToils = new HashSet<Def>();
 
-        /// <summary>Lovin' approaches whose duration factor isn't a number above 0, warned about once each.</summary>
+        /// <summary>Lovin' approaches that gave an invalid tick count, warned about once each.</summary>
         private static readonly HashSet<Def> brokenApproachDurations = new HashSet<Def>();
 
         private static string approachStatus;
@@ -837,45 +837,49 @@ namespace SameRoomLovin
         }
 
         /// <summary>
-        /// How much longer <paramref name="pawn"/>'s lovin' with <paramref name="partners"/> lasts for the framework's
-        /// lovin' approaches between them, as its patch on vanilla's lovin' job makes it: for the partners with an
-        /// approach, the largest of their factors; 1 when there are none. A factor that isn't a number above 0, which
-        /// only a broken approach could have, is ignored: 0 or less would end lovin' at once, and infinity, cast to
-        /// ticks, could make it last for good.
+        /// Roll once for the pair or group. Pick the largest factor that gives a usable duration
+        /// on this roll, even if it shortens the job. With none, keep the original duration.
         /// </summary>
-        internal static float LovinDurationFactor(Pawn pawn, IEnumerable<Pawn> partners)
+        internal static (int ticks, float factor) LovinDuration(Pawn pawn, IEnumerable<Pawn> partners)
         {
+            int baseTicks = SRL_LovinUtility.RandomLovinDurationTicks();
             FieldInfo duration = approachDuration;
             if (approachData == null || duration == null)
             {
-                return 1f;
+                return (baseTicks, 1f);
             }
-            float factor = 1f;
-            bool any = false;
+            int ticks = baseTicks;
+            float factor = 0f;
             foreach (Pawn partner in partners)
             {
                 Def approach = ApproachFor(pawn, partner);
-                if (approach != null)
+                if (approach == null)
                 {
-                    float own = (float)duration.GetValue(approach);
-                    if (float.IsNaN(own) || float.IsInfinity(own) || own <= 0f)
+                    continue;
+                }
+                float own = (float)duration.GetValue(approach);
+                int scaled = SRL_LovinUtility.ScaledDurationTicks(baseTicks, own);
+                if (scaled == 0)
+                {
+                    if (brokenApproachDurations.Add(approach))
                     {
-                        if (brokenApproachDurations.Add(approach))
-                        {
-                            approachStatus += ". " + approach.defName + "'s lovin' duration factor, " + own + ", isn't a number above 0, so it's ignored (see the warning earlier in the log)";
-                            Log.Warning("[Same Room Lovin'] The Vanilla Expanded Framework's lovin' approach " + approach.defName + " has a lovin' duration factor of " + own
-                                + ", which isn't a number above 0, so this mod's lovin' with it lasts as long as without it.");
-                        }
-                        continue;
+                        string problem = approach.defName + "'s lovin' duration factor, " + own + ", can't scale " + baseTicks
+                            + " ticks to a duration between 1 and " + int.MaxValue + " ticks";
+                        approachStatus += ". " + problem + ", so it's ignored for this roll (see the warning earlier in the log)";
+                        Log.Warning("[Same Room Lovin'] " + problem + ". Ignoring this Vanilla Expanded Framework factor for this roll.");
                     }
-                    factor = any ? Math.Max(factor, own) : own;
-                    any = true;
+                    continue;
+                }
+                if (own > factor)
+                {
+                    ticks = scaled;
+                    factor = own;
                 }
             }
-            return factor;
+            return (ticks, factor == 0f ? 1f : factor);
         }
 
-        /// <summary>For diagnostic logging: what <see cref="LovinDurationFactor"/> changed, or "".</summary>
+        /// <summary>For diagnostic logging: what <see cref="LovinDuration"/> changed, or "".</summary>
         internal static string DescribeDurationFactor(float factor)
         {
             return factor == 1f ? "" : " (" + factor.ToStringPercent() + " as long, for their lovin' approach)";

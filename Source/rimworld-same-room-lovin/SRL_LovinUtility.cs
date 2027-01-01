@@ -40,6 +40,14 @@ namespace SameRoomLovin
             return (int)(2500f * Mathf.Clamp(Rand.Range(0.1f, 1.1f), 0.1f, 2f));
         }
 
+        // Zero means the approach cannot give a duration for this roll. Keep vanilla's float
+        // arithmetic, but compare in double because int.MaxValue rounds up to 2^31 as a float.
+        internal static int ScaledDurationTicks(int baseTicks, float factor)
+        {
+            float ticks = baseTicks * factor;
+            return ticks >= 1f && (double)ticks <= int.MaxValue ? (int)ticks : 0;
+        }
+
         /// <summary>
         /// The status text to show for one of this mod's lovin' jobs whose def has <paramref name="report"/>: vanilla's own
         /// for lovin', which the game translates, unless a translation of this mod or another mod's patch gives the job its

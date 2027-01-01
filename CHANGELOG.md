@@ -2,6 +2,10 @@
 
 Changes for players, newest first. The changes under `Unreleased` are waiting for the next release. The newest numbered heading matches the version in `Same Room Lovin/About/About.xml`.
 
+## Unreleased
+
+- A broken lovin' approach from another mod could make lovin' end at once or last for years. Same Room Lovin' now ignores a multiplier that would give less than one tick or more ticks than the game can count. Other partners' valid multipliers still apply.
+
 ## 1.5.8
 
 The mod has a new preview image, and nothing about how it works has changed.

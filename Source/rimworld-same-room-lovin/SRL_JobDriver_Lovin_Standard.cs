@@ -168,8 +168,7 @@ namespace SameRoomLovin
                     partnerDriver.lovinStarted = true;
                     lovinPartner = partner;
                     partnerDriver.lovinPartner = pawn;
-                    float longer = SRL_ModHooks.LovinDurationFactor(pawn, new[] { partner });
-                    ticksLeft = (int)(SRL_LovinUtility.RandomLovinDurationTicks() * longer);
+                    (ticksLeft, float longer) = SRL_ModHooks.LovinDuration(pawn, new[] { partner });
                     if (SRL_Diagnostics.Enabled)
                     {
                         SRL_Diagnostics.Write(SRL_Diagnostics.Name(pawn) + " starts lovin' with " + SRL_Diagnostics.Name(partner) + (partnerBed == Bed ? ", in a shared bed" : ", in separate beds")

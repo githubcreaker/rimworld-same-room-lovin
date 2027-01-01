@@ -466,8 +466,7 @@ namespace SameRoomLovin
                 }
             }
             // Rolled only now that the group starts, as lovin' between two pawns rolls once it starts.
-            float longer = SRL_ModHooks.LovinDurationFactor(pawn, joined);
-            ticksLeft = (int)(SRL_LovinUtility.RandomLovinDurationTicks() * longer);
+            (ticksLeft, float longer) = SRL_ModHooks.LovinDuration(pawn, joined);
             if (SRL_Diagnostics.Enabled)
             {
                 SRL_Diagnostics.Write(SRL_Diagnostics.Name(pawn) + " starts group lovin' with " + SRL_Diagnostics.Names(joined) + ", for " + SRL_Diagnostics.Hours(ticksLeft)
