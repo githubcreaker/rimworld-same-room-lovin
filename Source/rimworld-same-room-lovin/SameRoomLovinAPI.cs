@@ -87,11 +87,11 @@ namespace SameRoomLovin
         private const string FinishedKind = "lovin'-finished callback";
         private const string PregnancyKind = "pregnancy handler";
 
-        private static readonly List<Registration<Func<Pawn, string>>> startChecks = new List<Registration<Func<Pawn, string>>>();
-        private static readonly List<Registration<Func<Pawn, Pawn, string>>> partnerChecks = new List<Registration<Func<Pawn, Pawn, string>>>();
-        private static readonly List<Registration<Func<Pawn, IReadOnlyList<Pawn>, string>>> finishedCallbacks = new List<Registration<Func<Pawn, IReadOnlyList<Pawn>, string>>>();
+        private static readonly List<Registration<Func<Pawn, string?>>> startChecks = new List<Registration<Func<Pawn, string?>>>();
+        private static readonly List<Registration<Func<Pawn, Pawn, string?>>> partnerChecks = new List<Registration<Func<Pawn, Pawn, string?>>>();
+        private static readonly List<Registration<Func<Pawn, IReadOnlyList<Pawn>, string?>>> finishedCallbacks = new List<Registration<Func<Pawn, IReadOnlyList<Pawn>, string?>>>();
         // Returns null when the handler leaves the roll to the next one or to this mod; otherwise what came of it.
-        private static readonly List<Registration<Func<Pawn, Pawn, string>>> pregnancyHandlers = new List<Registration<Func<Pawn, Pawn, string>>>();
+        private static readonly List<Registration<Func<Pawn, Pawn, string?>>> pregnancyHandlers = new List<Registration<Func<Pawn, Pawn, string?>>>();
 
         /// <summary>
         /// Adds a check on whether a pawn may start lovin'. This mod's job giver asks it before any lovin' it gives:
@@ -100,7 +100,7 @@ namespace SameRoomLovin
         /// <paramref name="whyNot"/> gets the pawn that would start lovin', and returns null to allow it, or a short
         /// reason not to, which diagnostic logging writes to the log. <paramref name="owner"/> is your mod's package ID.
         /// </summary>
-        public static void AddStartCheck(string owner, Func<Pawn, string> whyNot)
+        public static void AddStartCheck(string owner, Func<Pawn, string?> whyNot)
         {
             Add(startChecks, owner, whyNot, whyNot, StartCheckKind, ownHook: false);
         }
@@ -113,7 +113,7 @@ namespace SameRoomLovin
         /// not, though by default they get the full outcome with each other too: the player's settings decide that.
         /// <paramref name="owner"/> is your mod's package ID.
         /// </summary>
-        public static void AddPartnerCheck(string owner, Func<Pawn, Pawn, string> whyNot)
+        public static void AddPartnerCheck(string owner, Func<Pawn, Pawn, string?> whyNot)
         {
             Add(partnerChecks, owner, whyNot, whyNot, PartnerCheckKind, ownHook: false);
         }
@@ -133,7 +133,7 @@ namespace SameRoomLovin
         /// </summary>
         public static void AddLovinFinished(string owner, Action<Pawn, IReadOnlyList<Pawn>> finished)
         {
-            Func<Pawn, IReadOnlyList<Pawn>, string> call = finished == null ? null : (pawn, partners) =>
+            Func<Pawn, IReadOnlyList<Pawn>, string?>? call = finished == null ? null : (pawn, partners) =>
             {
                 finished(pawn, partners);
                 return null;
@@ -152,7 +152,7 @@ namespace SameRoomLovin
         /// </summary>
         public static void AddPregnancyHandler(string owner, Func<Pawn, Pawn, bool> handled)
         {
-            Func<Pawn, Pawn, string> call = handled == null ? null : (pawn, partner) => handled(pawn, partner) ? "" : null;
+            Func<Pawn, Pawn, string?>? call = handled == null ? null : (pawn, partner) => handled(pawn, partner) ? "" : null;
             Add(pregnancyHandlers, owner, call, handled, PregnancyKind, ownHook: false);
         }
 
@@ -161,7 +161,7 @@ namespace SameRoomLovin
         /// (<c>SRL_Lovin_Standard</c>, <c>SRL_Lovin_Group_Primary</c>, <c>SRL_Lovin_Group_Secondary</c>). Their names won't
         /// change, so a mod that keeps its own list of jobs can also add them to it by name.
         /// </summary>
-        public static bool IsLovinJob(JobDef def)
+        public static bool IsLovinJob(JobDef? def)
         {
             return def != null && (def == JobDefOf.Lovin || def == SRL_JobDefOf.SRL_Lovin_Standard || def == SRL_JobDefOf.SRL_Lovin_Group_Primary || def == SRL_JobDefOf.SRL_Lovin_Group_Secondary);
         }
@@ -173,10 +173,10 @@ namespace SameRoomLovin
         /// group of more than eight, whose members finish a few at a time, that can be many ticks later, the more the larger
         /// the group. The list is read-only and may be shared, so copy it to keep or change it.
         /// </summary>
-        public static IReadOnlyList<Pawn> CurrentLovinPartners(Pawn pawn)
+        public static IReadOnlyList<Pawn> CurrentLovinPartners(Pawn? pawn)
         {
             // Most calls are for pawns not in lovin': no list for them.
-            if (!IsLovinJob(pawn?.CurJobDef))
+            if (pawn == null || !IsLovinJob(pawn.CurJobDef))
             {
                 return Array.Empty<Pawn>();
             }
@@ -250,18 +250,18 @@ namespace SameRoomLovin
         // This mod's own hooks (SRL_ModHooks). Their messages name the mod themselves, and they turn themselves off
         // on failure with their own status note.
 
-        internal static void AddOwnStartCheck(string owner, Func<Pawn, string> whyNot)
+        internal static void AddOwnStartCheck(string owner, Func<Pawn, string?> whyNot)
         {
             Add(startChecks, owner, whyNot, whyNot, StartCheckKind, ownHook: true);
         }
 
-        internal static void AddOwnPartnerCheck(string owner, Func<Pawn, Pawn, string> whyNot)
+        internal static void AddOwnPartnerCheck(string owner, Func<Pawn, Pawn, string?> whyNot)
         {
             Add(partnerChecks, owner, whyNot, whyNot, PartnerCheckKind, ownHook: true);
         }
 
         /// <summary><paramref name="finished"/> returns what changed, for diagnostic logging, or null.</summary>
-        internal static void AddOwnLovinFinished(string owner, Func<Pawn, IReadOnlyList<Pawn>, string> finished)
+        internal static void AddOwnLovinFinished(string owner, Func<Pawn, IReadOnlyList<Pawn>, string?> finished)
         {
             Add(finishedCallbacks, owner, finished, finished, FinishedKind, ownHook: true);
         }
@@ -270,18 +270,18 @@ namespace SameRoomLovin
         /// <paramref name="roll"/> returns null to leave the roll to this mod, or what came of it for diagnostic
         /// logging ("" while that is off).
         /// </summary>
-        internal static void AddOwnPregnancyHandler(string owner, Func<Pawn, Pawn, string> roll)
+        internal static void AddOwnPregnancyHandler(string owner, Func<Pawn, Pawn, string?> roll)
         {
             Add(pregnancyHandlers, owner, roll, roll, PregnancyKind, ownHook: true);
         }
 
-        private static void Add<T>(List<Registration<T>> list, string owner, T callback, object original, string kind, bool ownHook) where T : class
+        private static void Add<T>(List<Registration<T>> list, string owner, T? callback, object? original, string kind, bool ownHook) where T : class
         {
             if (string.IsNullOrEmpty(owner))
             {
                 throw new ArgumentException("Give your mod's package ID as the owner.", nameof(owner));
             }
-            if (callback == null)
+            if (callback == null || original == null)
             {
                 throw new ArgumentNullException(nameof(callback), "No " + kind + " given.");
             }
@@ -322,16 +322,16 @@ namespace SameRoomLovin
         }
 
         /// <summary>Why a registered check doesn't let <paramref name="pawn"/> start lovin', or null if none rules it out.</summary>
-        internal static string WhyRuledOutStarting(Pawn pawn)
+        internal static string? WhyRuledOutStarting(Pawn pawn)
         {
             for (int i = 0; i < startChecks.Count; i++)
             {
-                Registration<Func<Pawn, string>> check = startChecks[i];
+                Registration<Func<Pawn, string?>> check = startChecks[i];
                 if (check.failed)
                 {
                     continue;
                 }
-                string reason;
+                string? reason;
                 try
                 {
                     reason = check.callback(pawn);
@@ -353,16 +353,16 @@ namespace SameRoomLovin
         /// Why a registered check doesn't let <paramref name="partner"/> be chosen for lovin' by
         /// <paramref name="pawn"/>, or null if none rules it out.
         /// </summary>
-        internal static string WhyRuledOutPartner(Pawn pawn, Pawn partner)
+        internal static string? WhyRuledOutPartner(Pawn pawn, Pawn partner)
         {
             for (int i = 0; i < partnerChecks.Count; i++)
             {
-                Registration<Func<Pawn, Pawn, string>> check = partnerChecks[i];
+                Registration<Func<Pawn, Pawn, string?>> check = partnerChecks[i];
                 if (check.failed)
                 {
                     continue;
                 }
-                string reason;
+                string? reason;
                 try
                 {
                     reason = check.callback(pawn, partner);
@@ -393,18 +393,18 @@ namespace SameRoomLovin
         /// Calls the lovin'-finished callbacks for <paramref name="pawn"/>. Returns what they changed, for diagnostic
         /// logging, or null while that is off or there is nothing to say.
         /// </summary>
-        internal static string GiveLovinFinished(Pawn pawn, IReadOnlyList<Pawn> partners)
+        internal static string? GiveLovinFinished(Pawn pawn, IReadOnlyList<Pawn> partners)
         {
-            StringBuilder text = null;
-            List<string> others = null;
+            StringBuilder? text = null;
+            List<string>? others = null;
             for (int i = 0; i < finishedCallbacks.Count; i++)
             {
-                Registration<Func<Pawn, IReadOnlyList<Pawn>, string>> callback = finishedCallbacks[i];
+                Registration<Func<Pawn, IReadOnlyList<Pawn>, string?>> callback = finishedCallbacks[i];
                 if (callback.failed)
                 {
                     continue;
                 }
-                string result;
+                string? result;
                 try
                 {
                     result = callback.callback(pawn, partners);
@@ -439,17 +439,17 @@ namespace SameRoomLovin
         /// registered handler that takes it. Returns false when none does, so this mod rolls itself.
         /// <paramref name="pregnancy"/> is what came of it, for diagnostic logging, or null while that is off.
         /// </summary>
-        internal static bool TryHandlePregnancy(Pawn pawn, Pawn partner, out string pregnancy)
+        internal static bool TryHandlePregnancy(Pawn pawn, Pawn partner, out string? pregnancy)
         {
             pregnancy = null;
             for (int i = 0; i < pregnancyHandlers.Count; i++)
             {
-                Registration<Func<Pawn, Pawn, string>> handler = pregnancyHandlers[i];
+                Registration<Func<Pawn, Pawn, string?>> handler = pregnancyHandlers[i];
                 if (handler.failed)
                 {
                     continue;
                 }
-                string result;
+                string? result;
                 try
                 {
                     result = handler.callback(pawn, partner);
@@ -487,7 +487,7 @@ namespace SameRoomLovin
                         {
                             continue;
                         }
-                        if (!kinds.TryGetValue(registration.owner, out List<string> ofOwner))
+                        if (!kinds.TryGetValue(registration.owner, out List<string>? ofOwner))
                         {
                             owners.Add(registration.owner);
                             kinds[registration.owner] = ofOwner = new List<string>();

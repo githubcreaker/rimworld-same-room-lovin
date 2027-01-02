@@ -39,7 +39,7 @@ namespace SameRoomLovin
         /// made before it was saved has none; the job's target is then that partner, taken as the job finishes loading,
         /// before anything can change it.
         /// </summary>
-        private Pawn lovinPartner;
+        private Pawn? lovinPartner;
 
         public override void ExposeData()
         {
@@ -74,7 +74,7 @@ namespace SameRoomLovin
         /// </summary>
         private bool SentAway(Pawn partner)
         {
-            Pawn onDuty = SRL_JobGiver_DoLovin_Primary.WhyOnDuty(pawn) != null ? pawn : SRL_JobGiver_DoLovin_Primary.WhyOnDuty(partner) != null ? partner : null;
+            Pawn? onDuty = SRL_JobGiver_DoLovin_Primary.WhyOnDuty(pawn) != null ? pawn : SRL_JobGiver_DoLovin_Primary.WhyOnDuty(partner) != null ? partner : null;
             if (onDuty != null && SRL_Diagnostics.Enabled)
             {
                 SRL_Diagnostics.Write(SRL_Diagnostics.Name(pawn) + "'s lovin' with " + SRL_Diagnostics.Name(partner) + " can't start: " + SRL_Diagnostics.Name(onDuty) + " is "

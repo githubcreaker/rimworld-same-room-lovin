@@ -37,8 +37,8 @@ namespace SameRoomLovin
         // The bed and the lover it lists first, while this mod asks vanilla's lovin' job giver; null otherwise. Read and
         // written on the main thread only, as the job givers run. A patch on the job giver that asks this mod about
         // another pawn meanwhile sets its own, and the outer ones are put back once it is answered.
-        private static Building_Bed listingBed;
-        private static Pawn listedFirst;
+        private static Building_Bed? listingBed;
+        private static Pawn? listedFirst;
 
         static SRL_BedOrder()
         {
@@ -48,7 +48,7 @@ namespace SameRoomLovin
                 return;
             }
             HarmonyLoaded = true;
-            MethodInfo getter = typeof(Building_Bed).GetProperty(nameof(Building_Bed.CurOccupants), BindingFlags.Public | BindingFlags.Instance)?.GetGetMethod();
+            MethodInfo? getter = typeof(Building_Bed).GetProperty(nameof(Building_Bed.CurOccupants), BindingFlags.Public | BindingFlags.Instance)?.GetGetMethod();
             try
             {
                 if (getter == null)
@@ -83,14 +83,14 @@ namespace SameRoomLovin
         /// <paramref name="partner"/> listed first among <paramref name="bed"/>'s occupants while the patch is active and
         /// the bed has more than two sleeping spots.
         /// </summary>
-        internal static Job AskListingFirst(ThinkNode_JobGiver giver, Pawn pawn, Building_Bed bed, Pawn partner)
+        internal static Job? AskListingFirst(ThinkNode_JobGiver giver, Pawn pawn, Building_Bed? bed, Pawn? partner)
         {
             if (!Active || bed == null || partner == null || bed.SleepingSlotsCount <= 2)
             {
                 return giver.TryIssueJobPackage(pawn, default(JobIssueParams)).Job;
             }
-            Building_Bed outerBed = listingBed;
-            Pawn outerFirst = listedFirst;
+            Building_Bed? outerBed = listingBed;
+            Pawn? outerFirst = listedFirst;
             listingBed = bed;
             listedFirst = partner;
             try
@@ -104,9 +104,9 @@ namespace SameRoomLovin
             }
         }
 
-        private static IEnumerable<Pawn> AfterCurOccupants(IEnumerable<Pawn> occupants, Building_Bed __instance)
+        private static IEnumerable<Pawn>? AfterCurOccupants(IEnumerable<Pawn>? occupants, Building_Bed __instance)
         {
-            if (listingBed != null && __instance == listingBed && occupants != null)
+            if (listingBed != null && __instance == listingBed && listedFirst != null && occupants != null)
             {
                 return FirstThenOthers(occupants, listedFirst);
             }

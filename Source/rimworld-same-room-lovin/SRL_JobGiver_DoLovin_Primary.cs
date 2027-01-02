@@ -16,12 +16,12 @@ namespace SameRoomLovin
         /// </summary>
         private static readonly JobGiver_DoLovin vanillaDoLovin = new JobGiver_DoLovin();
 
-        protected override Job TryGiveJob(Pawn pawn)
+        protected override Job? TryGiveJob(Pawn pawn)
         {
             int groupChance = SRL_Settings.groupChance;
 
 
-            string cantStart = WhyCantStart(pawn, pawn.CurrentBed());
+            string? cantStart = WhyCantStart(pawn, pawn.CurrentBed());
             if (cantStart != null)
             {
                 if (SRL_Diagnostics.Enabled)
@@ -33,7 +33,7 @@ namespace SameRoomLovin
             // The lovers in this pawn's room that the room search allows (see SRL_LovePartnerRelationUtility), with each
             // one's mean time between lovin'. Whether each can have lovin' now is checked below, as the partner is chosen.
             Dictionary<Pawn, float> partnerMtbHours = new Dictionary<Pawn, float>();
-            Dictionary<Pawn, Building_Bed> partnersInMyRoom = SRL_LovePartnerRelationUtility.FindPartnersInMyRoom(pawn, null, partnerMtbHours);
+            Dictionary<Pawn, Building_Bed>? partnersInMyRoom = SRL_LovePartnerRelationUtility.FindPartnersInMyRoom(pawn, null, partnerMtbHours);
             if (partnersInMyRoom == null)
             {
                 if (SRL_Diagnostics.Enabled)
@@ -55,7 +55,7 @@ namespace SameRoomLovin
                 float totalChance = 0f;
                 foreach (KeyValuePair<Pawn, Building_Bed> partner in partnersInMyRoom)
                 {
-                    string problem = WhyNotWith(pawn, partner.Key);
+                    string? problem = WhyNotWith(pawn, partner.Key);
                     if (problem != null)
                     {
                         if (SRL_Diagnostics.Enabled)
@@ -77,19 +77,19 @@ namespace SameRoomLovin
             // Group lovin': the partners and their beds travel in the job's target queues, so they are saved with it.
             // The job is made once a second partner can join: with only one, the pawn tries lovin' with that partner as a
             // pair, so lovers sharing a bed still get vanilla's job.
-            StringBuilder log = SRL_Diagnostics.Enabled ? new StringBuilder(Name(pawn) + " rolled group lovin' (" + groupChance + "% chance).") : null;
+            StringBuilder? log = SRL_Diagnostics.Enabled ? new StringBuilder(Name(pawn) + " rolled group lovin' (" + groupChance + "% chance).") : null;
             Building_Bed bed = pawn.CurrentBed();
             KeyValuePair<Pawn, Building_Bed> first = default(KeyValuePair<Pawn, Building_Bed>);
             // A partner sharing the pawn's bed whom the Ideoligions setting keeps out of group lovin' only: if no one else
             // can join, the two try lovin' as a pair.
             KeyValuePair<Pawn, Building_Bed> pairOnly = default(KeyValuePair<Pawn, Building_Bed>);
-            Job job = null;
+            Job? job = null;
             // The partners who joined so far count only for ideoligions (see WhyNotWithMembers), so they are kept only
             // while ideoligions are followed.
-            List<(Pawn partner, Building_Bed bed)> joined = SRL_Ideoligions.Mode == IdeoligionMode.Ignore ? null : new List<(Pawn partner, Building_Bed bed)>();
+            List<(Pawn partner, Building_Bed bed)>? joined = SRL_Ideoligions.Mode == IdeoligionMode.Ignore ? null : new List<(Pawn partner, Building_Bed bed)>();
             foreach (KeyValuePair<Pawn, Building_Bed> partner in partnersInMyRoom)
             {
-                string problem = WhyNotWith(pawn, partner.Key) ?? WhyNotWithMembers(partner.Key, partner.Value, joined);
+                string? problem = WhyNotWith(pawn, partner.Key) ?? WhyNotWithMembers(partner.Key, partner.Value, joined);
                 if (problem != null)
                 {
                     log?.Append(' ').Append(Name(partner.Key)).Append(" can't join: ").Append(problem).Append('.');
@@ -143,7 +143,7 @@ namespace SameRoomLovin
         /// <paramref name="partnerBed"/>: vanilla's job when they share a bed (unless Intimacy is active), else this mod's.
         /// Also used by group lovin' left with one partner when it starts.
         /// </summary>
-        internal static Job PairJob(Pawn pawn, Building_Bed bed, Pawn partner, Building_Bed partnerBed)
+        internal static Job? PairJob(Pawn pawn, Building_Bed bed, Pawn partner, Building_Bed partnerBed)
         {
             bool sharedBed = partnerBed == bed;
             // Intimacy replaces vanilla's lovin', so vanilla's job would give these lovers nothing of Intimacy's.
@@ -159,7 +159,7 @@ namespace SameRoomLovin
             return JobMaker.MakeJob(SRL_JobDefOf.SRL_Lovin_Standard, partner, bed);
         }
 
-        private static string Name(Pawn pawn)
+        private static string Name(Pawn? pawn)
         {
             return SRL_Diagnostics.Name(pawn);
         }
@@ -170,7 +170,7 @@ namespace SameRoomLovin
         /// <see cref="SRL_LovePartnerRelationUtility.WhyNotWithMember"/>). Only ideoligions rule a member out, so
         /// <paramref name="members"/> is null while they are ignored.
         /// </summary>
-        internal static string WhyNotWithMembers(Pawn partner, Building_Bed partnerBed, List<(Pawn partner, Building_Bed bed)> members)
+        internal static string? WhyNotWithMembers(Pawn partner, Building_Bed partnerBed, List<(Pawn partner, Building_Bed bed)>? members)
         {
             if (members == null)
             {
@@ -179,7 +179,7 @@ namespace SameRoomLovin
             foreach ((Pawn member, Building_Bed memberBed) in members)
             {
                 // The group's start checks again, under the setting then (see JobDriver_Lovin_Group_Primary.groupOutcomes).
-                string problem = SRL_LovePartnerRelationUtility.WhyNotWithMember(partner, partnerBed, member, memberBed, SRL_Settings.groupOutcomes);
+                string? problem = SRL_LovePartnerRelationUtility.WhyNotWithMember(partner, partnerBed, member, memberBed, SRL_Settings.groupOutcomes);
                 if (problem != null)
                 {
                     return problem;
@@ -192,7 +192,7 @@ namespace SameRoomLovin
         /// Why <paramref name="pawn"/>, lying in <paramref name="bed"/>, can't start lovin' now, or null if it can. The
         /// details are worked out only for diagnostic logging. Also asked again when group lovin' starts.
         /// </summary>
-        internal static string WhyCantStart(Pawn pawn, Building_Bed bed)
+        internal static string? WhyCantStart(Pawn pawn, Building_Bed? bed)
         {
             if (Find.TickManager.TicksGame < pawn.mindState.canLovinTick)
             {
@@ -210,7 +210,7 @@ namespace SameRoomLovin
             {
                 return "can't be awake";
             }
-            string duty = WhyOnDuty(pawn);
+            string? duty = WhyOnDuty(pawn);
             if (duty != null)
             {
                 return duty;
@@ -224,9 +224,9 @@ namespace SameRoomLovin
         /// their quest ends, boarding a shuttle or forming a caravan. Lovin' would hold them up for as long. Vanilla's own
         /// lovin' doesn't check this, but it only finds a lover in the same bed, where this mod finds one in the room.
         /// </summary>
-        internal static string WhyOnDuty(Pawn pawn)
+        internal static string? WhyOnDuty(Pawn pawn)
         {
-            LordToil toil = pawn.GetLord()?.CurLordToil;
+            LordToil? toil = pawn.GetLord()?.CurLordToil;
             if (toil == null || toil.AllowSatisfyLongNeeds)
             {
                 return null;
@@ -253,8 +253,8 @@ namespace SameRoomLovin
         /// lovin' now changes neither. More lovers don't make lovin' more frequent. For diagnostic logging,
         /// <paramref name="notNow"/>, when it isn't null, is filled with the others and why.
         /// </summary>
-        internal static float MtbHoursWithFreeLovers(Pawn pawn, Dictionary<Pawn, Building_Bed> partners, Dictionary<Pawn, float> partnerMtbHours,
-            Dictionary<Pawn, string> notNow)
+        internal static float MtbHoursWithFreeLovers(Pawn pawn, Dictionary<Pawn, Building_Bed>? partners, Dictionary<Pawn, float> partnerMtbHours,
+            Dictionary<Pawn, string>? notNow)
         {
             if (partners == null)
             {
@@ -264,7 +264,7 @@ namespace SameRoomLovin
             float totalChance = 0f;
             foreach (Pawn partner in partners.Keys)
             {
-                string problem = WhyNotWith(pawn, partner);
+                string? problem = WhyNotWith(pawn, partner);
                 if (problem == null)
                 {
                     free++;
@@ -282,7 +282,7 @@ namespace SameRoomLovin
         /// Why <paramref name="pawn"/> can't start lovin' with <paramref name="partner"/> now, or null if it can.
         /// The details are worked out only for diagnostic logging. Also asked again when group lovin' starts.
         /// </summary>
-        internal static string WhyNotWith(Pawn pawn, Pawn partner)
+        internal static string? WhyNotWith(Pawn pawn, Pawn? partner)
         {
             if (partner == null)
             {
@@ -302,12 +302,12 @@ namespace SameRoomLovin
             {
                 return SRL_Diagnostics.Enabled ? "they are on lovin' cooldown for another " + SRL_Diagnostics.CooldownLeft(partner) : "cooldown";
             }
-            string duty = WhyOnDuty(partner);
+            string? duty = WhyOnDuty(partner);
             if (duty != null)
             {
                 return SRL_Diagnostics.Enabled ? "they are " + duty : duty;
             }
-            string ruledOut = SameRoomLovinAPI.WhyRuledOutPartner(pawn, partner);
+            string? ruledOut = SameRoomLovinAPI.WhyRuledOutPartner(pawn, partner);
             if (ruledOut != null)
             {
                 return ruledOut;
@@ -341,14 +341,14 @@ namespace SameRoomLovin
         /// with the partner chosen here. Vanilla's checks for the pawn and this partner are among this mod's own, which
         /// were done already.
         /// </remarks>
-        private static Job VanillaLovinJob(Pawn pawn, Pawn partner)
+        private static Job? VanillaLovinJob(Pawn pawn, Pawn partner)
         {
-            Building_Bed bed = pawn.CurrentBed();
-            Job job = SRL_BedOrder.AskListingFirst(vanillaDoLovin, pawn, bed, partner);
+            Building_Bed? bed = pawn.CurrentBed();
+            Job? job = SRL_BedOrder.AskListingFirst(vanillaDoLovin, pawn, bed, partner);
             if (job == null && !SRL_BedOrder.HarmonyLoaded)
             {
-                Pawn vanillaPick = LovePartnerRelationUtility.GetPartnerInMyBed(pawn);
-                string pickProblem = vanillaPick == null || vanillaPick == partner || bed == null ? null
+                Pawn? vanillaPick = LovePartnerRelationUtility.GetPartnerInMyBed(pawn);
+                string? pickProblem = vanillaPick == null || vanillaPick == partner || bed == null ? null
                     : SRL_LovePartnerRelationUtility.WhyNotPartnerHere(pawn, bed, vanillaPick, bed) ?? WhyNotWith(pawn, vanillaPick);
                 if (pickProblem != null)
                 {

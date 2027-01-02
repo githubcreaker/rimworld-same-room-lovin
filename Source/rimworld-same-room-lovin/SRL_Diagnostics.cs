@@ -43,7 +43,7 @@ namespace SameRoomLovin
             Log.Message(Prefix + text);
         }
 
-        public static string Name(Pawn pawn)
+        public static string Name(Pawn? pawn)
         {
             return pawn == null ? "nobody" : pawn.LabelShort;
         }
@@ -68,9 +68,9 @@ namespace SameRoomLovin
         /// <summary>
         /// What <paramref name="pawn"/> is doing, as its job's <c>defName</c> and the mod that job comes from.
         /// </summary>
-        public static string Doing(Pawn pawn)
+        public static string Doing(Pawn? pawn)
         {
-            Job job = pawn?.CurJob;
+            Job? job = pawn?.CurJob;
             return job == null ? "doing nothing" : "doing " + DefName(job.def);
         }
 
@@ -78,7 +78,7 @@ namespace SameRoomLovin
         /// A job's def name, and the mod it comes from unless that is the base game. A saved job whose def didn't load
         /// (removed with its mod) has none until the game ends it.
         /// </summary>
-        public static string DefName(Def def)
+        public static string DefName(Def? def)
         {
             if (def == null)
             {
@@ -91,7 +91,7 @@ namespace SameRoomLovin
         /// <summary>Who holds the reservation that stops <paramref name="claimant"/> reserving <paramref name="target"/>.</summary>
         public static string ReservedBy(Pawn claimant, Thing target)
         {
-            Pawn reserver = claimant.Map?.reservationManager.FirstRespectedReserver(target, claimant);
+            Pawn? reserver = claimant.Map?.reservationManager.FirstRespectedReserver(target, claimant);
             return reserver == null ? "something" : Name(reserver) + ", " + Doing(reserver);
         }
 
@@ -159,7 +159,7 @@ namespace SameRoomLovin
             List<string> reasons = new List<string>();
             foreach (Pawn p in new[] { pawn, partner })
             {
-                Precept precept = SRL_Ideoligions.PreceptAgainstSharingBed(p, p == pawn ? partner : pawn);
+                Precept? precept = SRL_Ideoligions.PreceptAgainstSharingBed(p, p == pawn ? partner : pawn);
                 if (precept != null)
                 {
                     reasons.Add(Name(p) + "'s (" + PreceptLabel(precept) + ")");
@@ -177,7 +177,7 @@ namespace SameRoomLovin
             List<string> reasons = new List<string>();
             foreach (Pawn p in new[] { pawn, partner })
             {
-                Precept precept = SRL_Ideoligions.PenalizingPrecept(p, p == pawn ? partner : pawn);
+                Precept? precept = SRL_Ideoligions.PenalizingPrecept(p, p == pawn ? partner : pawn);
                 if (precept != null)
                 {
                     reasons.Add(Name(p) + "'s (" + PreceptLabel(precept) + ")");
@@ -221,11 +221,11 @@ namespace SameRoomLovin
         /// start now (the time left on a cooldown changes every hour), and see <see cref="SimilarChance"/> for the
         /// chance. Not logged for pawns without lovers.
         /// </summary>
-        public static void RoomCheck(Pawn pawn, Dictionary<Pawn, Building_Bed> found, Dictionary<Pawn, string> ruledOut, Dictionary<Pawn, string> notNow,
+        public static void RoomCheck(Pawn pawn, Dictionary<Pawn, Building_Bed>? found, Dictionary<Pawn, string> ruledOut, Dictionary<Pawn, string>? notNow,
             float mtbHours)
         {
             Building_Bed bed = pawn.CurrentBed();
-            Room room = bed?.GetRoom();
+            Room? room = bed?.GetRoom();
             // ExistingLovePartners returns a list the game reuses, so copy it.
             List<Pawn> lovers = LovePartnerRelationUtility.ExistingLovePartners(pawn, allowDead: false).Select(r => r.otherPawn).Where(p => !p.Dead).Distinct().ToList();
             if (bed == null || lovers.Count == 0)
@@ -302,7 +302,7 @@ namespace SameRoomLovin
         }
 
         /// <summary>Why <paramref name="lover"/> wasn't found in <paramref name="pawn"/>'s room.</summary>
-        private static string WhereIs(Pawn pawn, Pawn lover, Room room)
+        private static string WhereIs(Pawn pawn, Pawn lover, Room? room)
         {
             if (!lover.Spawned || lover.Map != pawn.Map)
             {
@@ -325,7 +325,7 @@ namespace SameRoomLovin
         }
 
         /// <summary>Logs the end of one of this mod's lovin' jobs, and what <paramref name="other"/> is doing now.</summary>
-        public static void LovinJobEnded(Pawn pawn, string what, Pawn other, JobCondition condition)
+        public static void LovinJobEnded(Pawn pawn, string what, Pawn? other, JobCondition condition)
         {
             string text = Name(pawn) + "'s " + what + " ended: " + condition;
             if (other != null)
@@ -347,7 +347,7 @@ namespace SameRoomLovin
             bool problem = false;
             try
             {
-                ModMetaData meta = SRL_Mod.Instance?.Content?.ModMetaData;
+                ModMetaData? meta = SRL_Mod.Instance?.Content?.ModMetaData;
                 text.Append("  Mod: ").Append(meta?.Name).Append(' ').Append(meta?.ModVersion).Append(" [").Append(meta?.PackageIdPlayerFacing).Append("], RimWorld ").Append(VersionControl.CurrentVersionStringWithRev).Append('\n');
                 text.Append("  Settings: group lovin' chance ").Append(SRL_Settings.groupChance).Append("%, group outcomes ").Append(SRL_Settings.groupOutcomes)
                     .Append(", beds outdoors ").Append(SRL_Settings.outdoorBeds);
@@ -548,9 +548,9 @@ namespace SameRoomLovin
         /// </summary>
         private static void AppendHarmonyPatches(StringBuilder text)
         {
-            Type harmony = AppDomain.CurrentDomain.GetAssemblies()
+            Type? harmony = AppDomain.CurrentDomain.GetAssemblies()
                 .Select(assembly => assembly.GetType("HarmonyLib.Harmony", throwOnError: false))
-                .Where(type => type != null)
+                .OfType<Type>()
                 .OrderByDescending(type => type.Assembly.GetName().Version)
                 .FirstOrDefault();
             if (harmony == null)
@@ -558,19 +558,20 @@ namespace SameRoomLovin
                 text.Append("  Harmony isn't loaded, so no mod patches lovin' code with it.\n");
                 return;
             }
-            MethodInfo getAllPatchedMethods = harmony.GetMethod("GetAllPatchedMethods", BindingFlags.Public | BindingFlags.Static, null, Type.EmptyTypes, null);
-            MethodInfo getPatchInfo = harmony.GetMethod("GetPatchInfo", BindingFlags.Public | BindingFlags.Static, null, new[] { typeof(MethodBase) }, null);
-            if (getAllPatchedMethods == null || getPatchInfo == null)
+            MethodInfo? getAllPatchedMethods = harmony.GetMethod("GetAllPatchedMethods", BindingFlags.Public | BindingFlags.Static, null, Type.EmptyTypes, null);
+            MethodInfo? getPatchInfo = harmony.GetMethod("GetPatchInfo", BindingFlags.Public | BindingFlags.Static, null, new[] { typeof(MethodBase) }, null);
+            if (getAllPatchedMethods == null || getPatchInfo == null
+                || getAllPatchedMethods.Invoke(null, null) is not IEnumerable<MethodBase> methods)
             {
                 text.Append("  Harmony ").Append(harmony.Assembly.GetName().Version).Append(" is loaded, but this report can't read its patches.\n");
                 return;
             }
             text.Append("  Harmony ").Append(harmony.Assembly.GetName().Version).Append(" patches on lovin' code:\n");
             int count = 0;
-            List<MethodBase> patched = ((IEnumerable<MethodBase>)getAllPatchedMethods.Invoke(null, null)).Where(IsLovinCode).ToList();
+            List<MethodBase> patched = methods.Where(IsLovinCode).ToList();
             foreach (MethodBase method in patched.OrderBy(m => m.DeclaringType?.FullName, StringComparer.Ordinal).ThenBy(m => m.Name, StringComparer.Ordinal))
             {
-                object patches = getPatchInfo.Invoke(null, new object[] { method });
+                object? patches = getPatchInfo.Invoke(null, new object[] { method });
                 if (patches == null)
                 {
                     continue;
@@ -585,8 +586,8 @@ namespace SameRoomLovin
                     string kindName = kind.Name.EndsWith("xes", StringComparison.Ordinal) ? kind.Name.Substring(0, kind.Name.Length - 2) : kind.Name.TrimEnd('s');
                     foreach (object patch in list)
                     {
-                        string owner = patch.GetType().GetField("owner")?.GetValue(patch) as string;
-                        MethodInfo patchMethod = patch.GetType().GetProperty("PatchMethod")?.GetValue(patch) as MethodInfo;
+                        string? owner = patch.GetType().GetField("owner")?.GetValue(patch) as string;
+                        MethodInfo? patchMethod = patch.GetType().GetProperty("PatchMethod")?.GetValue(patch) as MethodInfo;
                         text.Append("    ").Append(method.DeclaringType == null ? "" : method.DeclaringType.FullName + ".").Append(method.Name)
                             .Append(": ").Append(kindName.ToLowerInvariant()).Append(" by ").Append(owner);
                         if (patchMethod?.DeclaringType != null)
@@ -612,7 +613,7 @@ namespace SameRoomLovin
                 return true;
             }
             // Nested types too, so patches on the compiler's classes for JobDriver_Lovin's lambdas count.
-            for (Type type = method.DeclaringType; type != null; type = type.DeclaringType)
+            for (Type? type = method.DeclaringType; type != null; type = type.DeclaringType)
             {
                 if (type.Assembly == typeof(SRL_Diagnostics).Assembly || type == typeof(LovePartnerRelationUtility) || type.Name.Contains("lovin", StringComparison.OrdinalIgnoreCase))
                 {

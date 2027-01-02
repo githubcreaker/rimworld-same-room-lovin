@@ -31,8 +31,8 @@ namespace SameRoomLovin
 
         // JobDriver's own fields for the toil it is on and when it started: a Wait driver saved on its first and only
         // toil carries on with it after loading, as one the game saved itself would.
-        private static readonly FieldInfo CurToilIndexField = typeof(JobDriver).GetField("curToilIndex", BindingFlags.NonPublic | BindingFlags.Instance);
-        private static readonly FieldInfo StartTickField = typeof(JobDriver).GetField("startTick", BindingFlags.NonPublic | BindingFlags.Instance);
+        private static readonly FieldInfo? CurToilIndexField = typeof(JobDriver).GetField("curToilIndex", BindingFlags.NonPublic | BindingFlags.Instance);
+        private static readonly FieldInfo? StartTickField = typeof(JobDriver).GetField("startTick", BindingFlags.NonPublic | BindingFlags.Instance);
 
         /// <summary>For the diagnostic report: whether this mod's lovin' jobs are saved so the mod can be removed.</summary>
         public static string Status { get; private set; }
@@ -50,10 +50,10 @@ namespace SameRoomLovin
         /// </summary>
         private sealed class Swapped
         {
-            public Pawn_JobTracker tracker;
-            public Job job;
-            public JobDef def;
-            public JobDriver driver;
+            public required Pawn_JobTracker tracker;
+            public required Job job;
+            public required JobDef def;
+            public required JobDriver driver;
             public int expiryInterval;
             public bool checkOverrideOnExpire;
             public bool expireRequiresEnemiesNearby;
@@ -94,16 +94,17 @@ namespace SameRoomLovin
         private static void ApplyPatches()
         {
             HarmonyLib.Harmony harmony = new HarmonyLib.Harmony("githubcreaker.SameRoomLovin");
-            MethodInfo original = typeof(Pawn_JobTracker).GetMethod(nameof(Pawn_JobTracker.ExposeData), BindingFlags.Public | BindingFlags.Instance, null, Type.EmptyTypes, null);
+            MethodInfo original = typeof(Pawn_JobTracker).GetMethod(nameof(Pawn_JobTracker.ExposeData), BindingFlags.Public | BindingFlags.Instance, null, Type.EmptyTypes, null)
+                ?? throw new MissingMethodException(nameof(Pawn_JobTracker), nameof(Pawn_JobTracker.ExposeData));
             harmony.Patch(original,
                 prefix: new HarmonyLib.HarmonyMethod(typeof(SRL_JobSaving), nameof(BeforeExposeData)),
                 postfix: new HarmonyLib.HarmonyMethod(typeof(SRL_JobSaving), nameof(AfterExposeData)),
                 finalizer: new HarmonyLib.HarmonyMethod(typeof(SRL_JobSaving), nameof(FinallyAfterExposeData)));
         }
 
-        internal static bool IsThisModsJob(Job job)
+        internal static bool IsThisModsJob(Job? job)
         {
-            JobDef def = job?.def;
+            JobDef? def = job?.def;
             return def != null && (def == SRL_JobDefOf.SRL_Lovin_Standard || def == SRL_JobDefOf.SRL_Lovin_Group_Primary || def == SRL_JobDefOf.SRL_Lovin_Group_Secondary);
         }
 
@@ -112,10 +113,10 @@ namespace SameRoomLovin
         /// Wait job for the game to write. Anything that goes wrong before the swap, including an extra entry that can't
         /// be written, leaves the job to be saved as before.
         /// </summary>
-        private static void BeforeExposeData(Pawn_JobTracker __instance, out Swapped __state)
+        private static void BeforeExposeData(Pawn_JobTracker __instance, out Swapped? __state)
         {
             __state = null;
-            if (Scribe.mode != LoadSaveMode.Saving)
+            if (Scribe.mode != LoadSaveMode.Saving || CurToilIndexField == null || StartTickField == null)
             {
                 return;
             }
@@ -128,7 +129,8 @@ namespace SameRoomLovin
             JobDriver wait;
             try
             {
-                wait = (JobDriver)Activator.CreateInstance(JobDefOf.Wait.driverClass);
+                wait = Activator.CreateInstance(JobDefOf.Wait.driverClass) as JobDriver
+                    ?? throw new InvalidOperationException("Wait has no job driver.");
                 wait.pawn = driver.pawn;
                 wait.job = job;
                 CurToilIndexField.SetValue(wait, 0);
@@ -186,8 +188,8 @@ namespace SameRoomLovin
             {
                 return;
             }
-            JobDef def = null;
-            JobDriver driver = null;
+            JobDef? def = null;
+            JobDriver? driver = null;
             int expiryInterval = -1;
             bool checkOverrideOnExpire = false, expireRequiresEnemiesNearby = false;
             TargetIndex intervalScalingTarget = TargetIndex.None;
@@ -227,13 +229,13 @@ namespace SameRoomLovin
         }
 
         /// <summary>Saving: puts the pawn's job back as it was once the game has written it, even if writing it threw.</summary>
-        private static Exception FinallyAfterExposeData(Exception __exception, Swapped __state)
+        private static Exception? FinallyAfterExposeData(Exception? __exception, Swapped? __state)
         {
             PutBack(__state);
             return __exception;
         }
 
-        private static void PutBack(Swapped s)
+        private static void PutBack(Swapped? s)
         {
             if (s == null)
             {

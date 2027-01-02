@@ -33,7 +33,7 @@ namespace SameRoomLovin
         /// ideoligion's reform, the two stay in it until the game moves one out. The details are worked out only for
         /// diagnostic logging.
         /// </summary>
-        internal static string WhyRuledOut(Pawn pawn, Building_Bed bed, Pawn partner, Building_Bed partnerBed, bool inGroup)
+        internal static string? WhyRuledOut(Pawn pawn, Building_Bed bed, Pawn partner, Building_Bed partnerBed, bool inGroup)
         {
             IdeoligionMode mode = Mode;
             bool sharedBed = partnerBed == bed;
@@ -57,7 +57,7 @@ namespace SameRoomLovin
         /// though the two may have lovin' as a pair, or null if it can (see <see cref="WhyRuledOut"/>). Partners in other
         /// beds are asked when the room search finds them.
         /// </summary>
-        internal static string WhyRuledOutOfGroup(Pawn pawn, Building_Bed bed, Pawn partner, Building_Bed partnerBed)
+        internal static string? WhyRuledOutOfGroup(Pawn pawn, Building_Bed bed, Pawn partner, Building_Bed partnerBed)
         {
             return partnerBed == bed ? WhyRuledOut(pawn, bed, partner, partnerBed, inGroup: true) : null;
         }
@@ -68,9 +68,9 @@ namespace SameRoomLovin
         /// history events this mod records for the pawn when lovin' ends (GotLovin, and GotLovin_Spouse or
         /// GotLovin_NonSpouse). Such as Ideology's physical love: horrible, even between spouses.
         /// </summary>
-        internal static Precept PenalizingPrecept(Pawn pawn, Pawn partner)
+        internal static Precept? PenalizingPrecept(Pawn pawn, Pawn partner)
         {
-            Ideo ideo = pawn.Ideo;
+            Ideo? ideo = pawn.Ideo;
             if (ideo == null)
             {
                 return null;
@@ -82,7 +82,7 @@ namespace SameRoomLovin
                 List<PreceptComp> comps = precepts[i].def.comps;
                 for (int j = 0; j < comps.Count; j++)
                 {
-                    HistoryEventDef eventDef = comps[j] is PreceptComp_SelfTookMemoryThought self ? self.eventDef
+                    HistoryEventDef? eventDef = comps[j] is PreceptComp_SelfTookMemoryThought self ? self.eventDef
                         : comps[j] is PreceptComp_KnowsMemoryThought knows ? knows.eventDef
                         : null;
                     if (eventDef != null && (eventDef == HistoryEventDefOf.GotLovin || eventDef == withPartner) && IsPenalty(((PreceptComp_Thought)comps[j]).thought))
@@ -98,9 +98,9 @@ namespace SameRoomLovin
         /// The precept in <paramref name="pawn"/>'s ideoligion that keeps it from sharing a bed with
         /// <paramref name="other"/>, as BedUtility.WillingToShareBed asks, or null. For diagnostic logging.
         /// </summary>
-        internal static Precept PreceptAgainstSharingBed(Pawn pawn, Pawn other)
+        internal static Precept? PreceptAgainstSharingBed(Pawn pawn, Pawn other)
         {
-            Ideo ideo = pawn.Ideo;
+            Ideo? ideo = pawn.Ideo;
             if (ideo == null)
             {
                 return null;
@@ -124,7 +124,7 @@ namespace SameRoomLovin
         }
 
         /// <summary>Whether a thought lowers mood or opinion at any of its stages.</summary>
-        private static bool IsPenalty(ThoughtDef thought)
+        private static bool IsPenalty(ThoughtDef? thought)
         {
             if (thought?.stages == null)
             {

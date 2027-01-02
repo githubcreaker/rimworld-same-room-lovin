@@ -32,11 +32,11 @@ namespace SameRoomLovin
             {
                 return -1f;
             }
-            Dictionary<Pawn, string> ruledOut = SRL_Diagnostics.Enabled ? new Dictionary<Pawn, string>() : null;
-            Dictionary<Pawn, string> notNow = SRL_Diagnostics.Enabled ? new Dictionary<Pawn, string>() : null;
+            Dictionary<Pawn, string>? ruledOut = SRL_Diagnostics.Enabled ? new Dictionary<Pawn, string>() : null;
+            Dictionary<Pawn, string>? notNow = SRL_Diagnostics.Enabled ? new Dictionary<Pawn, string>() : null;
             // The partner search works out each partner's mean time; vanilla isn't asked for it again.
             Dictionary<Pawn, float> partnerMtbHours = new Dictionary<Pawn, float>();
-            Dictionary<Pawn, Building_Bed> partnersInMyRoom = SRL_LovePartnerRelationUtility.FindPartnersInMyRoom(pawn, ruledOut, partnerMtbHours);
+            Dictionary<Pawn, Building_Bed>? partnersInMyRoom = SRL_LovePartnerRelationUtility.FindPartnersInMyRoom(pawn, ruledOut, partnerMtbHours);
             float mtbHours = SRL_JobGiver_DoLovin_Primary.MtbHoursWithFreeLovers(pawn, partnersInMyRoom, partnerMtbHours, notNow);
             if (ruledOut != null)
             {

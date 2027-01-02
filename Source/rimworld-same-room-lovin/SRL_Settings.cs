@@ -249,7 +249,7 @@ namespace SameRoomLovin
         /// <summary>
         /// A setting's heading and one of its options, whose key is the heading's followed by the option's name.
         /// </summary>
-        private static string Choice(string headingKey, System.Enum option, string cells = null)
+        private static string Choice(string headingKey, System.Enum option, string? cells = null)
         {
             return headingKey.Translate() + " " + OutdoorText(headingKey + "_" + option, cells);
         }
@@ -276,7 +276,7 @@ namespace SameRoomLovin
         /// </summary>
         private static void OutdoorBedsOption(Listing_Standard listing, OutdoorBedsMode mode, string labelKey, string tooltipKey)
         {
-            string cells = OutdoorCells(mode);
+            string? cells = OutdoorCells(mode);
             string tooltip = "SRL_OutdoorBeds_Explained".Translate() + "\n\n" + OutdoorText(tooltipKey, cells);
             if (listing.RadioButton(OutdoorText(labelKey, cells), outdoorBeds == mode, 12f, tooltip))
             {
@@ -285,14 +285,14 @@ namespace SameRoomLovin
         }
 
         /// <summary>The distance in an option's text, or null for the two options without one.</summary>
-        private static string OutdoorCells(OutdoorBedsMode mode)
+        private static string? OutdoorCells(OutdoorBedsMode mode)
         {
             return mode is OutdoorBedsMode.AnyDistance or OutdoorBedsMode.EnclosedRoomsOnly ? null : OutdoorRange(mode).ToString("0");
         }
 
         // RimWorld's full formatter capitalizes words after colons, even inside the text picked by {replace: ...}.
         // For the distance and its word forms, call the game's replacement function without that last step.
-        private static TaggedString OutdoorText(string key, string cells)
+        private static TaggedString OutdoorText(string key, string? cells)
         {
             TaggedString text = key.Translate();
             if (cells == null) return text;
@@ -332,7 +332,7 @@ namespace SameRoomLovin
         public SRL_Settings settings;
 
         /// <summary>The mod, once the game has created it; the diagnostic report reads its version from here.</summary>
-        public static SRL_Mod Instance { get; private set; }
+        public static SRL_Mod? Instance { get; private set; }
 
         /// <summary>
         /// A mandatory constructor which resolves the reference to our settings.

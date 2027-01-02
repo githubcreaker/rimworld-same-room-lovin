@@ -157,7 +157,7 @@ namespace SameRoomLovin
         }
 
         // Reuse the last measurement across repaints. Never hold on to pawns or jobs.
-        private readonly record struct Display(string Text, string Tip);
+        private readonly record struct Display(string Text, string? Tip);
         private static (int job, string language, string original, string[] names, float width, Display display) last;
         private static (float width, string prefix, Display display) resized;
 
@@ -210,7 +210,7 @@ namespace SameRoomLovin
                 float limit = Text.CalcHeight("A\nA", width);
                 string all = names.ToCommaList(useAnd: true);
                 string report = With(all);
-                string tooltip = null;
+                string? tooltip = null;
                 if (Text.CalcHeight(prefix + report, width) > limit)
                 {
                     tooltip = all;

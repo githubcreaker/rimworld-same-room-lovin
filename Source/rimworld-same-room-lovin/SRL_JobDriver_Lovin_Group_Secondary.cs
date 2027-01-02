@@ -18,7 +18,7 @@ namespace SameRoomLovin
 
         private TargetIndex BedInd = TargetIndex.B;
 
-        private Pawn initiator => (Pawn)(Thing)job.GetTarget(InitiatorInd);
+        private Pawn? initiator => (Pawn)(Thing)job.GetTarget(InitiatorInd);
 
         /// <summary>
         /// Whether this job's hold on its bed has been checked since the job started or was loaded. Not saved: v1.4.0
@@ -77,13 +77,13 @@ namespace SameRoomLovin
         internal GroupOutcomeMode groupOutcomes;
 
         /// <summary>Whether <paramref name="member"/> has reached its bed for the group lovin' it is in.</summary>
-        internal static bool ReachedBed(Pawn member)
+        internal static bool ReachedBed(Pawn? member)
         {
             return member?.jobs?.curDriver is JobDriver_Lovin_Group_Secondary driver && driver.arrived;
         }
 
         /// <summary>Whether <paramref name="member"/> takes part in <paramref name="starter"/>'s started group lovin' and has reached its bed.</summary>
-        internal static bool TakesPart(Pawn member, Pawn starter)
+        internal static bool TakesPart(Pawn? member, Pawn starter)
         {
             return member != null && member.jobs?.curDriver is JobDriver_Lovin_Group_Secondary driver && driver.initiator == starter && driver.groupStarted && driver.arrived
                    && starter.CurJob != null && starter.CurJob.def == SRL_JobDefOf.SRL_Lovin_Group_Primary;
@@ -137,7 +137,7 @@ namespace SameRoomLovin
         /// </summary>
         private bool HoldBed()
         {
-            Building_Bed bed = job.GetTarget(BedInd).Thing as Building_Bed;
+            Building_Bed? bed = job.GetTarget(BedInd).Thing as Building_Bed;
             if (bed == null || pawn.Map.reservationManager.ReservedBy(bed, pawn, job))
             {
                 return true;
@@ -164,7 +164,7 @@ namespace SameRoomLovin
         public override bool TryMakePreToilReservations(bool errorOnFailed)
         {
             // Holds its own bed during the lovin', as both sides of vanilla's lovin' do.
-            Building_Bed bed = job.GetTarget(BedInd).Thing as Building_Bed;
+            Building_Bed? bed = job.GetTarget(BedInd).Thing as Building_Bed;
             return bed == null || pawn.Reserve(bed, job, bed.SleepingSlotsCount, 0, null, errorOnFailed);
         }
 
@@ -175,9 +175,8 @@ namespace SameRoomLovin
         /// </summary>
         private bool InitiatorStillLeading()
         {
-            Pawn starter = initiator;
-            Job starterJob = starter?.CurJob;
-            if (starterJob == null || starterJob.def != SRL_JobDefOf.SRL_Lovin_Group_Primary || starterJob.targetQueueA == null
+            Pawn? starter = initiator;
+            if (starter?.CurJob is not Job starterJob || starterJob.def != SRL_JobDefOf.SRL_Lovin_Group_Primary || starterJob.targetQueueA == null
                 || (starter.jobs.curDriver is JobDriver_Lovin_Group_Primary leader && leader.groupEnded))
             {
                 return false;
@@ -208,7 +207,7 @@ namespace SameRoomLovin
             }
             foreach (LocalTargetInfo target in job.targetQueueA)
             {
-                Pawn member = target.Pawn;
+                Pawn? member = target.Pawn;
                 if (member != null && member != pawn)
                 {
                     others.Add(member);
@@ -249,9 +248,9 @@ namespace SameRoomLovin
                 ticksLeft = 9999999;
                 arrived = true;
                 // Psychic bonds: arriving before the group has started, this pawn bonds when the starter starts it.
-                if (groupStarted)
+                if (groupStarted && initiator is Pawn starter)
                 {
-                    BondWithGroup(initiator, pawn, OtherMembers());
+                    BondWithGroup(starter, pawn, OtherMembers());
                 }
             };
             toil.defaultCompleteMode = ToilCompleteMode.Instant;

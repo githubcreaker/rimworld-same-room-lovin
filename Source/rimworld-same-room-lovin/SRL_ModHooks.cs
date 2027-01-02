@@ -80,7 +80,7 @@ namespace SameRoomLovin
         /// Romance On The Rim's RomanceUtility.TryAffectRomanceNeedLevelForPawn(Pawn, float), which raises a pawn's
         /// Romance need when the need is active for it. Null while the mod isn't active or the method can't be used.
         /// </summary>
-        private static Action<Pawn, float> romanceOnTheRimGain;
+        private static Action<Pawn, float>? romanceOnTheRimGain;
 
         /// <summary>Romance On The Rim's status for the diagnostic report. Each mod's status is set in the static constructor.</summary>
         private static string romanceOnTheRimStatus;
@@ -92,22 +92,22 @@ namespace SameRoomLovin
         public static readonly bool IntimacyActive = IsModActive(IntimacyPackageId);
 
         /// <summary>Intimacy's CommonChecks.TryGainIntimacy(Pawn, float), which raises its Intimacy need.</summary>
-        private static Action<Pawn, float> intimacyGain;
+        private static Action<Pawn, float>? intimacyGain;
 
         /// <summary>Intimacy's CommonChecks.intimacyFromLovin, what its own lovin' adds to the need.</summary>
-        private static FieldInfo intimacyGainField;
+        private static FieldInfo? intimacyGainField;
 
         /// <summary>
         /// Intimacy's SexUtilities.CanEverDoLovin(Pawn): false for pawns it never lets have lovin' (asexual, an
         /// ideoligion against lovin', hediffs such as Anomaly's inhumanized, or too young).
         /// </summary>
-        private static Func<Pawn, bool> intimacyCanEverDoLovin;
+        private static Func<Pawn, bool>? intimacyCanEverDoLovin;
 
         /// <summary>
         /// Intimacy's SexUtilities.DoPregnancy(Pawn, Pawn), the pregnancy roll at the end of its own lovin': a
         /// contraceptive carried by either pawn is used up instead, and its chance setting applies.
         /// </summary>
-        private static Action<Pawn, Pawn> intimacyPregnancy;
+        private static Action<Pawn, Pawn>? intimacyPregnancy;
 
         /// <summary>Whether this mod's lovin' jobs are on Intimacy's list of jobs it counts as lovin' going on.</summary>
         private static bool intimacyKnowsLovinJobs;
@@ -137,13 +137,13 @@ namespace SameRoomLovin
         /// Way Better Romance's SexualityUtility.IsAsexual(Pawn). Its prefix on vanilla's JobGiver_DoLovin.TryGiveJob
         /// keeps asexual pawns from starting lovin'.
         /// </summary>
-        private static Func<Pawn, bool> wayBetterRomanceIsAsexual;
+        private static Func<Pawn, bool>? wayBetterRomanceIsAsexual;
 
         /// <summary>
         /// Way Better Romance's SexualityUtility.SexRepulsed(Pawn, Pawn): asexual, with an asexual rating below 20%. Its
         /// patches on vanilla's lovin' leave such partners out (RomanceUtilities.GetPartnerInMyBedForLovin).
         /// </summary>
-        private static Func<Pawn, Pawn, bool> wayBetterRomanceSexRepulsed;
+        private static Func<Pawn, Pawn?, bool>? wayBetterRomanceSexRepulsed;
 
         /// <summary>Whether this mod's lovin' jobs are on Way Better Romance's list of jobs its hookups and dates never interrupt.</summary>
         private static bool wayBetterRomanceLeavesLovinAlone;
@@ -160,22 +160,22 @@ namespace SameRoomLovin
         /// (Pawn_RelationsTracker): a pawn's lovin' approaches, whose <see cref="approachPartners"/> field maps each
         /// partner to a PregnancyApproachDef. Null while the framework isn't active or the approaches can't be read.
         /// </summary>
-        private static Func<Pawn_RelationsTracker, object> approachData;
+        private static Func<Pawn_RelationsTracker, object?>? approachData;
 
         /// <summary>PregnancyApproachData.partners, set along with <see cref="approachData"/>.</summary>
-        private static FieldInfo approachPartners;
+        private static FieldInfo? approachPartners;
 
         /// <summary>PregnancyApproachDef.lovinDurationMultiplier: how much longer lovin' lasts with the approach.</summary>
-        private static FieldInfo approachDuration;
+        private static FieldInfo? approachDuration;
 
         /// <summary>PregnancyApproachDef.Worker, the approach's PregnancyApproachWorker.</summary>
-        private static PropertyInfo approachWorker;
+        private static PropertyInfo? approachWorker;
 
         /// <summary>PregnancyApproachWorker.PostLovinEffect(Pawn, Pawn), the approach's effect at the end of lovin'.</summary>
-        private static MethodInfo approachPostLovinEffect;
+        private static MethodInfo? approachPostLovinEffect;
 
         /// <summary>PregnancyApproachWorker.ModifyLovinToil(Toil, Pawn, Pawn), the approach's change to the lovin' toil.</summary>
-        private static MethodInfo approachModifyLovinToil;
+        private static MethodInfo? approachModifyLovinToil;
 
         /// <summary>
         /// Lovin' approaches (PregnancyApproachDefs) whose effect at the end of lovin' failed. Each is turned off on its
@@ -250,15 +250,15 @@ namespace SameRoomLovin
             {
                 return "not active";
             }
-            Type type = GenTypes.GetTypeInAnyAssembly("RomanceOnTheRim.RomanceUtility");
+            Type? type = GenTypes.GetTypeInAnyAssembly("RomanceOnTheRim.RomanceUtility");
             Type[] parameters = { typeof(Pawn), typeof(float) };
             // The ...ForPawn method is the one it keeps for other mods; the other is what its own patch calls.
-            MethodInfo method = type?.GetMethod("TryAffectRomanceNeedLevelForPawn", BindingFlags.Public | BindingFlags.Static, null, parameters, null)
+            MethodInfo? method = type?.GetMethod("TryAffectRomanceNeedLevelForPawn", BindingFlags.Public | BindingFlags.Static, null, parameters, null)
                 ?? type?.GetMethod("TryAffectRomanceNeedLevel", BindingFlags.Public | BindingFlags.Static, null, parameters, null);
             // While Intimacy is active, lovers sharing a bed get this mod's lovin' job too, not vanilla's, which Romance On
             // The Rim patches, so this mod gives them the need as well.
             string whose = IntimacyActive ? "all lovers (with Intimacy, lovers sharing a bed get this mod's lovin' too)" : "lovers in separate beds and groups";
-            if (method == null)
+            if (type == null || method == null)
             {
                 Log.Warning("[Same Room Lovin'] Romance On The Rim is active, but its RomanceUtility.TryAffectRomanceNeedLevelForPawn(Pawn, float) wasn't found, so " + RomanceNeedNotRaised);
                 return "active, but its RomanceUtility.TryAffectRomanceNeedLevelForPawn(Pawn, float) wasn't found, so " + whose + " don't get its Romance need from lovin'";
@@ -282,8 +282,8 @@ namespace SameRoomLovin
             {
                 return "not active";
             }
-            Type checks = GenTypes.GetTypeInAnyAssembly("LoveyDoveySexWithEuterpe.CommonChecks");
-            Type sex = GenTypes.GetTypeInAnyAssembly("LoveyDoveySexWithEuterpe.SexUtilities");
+            Type? checks = GenTypes.GetTypeInAnyAssembly("LoveyDoveySexWithEuterpe.CommonChecks");
+            Type? sex = GenTypes.GetTypeInAnyAssembly("LoveyDoveySexWithEuterpe.SexUtilities");
             List<string> missing = new List<string>();
             intimacyGain = Bind<Action<Pawn, float>>(checks, "CommonChecks", "TryGainIntimacy", missing, "its Intimacy need won't be raised", typeof(Pawn), typeof(float));
             intimacyCanEverDoLovin = Bind<Func<Pawn, bool>>(sex, "SexUtilities", "CanEverDoLovin", missing, "pawns it never lets have lovin', such as asexual ones, can still have it", typeof(Pawn));
@@ -325,10 +325,10 @@ namespace SameRoomLovin
             {
                 return "not active";
             }
-            Type sexuality = GenTypes.GetTypeInAnyAssembly("BetterRomance.SexualityUtility");
+            Type? sexuality = GenTypes.GetTypeInAnyAssembly("BetterRomance.SexualityUtility");
             List<string> missing = new List<string>();
             wayBetterRomanceIsAsexual = Bind<Func<Pawn, bool>>(sexuality, "SexualityUtility", "IsAsexual", missing, AsexualPawnsCanStart, typeof(Pawn));
-            wayBetterRomanceSexRepulsed = Bind<Func<Pawn, Pawn, bool>>(sexuality, "SexualityUtility", "SexRepulsed", missing, SexRepulsedCanBeChosen, typeof(Pawn), typeof(Pawn));
+            wayBetterRomanceSexRepulsed = Bind<Func<Pawn, Pawn?, bool>>(sexuality, "SexualityUtility", "SexRepulsed", missing, SexRepulsedCanBeChosen, typeof(Pawn), typeof(Pawn));
             wayBetterRomanceLeavesLovinAlone = AddToWayBetterRomanceCantInterruptJobs();
             if (!wayBetterRomanceLeavesLovinAlone)
             {
@@ -361,12 +361,12 @@ namespace SameRoomLovin
                 return "not active";
             }
             const string Patch = "VanillaExpandedFramework_Pawn_RelationsTracker_ExposeData_Patch";
-            Type patch = GenTypes.GetTypeInAnyAssembly("VEF.Pawns." + Patch);
-            Type data = GenTypes.GetTypeInAnyAssembly("VEF.Pawns.PregnancyApproachData");
-            Type def = GenTypes.GetTypeInAnyAssembly("VEF.Pawns.PregnancyApproachDef");
-            Type worker = GenTypes.GetTypeInAnyAssembly("VEF.Pawns.PregnancyApproachWorker");
+            Type? patch = GenTypes.GetTypeInAnyAssembly("VEF.Pawns." + Patch);
+            Type? data = GenTypes.GetTypeInAnyAssembly("VEF.Pawns.PregnancyApproachData");
+            Type? def = GenTypes.GetTypeInAnyAssembly("VEF.Pawns.PregnancyApproachDef");
+            Type? worker = GenTypes.GetTypeInAnyAssembly("VEF.Pawns.PregnancyApproachWorker");
             List<string> missing = new List<string>();
-            approachData = Bind<Func<Pawn_RelationsTracker, object>>(patch, Patch, "GetAdditionalPregnancyApproachData", missing, "lovin' approaches can't be read, so none apply", typeof(Pawn_RelationsTracker));
+            approachData = Bind<Func<Pawn_RelationsTracker, object?>>(patch, Patch, "GetAdditionalPregnancyApproachData", missing, "lovin' approaches can't be read, so none apply", typeof(Pawn_RelationsTracker));
             approachPartners = data?.GetField("partners", BindingFlags.Public | BindingFlags.Instance);
             if (approachPartners == null || !typeof(IDictionary).IsAssignableFrom(approachPartners.FieldType))
             {
@@ -467,16 +467,16 @@ namespace SameRoomLovin
         /// AI already leaves this mod's lovin' alone (the jobs can't be casually interrupted), but a seduction the player
         /// orders and its social activities check only this list. Returns whether they are on it.
         /// </summary>
-        private static bool AddToIntimacyLovinJobs(Type sexUtilities)
+        private static bool AddToIntimacyLovinJobs(Type? sexUtilities)
         {
-            FieldInfo field = sexUtilities?.GetField("lovinJobs", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+            FieldInfo? field = sexUtilities?.GetField("lovinJobs", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
             try
             {
                 if (!(field?.GetValue(null) is HashSet<string> jobs))
                 {
                     return false;
                 }
-                foreach (JobDef def in new[] { SRL_JobDefOf.SRL_Lovin_Standard, SRL_JobDefOf.SRL_Lovin_Group_Primary, SRL_JobDefOf.SRL_Lovin_Group_Secondary })
+                foreach (JobDef? def in new[] { SRL_JobDefOf.SRL_Lovin_Standard, SRL_JobDefOf.SRL_Lovin_Group_Primary, SRL_JobDefOf.SRL_Lovin_Group_Secondary })
                 {
                     if (def != null)
                     {
@@ -498,15 +498,15 @@ namespace SameRoomLovin
         /// </summary>
         private static bool AddToWayBetterRomanceCantInterruptJobs()
         {
-            Type availability = GenTypes.GetTypeInAnyAssembly("BetterRomance.PawnAvailabilityExtensions");
-            FieldInfo field = availability?.GetField("CantInterruptJobs", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+            Type? availability = GenTypes.GetTypeInAnyAssembly("BetterRomance.PawnAvailabilityExtensions");
+            FieldInfo? field = availability?.GetField("CantInterruptJobs", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
             try
             {
                 if (!(field?.GetValue(null) is List<JobDef> jobs))
                 {
                     return false;
                 }
-                foreach (JobDef def in new[] { SRL_JobDefOf.SRL_Lovin_Standard, SRL_JobDefOf.SRL_Lovin_Group_Primary, SRL_JobDefOf.SRL_Lovin_Group_Secondary })
+                foreach (JobDef? def in new[] { SRL_JobDefOf.SRL_Lovin_Standard, SRL_JobDefOf.SRL_Lovin_Group_Primary, SRL_JobDefOf.SRL_Lovin_Group_Secondary })
                 {
                     if (def != null && !jobs.Contains(def))
                     {
@@ -527,9 +527,9 @@ namespace SameRoomLovin
         /// <paramref name="parameters"/>, or null after adding what is missing, and what that means, to
         /// <paramref name="missing"/>.
         /// </summary>
-        private static T Bind<T>(Type type, string typeName, string name, List<string> missing, string effect, params Type[] parameters) where T : Delegate
+        private static T? Bind<T>(Type? type, string typeName, string name, List<string> missing, string effect, params Type[] parameters) where T : Delegate
         {
-            MethodInfo method = type?.GetMethod(name, BindingFlags.Public | BindingFlags.Static, null, parameters, null);
+            MethodInfo? method = type?.GetMethod(name, BindingFlags.Public | BindingFlags.Static, null, parameters, null);
             if (method != null)
             {
                 try
@@ -554,14 +554,14 @@ namespace SameRoomLovin
         /// </summary>
         private static float IntimacyGainFromLovin()
         {
-            FieldInfo field = intimacyGainField;
+            FieldInfo? field = intimacyGainField;
             if (field == null)
             {
                 return IntimacyDefaultGainFromLovin;
             }
             try
             {
-                return (float)field.GetValue(null);
+                return ReadFloat(field, null);
             }
             catch (Exception e)
             {
@@ -604,9 +604,9 @@ namespace SameRoomLovin
         /// Why Intimacy never lets <paramref name="pawn"/> have lovin', or null if it does. The pawn is named only while
         /// diagnostic logging is on, as in the other checks.
         /// </summary>
-        private static string WhyIntimacyRulesOut(Pawn pawn)
+        private static string? WhyIntimacyRulesOut(Pawn pawn)
         {
-            Func<Pawn, bool> canEver = intimacyCanEverDoLovin;
+            Func<Pawn, bool>? canEver = intimacyCanEverDoLovin;
             if (canEver == null)
             {
                 return null;
@@ -631,9 +631,9 @@ namespace SameRoomLovin
         }
 
         /// <summary>Why Way Better Romance doesn't let <paramref name="pawn"/> start lovin' (asexual), or null.</summary>
-        private static string WhyWayBetterRomanceRulesOutStarting(Pawn pawn)
+        private static string? WhyWayBetterRomanceRulesOutStarting(Pawn pawn)
         {
-            Func<Pawn, bool> isAsexual = wayBetterRomanceIsAsexual;
+            Func<Pawn, bool>? isAsexual = wayBetterRomanceIsAsexual;
             if (isAsexual == null)
             {
                 return null;
@@ -658,9 +658,9 @@ namespace SameRoomLovin
         }
 
         /// <summary>Why Way Better Romance leaves <paramref name="partner"/> out of lovin' (sex-repulsed), or null.</summary>
-        private static string WhyWayBetterRomanceRulesOutPartner(Pawn partner)
+        private static string? WhyWayBetterRomanceRulesOutPartner(Pawn partner)
         {
-            Func<Pawn, Pawn, bool> sexRepulsed = wayBetterRomanceSexRepulsed;
+            Func<Pawn, Pawn?, bool>? sexRepulsed = wayBetterRomanceSexRepulsed;
             if (sexRepulsed == null)
             {
                 return null;
@@ -689,14 +689,14 @@ namespace SameRoomLovin
         /// Raises <paramref name="pawn"/>'s Romance need at the end of lovin', once per lovin' with the full outcome, as
         /// Romance On The Rim's own patch does for vanilla's. Returns what changed, for diagnostic logging, or null.
         /// </summary>
-        private static string GiveRomanceOnTheRimOutcome(Pawn pawn)
+        private static string? GiveRomanceOnTheRimOutcome(Pawn pawn)
         {
-            Action<Pawn, float> gain = romanceOnTheRimGain;
+            Action<Pawn, float>? gain = romanceOnTheRimGain;
             if (gain == null)
             {
                 return null;
             }
-            Need need = SRL_Diagnostics.Enabled ? FindNeed(pawn, RomanceOnTheRimNeedDefName) : null;
+            Need? need = SRL_Diagnostics.Enabled ? FindNeed(pawn, RomanceOnTheRimNeedDefName) : null;
             float before = need?.CurLevel ?? 0f;
             try
             {
@@ -714,14 +714,14 @@ namespace SameRoomLovin
         }
 
         /// <summary>Raises <paramref name="pawn"/>'s Intimacy need, as <see cref="GiveRomanceOnTheRimOutcome"/> does Romance's.</summary>
-        private static string GiveIntimacyOutcome(Pawn pawn)
+        private static string? GiveIntimacyOutcome(Pawn pawn)
         {
-            Action<Pawn, float> gain = intimacyGain;
+            Action<Pawn, float>? gain = intimacyGain;
             if (gain == null)
             {
                 return null;
             }
-            Need need = SRL_Diagnostics.Enabled ? FindNeed(pawn, IntimacyNeedDefName) : null;
+            Need? need = SRL_Diagnostics.Enabled ? FindNeed(pawn, IntimacyNeedDefName) : null;
             float before = need?.CurLevel ?? 0f;
             try
             {
@@ -737,9 +737,9 @@ namespace SameRoomLovin
             return SRL_Diagnostics.Enabled ? DescribeNeedChange("Intimacy's Intimacy need", need, before) : null;
         }
 
-        private static Need FindNeed(Pawn pawn, string defName)
+        private static Need? FindNeed(Pawn pawn, string defName)
         {
-            List<Need> needs = pawn.needs?.AllNeeds;
+            List<Need>? needs = pawn.needs?.AllNeeds;
             if (needs == null)
             {
                 return null;
@@ -754,7 +754,7 @@ namespace SameRoomLovin
             return null;
         }
 
-        private static string DescribeNeedChange(string label, Need need, float before)
+        private static string DescribeNeedChange(string label, Need? need, float before)
         {
             if (need == null)
             {
@@ -771,9 +771,9 @@ namespace SameRoomLovin
         /// outcome of the pawn with the lower ID. Returns null when the roll can't be left to it, so this mod rolls
         /// itself; otherwise what came of it, for diagnostic logging, or "" while that is off.
         /// </summary>
-        private static string RollIntimacyPregnancy(Pawn pawn, Pawn partner)
+        private static string? RollIntimacyPregnancy(Pawn pawn, Pawn partner)
         {
-            Action<Pawn, Pawn> roll = intimacyPregnancy;
+            Action<Pawn, Pawn>? roll = intimacyPregnancy;
             if (roll == null)
             {
                 return null;
@@ -782,7 +782,7 @@ namespace SameRoomLovin
             {
                 return SRL_Diagnostics.Enabled ? "pregnancy left to Intimacy, rolled once for the pair in " + SRL_Diagnostics.Name(partner) + "'s outcome" : "";
             }
-            Pawn mother = pawn.gender == Gender.Female ? pawn : partner.gender == Gender.Female ? partner : null;
+            Pawn? mother = pawn.gender == Gender.Female ? pawn : partner.gender == Gender.Female ? partner : null;
             bool wasPregnant = mother != null && mother.health.hediffSet.HasHediff(HediffDefOf.PregnantHuman);
             int itemsBefore = SRL_Diagnostics.Enabled ? CarriedItems(pawn) + CarriedItems(partner) : 0;
             try
@@ -800,7 +800,7 @@ namespace SameRoomLovin
             {
                 return "";
             }
-            Pawn father = pawn.gender == Gender.Male ? pawn : partner.gender == Gender.Male ? partner : null;
+            Pawn? father = pawn.gender == Gender.Male ? pawn : partner.gender == Gender.Male ? partner : null;
             bool pregnant = mother != null && mother.health.hediffSet.HasHediff(HediffDefOf.PregnantHuman);
             return "pregnancy left to Intimacy: "
                 + (mother == null || father == null ? "no roll, as it needs a male and a female partner"
@@ -814,17 +814,17 @@ namespace SameRoomLovin
         /// The framework's lovin' approach for <paramref name="pawn"/>'s lovin' with <paramref name="partner"/> (a
         /// PregnancyApproachDef), or null.
         /// </summary>
-        private static Def ApproachFor(Pawn pawn, Pawn partner)
+        private static Def? ApproachFor(Pawn pawn, Pawn partner)
         {
-            Func<Pawn_RelationsTracker, object> data = approachData;
-            FieldInfo partners = approachPartners;
+            Func<Pawn_RelationsTracker, object?>? data = approachData;
+            FieldInfo? partners = approachPartners;
             if (data == null || partners == null || pawn?.relations == null || partner == null)
             {
                 return null;
             }
             try
             {
-                object approaches = data(pawn.relations);
+                object? approaches = data(pawn.relations);
                 return approaches == null ? null : (partners.GetValue(approaches) as IDictionary)?[partner] as Def;
             }
             catch (Exception e)
@@ -843,7 +843,7 @@ namespace SameRoomLovin
         internal static (int ticks, float factor) LovinDuration(Pawn pawn, IEnumerable<Pawn> partners)
         {
             int baseTicks = SRL_LovinUtility.RandomLovinDurationTicks();
-            FieldInfo duration = approachDuration;
+            FieldInfo? duration = approachDuration;
             if (approachData == null || duration == null)
             {
                 return (baseTicks, 1f);
@@ -852,12 +852,12 @@ namespace SameRoomLovin
             float factor = 0f;
             foreach (Pawn partner in partners)
             {
-                Def approach = ApproachFor(pawn, partner);
+                Def? approach = ApproachFor(pawn, partner);
                 if (approach == null)
                 {
                     continue;
                 }
-                float own = (float)duration.GetValue(approach);
+                float own = ReadFloat(duration, approach);
                 int scaled = SRL_LovinUtility.ScaledDurationTicks(baseTicks, own);
                 if (scaled == 0)
                 {
@@ -891,15 +891,15 @@ namespace SameRoomLovin
         /// at the job's target A, which is the partner in vanilla's job, so only call this with the partner that is
         /// target A.
         /// </summary>
-        internal static void ModifyLovinToil(Toil toil, Pawn pawn, Pawn partner)
+        internal static void ModifyLovinToil(Toil toil, Pawn pawn, Pawn? partner)
         {
-            MethodInfo modify = approachModifyLovinToil;
-            PropertyInfo worker = approachWorker;
-            if (modify == null || worker == null)
+            MethodInfo? modify = approachModifyLovinToil;
+            PropertyInfo? worker = approachWorker;
+            if (modify == null || worker == null || partner == null)
             {
                 return;
             }
-            Def approach = ApproachFor(pawn, partner);
+            Def? approach = ApproachFor(pawn, partner);
             if (approach == null || failedApproachToils.Contains(approach))
             {
                 return;
@@ -921,18 +921,18 @@ namespace SameRoomLovin
         /// <paramref name="partners"/> (such as lovin' for hemogen's feeding), as its patch on vanilla's lovin' job does.
         /// Returns which approaches applied, for diagnostic logging, or null.
         /// </summary>
-        private static string GiveApproachOutcomes(Pawn pawn, IReadOnlyList<Pawn> partners)
+        private static string? GiveApproachOutcomes(Pawn pawn, IReadOnlyList<Pawn> partners)
         {
-            MethodInfo effect = approachPostLovinEffect;
-            PropertyInfo worker = approachWorker;
+            MethodInfo? effect = approachPostLovinEffect;
+            PropertyInfo? worker = approachWorker;
             if (effect == null || worker == null)
             {
                 return null;
             }
-            List<string> given = null;
+            List<string>? given = null;
             foreach (Pawn partner in partners)
             {
-                Def approach = ApproachFor(pawn, partner);
+                Def? approach = ApproachFor(pawn, partner);
                 if (approach == null)
                 {
                     continue;
@@ -964,6 +964,10 @@ namespace SameRoomLovin
             }
             return given == null ? null : "Vanilla Expanded Framework's lovin' approach effect: " + string.Join(", ", given);
         }
+
+        // Both fields are checked for type float when the hooks are bound.
+        private static float ReadFloat(FieldInfo field, object? instance) =>
+            field.GetValue(instance) is float value ? value : throw new InvalidCastException(field.Name + " did not return a float.");
 
         /// <summary>The exception a method called through reflection threw, rather than its wrapper.</summary>
         private static Exception Unwrap(Exception e)

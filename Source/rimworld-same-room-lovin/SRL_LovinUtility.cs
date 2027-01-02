@@ -91,16 +91,17 @@ namespace SameRoomLovin
         /// </summary>
         public static void ApplyGroupLovinOutcomes(Pawn pawn, List<Pawn> members, GroupOutcomeMode? groupOutcomes)
         {
-            StringBuilder log = SRL_Diagnostics.Enabled && members.Count > 0 ? new StringBuilder(SRL_Diagnostics.Name(pawn) + "'s group lovin' outcomes.") : null;
+            StringBuilder? log = SRL_Diagnostics.Enabled && members.Count > 0 ? new StringBuilder(SRL_Diagnostics.Name(pawn) + "'s group lovin' outcomes.") : null;
             // The starter and groups set to Everyone can give callbacks the original list.
-            bool everyone = groupOutcomes == null || groupOutcomes == GroupOutcomeMode.Everyone;
+            GroupOutcomeMode mode = groupOutcomes ?? GroupOutcomeMode.Everyone;
+            bool everyone = mode == GroupOutcomeMode.Everyone;
             List<Pawn> fullOutcomeWith = everyone ? members : new List<Pawn>();
             foreach (Pawn member in members)
             {
                 log?.Append(" With ").Append(SRL_Diagnostics.Name(member)).Append(": ");
-                if (everyone || GetsFullGroupOutcome(pawn, member, groupOutcomes.Value))
+                if (everyone || GetsFullGroupOutcome(pawn, member, mode))
                 {
-                    string pregnancy = GiveLovinOutcome(pawn, member);
+                    string? pregnancy = GiveLovinOutcome(pawn, member);
                     if (!everyone)
                     {
                         fullOutcomeWith.Add(member);
@@ -108,16 +109,16 @@ namespace SameRoomLovin
                     log?.Append("the full outcome; ").Append(pregnancy).Append('.');
                     continue;
                 }
-                bool thought = groupOutcomes == GroupOutcomeMode.MoodThoughtsForAll;
+                bool thought = mode == GroupOutcomeMode.MoodThoughtsForAll;
                 if (thought)
                 {
                     GainLovinThought(pawn, member);
                 }
-                log?.Append(thought ? "only the mood thought" : "nothing").Append(" (they aren't lovers, and group outcomes were set to ").Append(groupOutcomes.Value).Append(" as the group started).");
+                log?.Append(thought ? "only the mood thought" : "nothing").Append(" (they aren't lovers, and group outcomes were set to ").Append(mode).Append(" as the group started).");
             }
             // Other mods' end-of-lovin' gains come once per lovin', as in vanilla, not once per member.
             bool fullOutcome = fullOutcomeWith.Count > 0;
-            string modOutcomes = fullOutcome ? SameRoomLovinAPI.GiveLovinFinished(pawn, fullOutcomeWith) : null;
+            string? modOutcomes = fullOutcome ? SameRoomLovinAPI.GiveLovinFinished(pawn, fullOutcomeWith) : null;
             if (log != null)
             {
                 // Each full outcome sets the cooldown afresh, so the last one counts.
@@ -152,8 +153,8 @@ namespace SameRoomLovin
         /// </summary>
         public static void ApplyLovinOutcome(Pawn pawn, Pawn partner)
         {
-            string pregnancy = GiveLovinOutcome(pawn, partner);
-            string modOutcomes = SameRoomLovinAPI.GiveLovinFinished(pawn, new[] { partner });
+            string? pregnancy = GiveLovinOutcome(pawn, partner);
+            string? modOutcomes = SameRoomLovinAPI.GiveLovinFinished(pawn, new[] { partner });
             if (SRL_Diagnostics.Enabled)
             {
                 SRL_Diagnostics.Write(SRL_Diagnostics.Name(pawn) + " gets lovin' with " + SRL_Diagnostics.Name(partner) + ": next lovin' in " + SRL_Diagnostics.CooldownLeft(pawn)
@@ -166,7 +167,7 @@ namespace SameRoomLovin
         /// <see cref="ApplyLovinOutcome"/>). Returns the pregnancy roll and its result for diagnostic logging, or null
         /// while that is off.
         /// </summary>
-        private static string GiveLovinOutcome(Pawn pawn, Pawn partner)
+        private static string? GiveLovinOutcome(Pawn pawn, Pawn partner)
         {
             GainLovinThought(pawn, partner);
             // As vanilla's lovin' records them, unless the no precept penalties setting is on: ideoligions' precepts react
@@ -180,7 +181,7 @@ namespace SameRoomLovin
             int cooldownTicks = GenerateRandomMinTicksToNextLovin(pawn);
             pawn.mindState.canLovinTick = Find.TickManager.TicksGame + cooldownTicks;
             // A mod that does pregnancy its own way (Intimacy, or one registered through the API) rolls instead.
-            if (SameRoomLovinAPI.TryHandlePregnancy(pawn, partner, out string modPregnancy))
+            if (SameRoomLovinAPI.TryHandlePregnancy(pawn, partner, out string? modPregnancy))
             {
                 return modPregnancy;
             }
@@ -189,8 +190,8 @@ namespace SameRoomLovin
             string pregnancy = "no roll: Biotech isn't active";
             if (ModsConfig.BiotechActive)
             {
-                Pawn father = ((pawn.gender == Gender.Male) ? pawn : ((partner.gender == Gender.Male) ? partner : null));
-                Pawn mother = ((pawn.gender == Gender.Female) ? pawn : ((partner.gender == Gender.Female) ? partner : null));
+                Pawn? father = ((pawn.gender == Gender.Male) ? pawn : ((partner.gender == Gender.Male) ? partner : null));
+                Pawn? mother = ((pawn.gender == Gender.Female) ? pawn : ((partner.gender == Gender.Female) ? partner : null));
                 pregnancy = "no roll: needs a male and a female partner";
                 if (father != null && mother != null)
                 {
@@ -225,11 +226,11 @@ namespace SameRoomLovin
         /// Vanilla's own cooldown calculation, the private JobDriver_Lovin.GenerateRandomMinTicksToNextLovin, so that
         /// game updates to it apply here too. Null when it can't be used; then the mod's own copy is used instead.
         /// </summary>
-        private static Func<Pawn, int> vanillaMinTicksToNextLovin = FindVanillaMinTicksToNextLovin();
+        private static Func<Pawn, int>? vanillaMinTicksToNextLovin = FindVanillaMinTicksToNextLovin();
 
-        private static Func<Pawn, int> FindVanillaMinTicksToNextLovin()
+        private static Func<Pawn, int>? FindVanillaMinTicksToNextLovin()
         {
-            MethodInfo method = typeof(JobDriver_Lovin).GetMethod("GenerateRandomMinTicksToNextLovin", BindingFlags.Instance | BindingFlags.NonPublic, null, new[] { typeof(Pawn) }, null);
+            MethodInfo? method = typeof(JobDriver_Lovin).GetMethod("GenerateRandomMinTicksToNextLovin", BindingFlags.Instance | BindingFlags.NonPublic, null, new[] { typeof(Pawn) }, null);
             if (method == null || method.ReturnType != typeof(int))
             {
                 Log.Warning("[Same Room Lovin'] This version of RimWorld has no JobDriver_Lovin.GenerateRandomMinTicksToNextLovin(Pawn) returning int; using the mod's own copy of the lovin' cooldown.");
@@ -260,7 +261,7 @@ namespace SameRoomLovin
         /// <summary>The lovin' cooldown for <paramref name="pawn"/>, in ticks, as vanilla's lovin' sets it.</summary>
         public static int GenerateRandomMinTicksToNextLovin(Pawn pawn)
         {
-            Func<Pawn, int> vanilla = vanillaMinTicksToNextLovin;
+            Func<Pawn, int>? vanilla = vanillaMinTicksToNextLovin;
             if (vanilla != null)
             {
                 try

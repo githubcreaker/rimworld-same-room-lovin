@@ -16,7 +16,7 @@ namespace SameRoomLovin
         /// cooldown, already in lovin', ruled out by another mod, or reserved) isn't checked: the job giver checks that
         /// once it chooses a partner.
         /// </summary>
-        public static Dictionary<Pawn, Building_Bed> GetPartnersInMyRoom(Pawn pawn)
+        public static Dictionary<Pawn, Building_Bed>? GetPartnersInMyRoom(Pawn pawn)
         {
             return FindPartnersInMyRoom(pawn, null, null);
         }
@@ -29,9 +29,9 @@ namespace SameRoomLovin
         /// </summary>
         // Internal: other mods call GetPartnersInMyRoom. This was public with two parameters before v1.4.0, outside
         // SameRoomLovinAPI.
-        internal static Dictionary<Pawn, Building_Bed> FindPartnersInMyRoom(Pawn pawn, Dictionary<Pawn, string> ruledOut, Dictionary<Pawn, float> mtbHours)
+        internal static Dictionary<Pawn, Building_Bed>? FindPartnersInMyRoom(Pawn pawn, Dictionary<Pawn, string>? ruledOut, Dictionary<Pawn, float>? mtbHours)
         {
-            Building_Bed building_Bed = pawn.CurrentBed();
+            Building_Bed? building_Bed = pawn.CurrentBed();
             if (building_Bed == null)
             {
                 return null;
@@ -40,7 +40,7 @@ namespace SameRoomLovin
             {
                 return null;
             }
-            Room room = building_Bed.GetRoom();
+            Room? room = building_Bed.GetRoom();
             if (room == null)
             {
                 return null;
@@ -61,7 +61,7 @@ namespace SameRoomLovin
             Dictionary<Pawn, Building_Bed> curOccupants = new Dictionary<Pawn, Building_Bed>();
             foreach (Building_Bed bed in RoomBeds)
             {
-                string bedRuledOut = WhyBedRuledOut(building_Bed, bed, outdoorRange);
+                string? bedRuledOut = WhyBedRuledOut(building_Bed, bed, outdoorRange);
                 if (bedRuledOut != null)
                 {
                     if (ruledOut != null)
@@ -78,13 +78,13 @@ namespace SameRoomLovin
                     {
                         continue;
                     }
-                    string loverRuledOut = WhyLoverRuledOut(pawn, curOccupant, out float loverMtbHours);
+                    string? loverRuledOut = WhyLoverRuledOut(pawn, curOccupant, out float loverMtbHours);
                     // A bed lists whoever lies on its sleeping spots, so another mod's beds that overlap can each list a
                     // pawn lying where they meet. A lover counts from the bed the game says it lies in, the one its
                     // lovin' job uses.
                     if (loverRuledOut != NotALover)
                     {
-                        Building_Bed loverBed = curOccupant.CurrentBed();
+                        Building_Bed? loverBed = curOccupant.CurrentBed();
                         if (loverBed != null && loverBed != bed)
                         {
                             continue;
@@ -120,9 +120,9 @@ namespace SameRoomLovin
         /// ideoligions). The details are worked out only for
         /// diagnostic logging.
         /// </summary>
-        internal static string WhyNotPartnerHere(Pawn pawn, Building_Bed bed, Pawn partner, Building_Bed partnerBed)
+        internal static string? WhyNotPartnerHere(Pawn pawn, Building_Bed bed, Pawn partner, Building_Bed partnerBed)
         {
-            Room room = bed.GetRoom();
+            Room? room = bed.GetRoom();
             if (room == null || partnerBed.GetRoom() != room)
             {
                 return "in a bed in another room";
@@ -138,13 +138,13 @@ namespace SameRoomLovin
         /// history events included, so their ideoligions must allow it as for the starter and each partner (see
         /// <see cref="SRL_Ideoligions.WhyRuledOut"/>). The details are worked out only for diagnostic logging.
         /// </summary>
-        internal static string WhyNotWithMember(Pawn partner, Building_Bed partnerBed, Pawn member, Building_Bed memberBed, GroupOutcomeMode groupOutcomes)
+        internal static string? WhyNotWithMember(Pawn partner, Building_Bed partnerBed, Pawn member, Building_Bed memberBed, GroupOutcomeMode groupOutcomes)
         {
             if (!SRL_LovinUtility.GetsFullGroupOutcome(partner, member, groupOutcomes))
             {
                 return null;
             }
-            string why = SRL_Ideoligions.WhyRuledOut(partner, partnerBed, member, memberBed, inGroup: true);
+            string? why = SRL_Ideoligions.WhyRuledOut(partner, partnerBed, member, memberBed, inGroup: true);
             return why != null && SRL_Diagnostics.Enabled ? "with " + SRL_Diagnostics.Name(member) + " in the group, " + why : why;
         }
 
@@ -159,9 +159,9 @@ namespace SameRoomLovin
         /// both in a room where beds count as far apart as <paramref name="outdoorRange"/> (see <see cref="OutdoorRangeIn"/>),
         /// or null if the bed doesn't stop it.
         /// </summary>
-        private static string WhyBedRuledOut(Building_Bed bed, Building_Bed partnerBed, float outdoorRange)
+        private static string? WhyBedRuledOut(Building_Bed bed, Building_Bed partnerBed, float outdoorRange)
         {
-            string removal = SRL_Removal.WhyRuledOut(bed, partnerBed);
+            string? removal = SRL_Removal.WhyRuledOut(bed, partnerBed);
             if (removal != null)
             {
                 return removal;
@@ -194,7 +194,7 @@ namespace SameRoomLovin
         /// the mean time between lovin', in hours, for the two: finite when the partner can have lovin', else -1 when it isn't
         /// worked out, or what vanilla gave.
         /// </summary>
-        private static string WhyLoverRuledOut(Pawn pawn, Pawn partner, out float mtbHours)
+        private static string? WhyLoverRuledOut(Pawn pawn, Pawn partner, out float mtbHours)
         {
             mtbHours = -1f;
             if (!LovePartnerRelationUtility.LovePartnerRelationExists(pawn, partner))

@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using RimWorld;
 using Verse;
@@ -65,7 +66,7 @@ namespace SameRoomLovin
             List<LocalTargetInfo> beds = job.GetTargetQueue(TargetIndex.B);
             for (int i = partners.Count - 1; i >= 0; i--)
             {
-                Pawn partner = partners[i].Pawn;
+                Pawn? partner = partners[i].Pawn;
                 if (partner == null || partner == pawn || i >= beds.Count || !pawn.Reserve(partner, job, 1, -1, null, errorOnFailed: false))
                 {
                     partners.RemoveAt(i);
@@ -79,7 +80,7 @@ namespace SameRoomLovin
         }
 
         /// <summary>Whether <paramref name="partner"/> is still in this pawn's group lovin'.</summary>
-        private bool IsActivePartner(Pawn partner)
+        private bool IsActivePartner(Pawn? partner)
         {
             return partner != null && partner.CurJob != null && partner.CurJob.def == SRL_JobDefOf.SRL_Lovin_Group_Secondary && partner.CurJob.targetA.Thing == pawn;
         }
@@ -90,17 +91,13 @@ namespace SameRoomLovin
         /// lie in its bed, still count as a lover here (see <see cref="SRL_LovePartnerRelationUtility.WhyNotPartnerHere"/>),
         /// pass every check the job giver makes on a partner (cooldown, other mods' checks), and be able to hold its bed.
         /// </summary>
-        private string WhyCantJoin(Pawn partner, Building_Bed bed)
+        private string? WhyCantJoin(Pawn partner, Building_Bed bed)
         {
-            if (partner == null || bed == null || !partner.Spawned || !bed.Spawned || partner.Map != pawn.Map)
-            {
-                return "they or their bed are no longer here";
-            }
             if (partner.CurrentBed() != bed)
             {
                 return "they have left their bed";
             }
-            string problem = SRL_LovePartnerRelationUtility.WhyNotPartnerHere(pawn, Bed, partner, bed) ?? SRL_JobGiver_DoLovin_Primary.WhyNotWith(pawn, partner);
+            string? problem = SRL_LovePartnerRelationUtility.WhyNotPartnerHere(pawn, Bed, partner, bed) ?? SRL_JobGiver_DoLovin_Primary.WhyNotWith(pawn, partner);
             if (problem != null)
             {
                 return problem;
@@ -113,14 +110,26 @@ namespace SameRoomLovin
         }
 
         /// <summary>Whether <paramref name="partner"/> can join now (see <see cref="WhyCantJoin"/>); diagnostic logging says why not.</summary>
-        private bool CanJoin(Pawn partner, Building_Bed bed)
+        private bool CanJoin([NotNullWhen(true)] Pawn? partner, [NotNullWhen(true)] Building_Bed? bed)
         {
-            string problem = WhyCantJoin(partner, bed);
-            if (problem != null && SRL_Diagnostics.Enabled)
+            string? problem;
+            if (partner == null || bed == null || !partner.Spawned || !bed.Spawned || partner.Map != pawn.Map)
+            {
+                problem = "they or their bed are no longer here";
+            }
+            else
+            {
+                problem = WhyCantJoin(partner, bed);
+                if (problem == null)
+                {
+                    return true;
+                }
+            }
+            if (SRL_Diagnostics.Enabled)
             {
                 SRL_Diagnostics.Write(SRL_Diagnostics.Name(partner) + " can't join " + SRL_Diagnostics.Name(pawn) + "'s group lovin': " + problem + ".");
             }
-            return problem == null;
+            return false;
         }
 
         /// <summary>
@@ -129,7 +138,7 @@ namespace SameRoomLovin
         /// </summary>
         private bool CanJoinGroup(Pawn partner, Building_Bed bed)
         {
-            string problem = SRL_Ideoligions.WhyRuledOutOfGroup(pawn, Bed, partner, bed);
+            string? problem = SRL_Ideoligions.WhyRuledOutOfGroup(pawn, Bed, partner, bed);
             if (problem != null && SRL_Diagnostics.Enabled)
             {
                 SRL_Diagnostics.Write(SRL_Diagnostics.Name(partner) + " can't join " + SRL_Diagnostics.Name(pawn) + "'s group lovin': " + problem + ".");
@@ -157,7 +166,7 @@ namespace SameRoomLovin
                 {
                     continue;
                 }
-                string problem = SRL_LovePartnerRelationUtility.WhyNotWithMember(partner, bed, member, memberBed, groupOutcomes);
+                string? problem = SRL_LovePartnerRelationUtility.WhyNotWithMember(partner, bed, member, memberBed, groupOutcomes);
                 if (problem != null)
                 {
                     if (SRL_Diagnostics.Enabled)
@@ -222,7 +231,7 @@ namespace SameRoomLovin
         /// Partners already checked by <see cref="ReleaseLeftPartners"/> since they left. Not saved: after loading, each
         /// is checked once more, and the reservation released then is already gone.
         /// </summary>
-        private HashSet<Pawn> released;
+        private HashSet<Pawn>? released;
 
         /// <summary>
         /// Releases this pawn's reservation on each partner who has left the group, so that others can rescue, tend or
@@ -291,8 +300,8 @@ namespace SameRoomLovin
             (Pawn partner, Building_Bed bed) pairOnlyPartner = default;
             for (int i = 0; i < partners.Count && i < beds.Count; i++)
             {
-                Pawn partner = partners[i].Pawn;
-                Building_Bed partnerBed = beds[i].Thing as Building_Bed;
+                Pawn? partner = partners[i].Pawn;
+                Building_Bed? partnerBed = beds[i].Thing as Building_Bed;
                 if (!CanJoin(partner, partnerBed) || !CanJoinWith(partner, partnerBed, joining, joining.Count, askedOnly: false))
                 {
                     continue;
@@ -327,7 +336,7 @@ namespace SameRoomLovin
             NoGroup(pairOnly
                 ? "no partner can join, so " + SRL_Diagnostics.Name(pawn) + " and " + SRL_Diagnostics.Name(partner) + " try lovin' as a pair in their shared bed"
                 : "only " + SRL_Diagnostics.Name(partner) + " can still join, so the two try lovin' as a pair");
-            Job pair = SRL_JobGiver_DoLovin_Primary.PairJob(pawn, Bed, partner, partnerBed);
+            Job? pair = SRL_JobGiver_DoLovin_Primary.PairJob(pawn, Bed, partner, partnerBed);
             if (pair != null)
             {
                 handedToPair = true;
@@ -513,7 +522,7 @@ namespace SameRoomLovin
                 // The members are checked for each other under this setting, so the group keeps it to its end.
                 groupOutcomes = SRL_Settings.groupOutcomes;
                 // The job giver's checks on this pawn may be out of date too (a cooldown, another mod's start check).
-                string cantStart = SRL_JobGiver_DoLovin_Primary.WhyCantStart(pawn, Bed);
+                string? cantStart = SRL_JobGiver_DoLovin_Primary.WhyCantStart(pawn, Bed);
                 if (cantStart != null)
                 {
                     NoGroup(cantStart);

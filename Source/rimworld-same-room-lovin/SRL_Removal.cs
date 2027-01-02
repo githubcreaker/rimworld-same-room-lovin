@@ -34,7 +34,7 @@ namespace SameRoomLovin
         /// while this mod is being prepared for removal, or null if it can (or the setting is off). Lovers sharing a bed
         /// get vanilla's job, except while Intimacy is active, when it is this mod's (see SRL_JobGiver_DoLovin_Primary.PairJob).
         /// </summary>
-        internal static string WhyRuledOut(Building_Bed bed, Building_Bed partnerBed)
+        internal static string? WhyRuledOut(Building_Bed bed, Building_Bed partnerBed)
         {
             if (!Preparing)
             {

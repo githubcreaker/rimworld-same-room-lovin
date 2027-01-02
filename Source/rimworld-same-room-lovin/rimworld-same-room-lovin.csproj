@@ -9,7 +9,8 @@
     <AssemblyName>SameRoomLovin</AssemblyName>
     <RootNamespace>SameRoomLovin</RootNamespace>
     <LangVersion>latest</LangVersion>
-    <Nullable>disable</Nullable>
+    <!-- Publish the nullable contracts. The shared analysis build also checks them. -->
+    <Nullable>annotations</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <!--
       The mod's version, the same as About.xml's <modVersion> and the changelog's newest numbered heading, which
