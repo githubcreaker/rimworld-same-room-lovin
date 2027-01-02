@@ -5,82 +5,17 @@
   -->
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
     <AssemblyName>SameRoomLovin</AssemblyName>
     <RootNamespace>SameRoomLovin</RootNamespace>
-    <LangVersion>latest</LangVersion>
-    <!-- Publish the nullable contracts. The shared analysis build also checks them. -->
-    <Nullable>annotations</Nullable>
-    <ImplicitUsings>disable</ImplicitUsings>
-    <!--
-      The mod's version, the same as About.xml's <modVersion> and the changelog's newest numbered heading, which
-      the shared release tool checks. The build writes it into the DLL as its assembly, file and informational
-      version, without the commit, so that the same source always builds the same DLL.
-    -->
     <Version>1.5.8</Version>
-    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
-    <Deterministic>true</Deterministic>
-    <DebugType>none</DebugType>
-    <DebugSymbols>false</DebugSymbols>
-
-    <!--
-      The mod's own files, the ones RimWorld loads, are in the repository's "Same Room Lovin" folder. RimWorld loads
-      every DLL in Assemblies/, so write only the mod's own DLL there.
-    -->
+    <RimWorldUseHarmony>true</RimWorldUseHarmony>
     <OutputPath>../../Same Room Lovin/1.7/Assemblies/</OutputPath>
-    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
-    <GenerateDependencyFile>false</GenerateDependencyFile>
-    <ProduceReferenceAssembly>false</ProduceReferenceAssembly>
   </PropertyGroup>
-
-  <!--
-    Folder holding RimWorld 1.7's Assembly-CSharp.dll, UnityStubs.dll and Waylith.dll.
-    Override with: dotnet build -p:RimWorldManagedDir="/path/to/folder"
-  -->
-  <PropertyGroup Condition="'$(RimWorldManagedDir)' == '' And $([MSBuild]::IsOSPlatform('OSX'))">
-    <RimWorldManagedDir>$(HOME)/Library/Application Support/Steam/steamapps/common/RimWorld/RimWorld.app/Contents/MacOS/</RimWorldManagedDir>
-  </PropertyGroup>
-  <PropertyGroup>
-    <_RimWorldDir Condition="'$(RimWorldManagedDir)' != ''">$([MSBuild]::EnsureTrailingSlash('$(RimWorldManagedDir)'))</_RimWorldDir>
-  </PropertyGroup>
+  <Import Project="../../Tests/ModBuild.targets" />
 
   <ItemGroup>
-    <Reference Include="Assembly-CSharp">
-      <HintPath>$(_RimWorldDir)Assembly-CSharp.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="UnityStubs">
-      <HintPath>$(_RimWorldDir)UnityStubs.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="Waylith">
-      <HintPath>$(_RimWorldDir)Waylith.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
+    <Reference Include="Waylith" HintPath="$(_RimWorldDir)Waylith.dll" Private="false" />
   </ItemGroup>
-
-  <!--
-    Harmony's 0Harmony.dll, from the Harmony mod's Workshop copy. The mod uses Harmony only when it is loaded (see
-    SRL_JobSaving.cs, SRL_BedOrder.cs and SRL_PartnerReport.cs) and doesn't ship it: the Harmony mod provides it.
-    Override with: dotnet build -p:HarmonyAssembly="/path/to/0Harmony.dll"
-  -->
-  <PropertyGroup Condition="'$(HarmonyAssembly)' == '' And $([MSBuild]::IsOSPlatform('OSX'))">
-    <HarmonyAssembly>$(HOME)/Library/Application Support/Steam/steamapps/workshop/content/294100/2009463077/1.7/Assemblies/0Harmony.dll</HarmonyAssembly>
-  </PropertyGroup>
-  <ItemGroup>
-    <Reference Include="0Harmony">
-      <HintPath>$(HarmonyAssembly)</HintPath>
-      <Private>false</Private>
-    </Reference>
-  </ItemGroup>
-
-  <Target Name="CheckHarmonyAssembly" BeforeTargets="ResolveAssemblyReferences" Condition="!Exists('$(HarmonyAssembly)')">
-    <Error Text="Harmony's 0Harmony.dll was not found at '$(HarmonyAssembly)'. Subscribe to Harmony on the Steam Workshop, or pass its path: dotnet build -p:HarmonyAssembly=&quot;/path/to/0Harmony.dll&quot;" />
-  </Target>
-
-  <Target Name="CheckRimWorldManagedDir" BeforeTargets="ResolveAssemblyReferences" Condition="!Exists('$(_RimWorldDir)Assembly-CSharp.dll')">
-    <Error Text="RimWorld 1.7's Assembly-CSharp.dll was not found in '$(_RimWorldDir)'. Pass the folder that holds it (with UnityStubs.dll and Waylith.dll): dotnet build -p:RimWorldManagedDir=&quot;/path/to/folder&quot;" />
-  </Target>
 
   <!--
     Same Room Lovin/1.7/Defs and Same Room Lovin/1.7/Patches are copies of the Defs and Patches folders here: edit
@@ -97,7 +32,6 @@
 
   <!-- A Release build can deploy offline. The shared pin supplies the target and its safety checks. -->
   <PropertyGroup Condition="'$(DeployToRimWorld)' == 'true'">
-    <RimWorldInstallDir Condition="'$(RimWorldInstallDir)' == '' And $([MSBuild]::IsOSPlatform('OSX'))">$(HOME)/Library/Application Support/Steam/steamapps/common/RimWorld/</RimWorldInstallDir>
     <RimWorldDeployAfter>CopyXmlTo17</RimWorldDeployAfter>
     <RimWorldModFolderName Condition="'$(RimWorldModFolderName)' == ''">SameRoomLovin-Continued</RimWorldModFolderName>
     <RWSource>../../Same Room Lovin</RWSource>

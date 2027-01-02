@@ -78,12 +78,28 @@ class GameProfile(unittest.TestCase):
         self.profile = tomllib.loads((GAME / "runner.toml").read_text(encoding="utf-8"))
         config = TESTS / "Release/release.toml"
         release = tomllib.loads(config.read_text(encoding="utf-8"))
+        self.build = release["build"]
         self.mod = release["mod"]
         self.tests = release["tests"]
         self.scenarios = {
             name: self.profile["defaults"] | self.profile["scenario"].get(name, {})
             for name in self.tests["scenarios"]
         }
+
+    def test_mod_build_references_waylith_and_harmony_and_deploys_after_xml(self):
+        project = ET.parse(TESTS.parent / self.build["project"])
+        self.assertEqual(project.findtext(".//RimWorldUseHarmony"), "true")
+        self.assertEqual(
+            [
+                (item.get("Include"), item.get("HintPath"), item.get("Private"))
+                for item in project.iter("Reference")
+            ],
+            [("Waylith", "$(_RimWorldDir)Waylith.dll", "false")],
+        )
+        self.assertEqual(project.findtext(".//RimWorldDeployAfter"), "CopyXmlTo17")
+        self.assertIsNotNone(
+            project.find("Target[@Name='CopyXmlTo17'][@AfterTargets='Build']")
+        )
 
     def test_harness_loads_harmony_without_a_project_reference_to_the_mod(self):
         project = ET.parse(GAME / "Harness/SRLTestHarness.csproj")

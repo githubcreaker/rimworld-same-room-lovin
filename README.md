@@ -224,7 +224,7 @@ RimWorld 1.7 runs on .NET 10, so you need the .NET 10 SDK (or Visual Studio 2026
 dotnet build Source/rimworld-same-room-lovin -c Release
 ```
 
-This writes `Same Room Lovin/1.7/Assemblies/SameRoomLovin.dll`. The project compiles against the game's own `Assembly-CSharp.dll`, `UnityStubs.dll` and `Waylith.dll`, and against Harmony's `0Harmony.dll` from the [Harmony](https://steamcommunity.com/sharedfiles/filedetails/?id=2009463077) mod, which the mod uses only when Harmony is loaded and doesn't ship. On macOS the build finds them in the default Steam install and Workshop folder. Anywhere else, pass the folder that holds the game's files and the path to `0Harmony.dll` (in the Harmony mod's `1.7/Assemblies` folder):
+This writes `Same Room Lovin/1.7/Assemblies/SameRoomLovin.dll`. The project compiles against the game's own `Assembly-CSharp.dll`, `UnityStubs.dll` and `Waylith.dll`, and against Harmony's `0Harmony.dll` from the [Harmony](https://steamcommunity.com/sharedfiles/filedetails/?id=2009463077) mod, which the mod uses only when Harmony is loaded and doesn't ship. The build looks in the default Steam library or the one selected with `-p:RimWorldInstallDir="/path/to/RimWorld"`. To override the paths separately, pass the folder that holds the game's files and the path to `0Harmony.dll` (in the Harmony mod's `1.7/Assemblies` folder):
 
 ```bash
 dotnet build Source/rimworld-same-room-lovin -c Release -p:RimWorldManagedDir="/path/to/folder" -p:HarmonyAssembly="/path/to/0Harmony.dll"
@@ -277,11 +277,12 @@ The `Build the C# code` job compiles the mod and its in-game tests without
 RimWorld installed. A compiler warning in the mod's code fails the job.
 Release builds still use the installed game.
 
-CodeQL scans the code on GitHub too. [Directory.Build.targets](Directory.Build.targets)
-gives it the types of RimWorld and Harmony from NuGet packages. When either
-one updates, change the version there to match the shared workflow's, as in
-[the update steps](https://github.com/githubcreaker/rimworld-common#when-rimworld-or-harmony-updates).
-Builds that find the installed game don't use these packages.
+Direct builds of the mod use [ModBuild.targets](Tests/ModBuild.targets) from this
+checkout. They work without a separate copy of `rimworld-common`.
+[Directory.Build.targets](Directory.Build.targets) gives CodeQL the RimWorld
+and Harmony types from NuGet when the game is absent. Builds with the game
+installed use the local DLLs. [Update the package versions in the shared
+project](https://github.com/githubcreaker/rimworld-common#when-rimworld-or-harmony-updates).
 
 The separate `Repository checks` job runs once on Python 3.14. It checks
 Python with `ruff check`, `ruff format --check` and `ty check`, Markdown with
@@ -297,10 +298,10 @@ runs can use it offline. To try local framework edits, use
 Release checks still follow the selected mod revision's pin.
 
 To use newer shared tools, [update the pin](https://github.com/githubcreaker/rimworld-common#manage-common-revisions)
-with `pins update`. It also sets the commit in the workflow and refreshes
-`Tests/Deploy/RimWorld.targets`. Commit those changes together. Edit the
-deployment target in `rimworld-common`, where both the shared command and
-direct builds get their safety checks.
+with `pins update`. It also sets the workflow commit and refreshes
+`Tests/ModBuild.targets`, `Directory.Build.targets`, `Tests/Directory.Build.props`
+and `Tests/Deploy/RimWorld.targets`. Edit these files in `rimworld-common`.
+Commit the refreshed copies with the pin and workflow.
 
 ### Between releases
 
