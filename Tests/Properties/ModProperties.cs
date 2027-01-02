@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Reflection;
 using RimWorld;
 using SameRoomLovin;
@@ -12,6 +13,25 @@ internal static class ModProperties
     internal static void Register(PropertySuite suite)
     {
         const BindingFlags hidden = BindingFlags.NonPublic | BindingFlags.Static;
+        var outdoorCells = typeof(SRL_Settings).GetMethod("OutdoorCells", hidden)
+            .CreateDelegate<Func<OutdoorBedsMode, string?>>();
+        suite.Add("outdoor-distance-text", sample =>
+        {
+            var previous = CultureInfo.CurrentCulture;
+            try
+            {
+                CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(sample.Pick("culture", "ar-SA", "de-DE", "fa-IR", "fr-FR"));
+                // Translations match these numbers literally in their replacement rules.
+                if (outdoorCells(OutdoorBedsMode.WithinShortDistance) != "6"
+                    || outdoorCells(OutdoorBedsMode.WithinMediumDistance) != "12"
+                    || outdoorCells(OutdoorBedsMode.WithinLongDistance) != "24"
+                    || outdoorCells(OutdoorBedsMode.AnyDistance) != null
+                    || outdoorCells(OutdoorBedsMode.EnclosedRoomsOnly) != null)
+                    throw new Exception("Outdoor bed distances no longer match the translation options");
+            }
+            finally { CultureInfo.CurrentCulture = previous; }
+        });
+
         var chance = typeof(SRL_JobGiver_DoLovin_Primary).GetMethod("HourlyChance", hidden)
             .CreateDelegate<Func<float, float>>();
         suite.Add("hourly-chance", sample =>

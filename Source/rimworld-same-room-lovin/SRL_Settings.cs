@@ -1,4 +1,5 @@
-﻿using System.Text.RegularExpressions;
+﻿using System.Globalization;
+using System.Text.RegularExpressions;
 using UnityEngine;
 using Verse;
 
@@ -287,7 +288,8 @@ namespace SameRoomLovin
         /// <summary>The distance in an option's text, or null for the two options without one.</summary>
         private static string? OutdoorCells(OutdoorBedsMode mode)
         {
-            return mode is OutdoorBedsMode.AnyDistance or OutdoorBedsMode.EnclosedRoomsOnly ? null : OutdoorRange(mode).ToString("0");
+            return mode is OutdoorBedsMode.AnyDistance or OutdoorBedsMode.EnclosedRoomsOnly
+                ? null : OutdoorRange(mode).ToString("0", CultureInfo.InvariantCulture);
         }
 
         // RimWorld's full formatter capitalizes words after colons, even inside the text picked by {replace: ...}.
